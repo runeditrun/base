@@ -13,6 +13,11 @@ export const planFingerprint = (plan: ImportPlan): string => {
   const { fingerprint: _fingerprint, ...content } = plan;
   return canonicalHash(content);
 };
+// Kept with the plan as the reason of an entry without effects, so a plan read back later still tells it from an unmapped record.
+const KEPT_HERE = 'Kept as it stands in the seed. ';
+const keptReason = (reason: string) => KEPT_HERE + reason.trim();
+/** Whether the mapping left this record as the seed has it. */
+export const keptHere = (entry: PlanEntry) => !entry.effects.length && !entry.rejection && entry.unmapped.length === 1 && entry.unmapped[0].reason.startsWith(KEPT_HERE);
 export function validateEffect(effect: TargetEffect): void {
   requireText(effect.targetKind, 'targetKind'); requireText(effect.targetId, 'targetId');
   validateJson(effect.value); attachmentHash(effect.attachment);
@@ -94,7 +99,8 @@ function buildPlanWithHasher(source: SourceBundle, mapping: ImportMapping, conte
     if (!Array.isArray(mapped.effects)) throw new Error('INVALID_MAPPING');
     if (mapped.effects.length > 1000) throw new Error('SOURCE_EFFECT_LIMIT');
     if (mapped.rejection && mapped.effects.length) throw new Error('REJECTED_RECORD_HAS_EFFECTS');
-    const unmapped = !mapped.effects.length && !mapped.rejection && !mapped.unmapped?.length
+    if (mapped.kept !== undefined && (typeof mapped.kept !== 'string' || !mapped.kept.trim() || mapped.effects.length || mapped.rejection)) throw new Error('KEPT_RECORD_HAS_EFFECTS');
+    const unmapped = mapped.kept ? [{ reason: keptReason(mapped.kept) }] : !mapped.effects.length && !mapped.rejection && !mapped.unmapped?.length
       ? [{ reason: 'Source object has no native mapping; parsed record retained. Original availability is reported separately.' }]
       : mapped.unmapped ?? [];
     budget.mapping(entry, mapped.effects, unmapped, mapped.rejection);

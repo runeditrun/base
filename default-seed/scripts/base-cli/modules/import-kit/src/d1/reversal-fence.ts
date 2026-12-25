@@ -13,6 +13,7 @@ import { attachReversal, EMPTY_REVERSAL_HASH, policy } from './undo-state.ts';
 import { captureJobLayout, jobLayoutGuards } from './stream-layout.ts';
 import { needsStreamOrigin } from './stream-origin.ts';
 import { streamBoundary } from './stream-boundary.ts';
+import { batchBytes, REVERSAL_BATCH_BYTES } from './transport.ts';
 
 type Action = 'undo' | 'rollback';
 const reversing = (action: Action) => action === 'undo' ? 'undoing' : 'rolling_back';
@@ -76,7 +77,7 @@ export async function fencedReversal(id: string, action: Action, context: D1Impo
       for (const prior of (await db.prepare('SELECT * FROM ik_d1_history WHERE successor_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(batch.map(raw => raw.id))).all()).results) predecessors.set(prior.successor_id, prior);
       // The request that publishes the first `count` rows, with its one return read.
       const publication = (statements: D1Sql[], count: number) => [...statements, ...reversalProgress(job, action, count === rows.length, [...new Set(batch.slice(0, count).map(raw => raw.source_identity))]), ...recordReversalFence(id, action, job.erasedRecords!, false)];
-      let processed = 0, planned = atomicCount(context, action, publication(statements, 0), 1);
+      let processed = 0, sent = 0, planned = atomicCount(context, action, publication(statements, 0), 1);
       for (const raw of batch) {
         // Leave room for this row's reads; the exact request is counted once built.
         if (remaining(context) - planned < 70) { if (!processed) { if (published) return published; throw new D1RequestLimitError(); } break; }
@@ -90,6 +91,7 @@ export async function fencedReversal(id: string, action: Action, context: D1Impo
         candidate.push(guard(retainedSql(['EXISTS(SELECT 1 FROM ik_provenance WHERE id=', ' AND record_json=', ' AND reversed=0)'], [raw.id, raw.record_json], [1])), ...targetGuards(targets, target, context.destination, p.targetKind, p.targetId), ...(p.before ? targets.write(p.before) : targets.remove(context.destination, p.targetKind, p.targetId)), ...targetGuards(targets, p.before, context.destination, p.targetKind, p.targetId), changed(retainedSql(['UPDATE ik_provenance SET reversed=1,record_json=', ' WHERE id=', ''], [canonicalJson({ ...p, reversed: true }), raw.id], [0]),updateRows('ik_provenance',row=>row.id===raw.id,row=>({...row,reversed:1,record_json:canonicalJson({...p,reversed:true})}))), ...restoration);
         const spent = atomicCount(context, action, publication(candidate, processed + 1), 1);
         if (spent > remaining(context)) { if (processed) break; if (published) return published; throw new D1RequestLimitError(); }
+        if ((sent += batchBytes(candidate.slice(statements.length))) > REVERSAL_BATCH_BYTES && processed) break;
         statements.splice(0, statements.length, ...candidate); processed++; planned = spent;
       }
       const done = processed === rows.length;

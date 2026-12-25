@@ -121,6 +121,8 @@ invocations, including the service process.
   --origin URL       Business platform address (default: ${appAddress}).
   --timeout SECONDS  Wait at most this long, then exit 75 with the pairing kept;
                      run the same command again to keep waiting (same code).
+                     It asks first whether the owner approved meanwhile, and
+                     prints the code only while the pairing still waits.
   --mode desktop     Install the helper for the owner’s selected local agent.
   --agent KIND       The agent that answers for this computer: claude, codex,
                      pool (a starter's mixed agent pool) or other. Default: the

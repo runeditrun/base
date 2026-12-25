@@ -16,12 +16,12 @@ import { nameWait } from './deploy.mjs';
 import { deployVersionBinding } from './render.mjs';
 import { cloudflare } from './provider.mjs';
 import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
-import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
+import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, checkWorkerIdentity, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
-import { removeInstallation } from './installation-remove.mjs';
+import { removalPlan, removeInstallation } from './installation-remove.mjs';
 import { checkPublicWorkerSecretChange, publicWorkerName } from './public-worker.mjs';
 import { firstClaimMailbox, strandedFirstClaim, unidentifiedFirst, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { assertRecipientDeployment, bootstrapMailbox, directOwnerFields } from './owner-recipient.mjs';
@@ -32,8 +32,10 @@ import { ownerPutBack } from './owner-put-back.mjs';
 import { refuseLocalModels } from './local-only.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { publicOrigin } from './public-origin.mjs';
-import { checkPairingIdentity } from './pairing-identity.mjs';
-import { pairedBindings, pairingInputs } from './pairing-inputs.mjs';
+import { pairingMove, unfinishedPairing } from './pairing-move.mjs';
+import { ownerEndPolicy } from './pairing-policy.mjs';
+import { pairingEnd } from './pairing-end.mjs';
+import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
 import { checkDomainMailReplacement, choosesMailProvider, domainMailEnvironment, mailSetting } from './domain-mail-input.mjs';
@@ -44,7 +46,7 @@ import { holdsProviderSecret, mailOffDeclaration } from './switchable-setting.mj
 // Dispatch is the provider's: on some accounts a new Cron starts only at the account scheduler's next refresh.
 const cronNotice = fresh => fresh ? 'This Worker has a Cron Trigger. Cloudflare may take up to about two hours to start its first scheduled run on some accounts.'
   : 'The scheduled triggers were written. Cloudflare can miss scheduled runs until that has spread, up to 15 minutes by its documentation and longer on some accounts.';
-const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
+const usage = 'usage: owner-cli.mjs deploy|dry-run|local-plan|health|remove|inspect|address|record-owner|signin|rekey|settle|turnstile|pair|unpair|end-policy --declaration <file> --environment <name> [--product <dir>] [--state <file>] [--outcome claimed|kept] | remove --dry-run | pair ... [--end INSTALLATION_ID] | secret ... --set NAME [--set NAME]|--unset NAME [--unset NAME]';
 
 // The public offline command also contains legacy hooks that call kit dry-run.
 // Keep their plan local without changing direct kit callers or real deploys.
@@ -81,25 +83,30 @@ async function ownerArtifact(root, product, signal, declaration) {
 }
 
 /** Inputs: CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, plus the secrets the declaration names on first deploy. */
-export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, inspectMailbox = false, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, {fetch = globalThis.fetch, cwd = process.cwd(), healthOptions, propagation, settle, signal = ownerSignals.getStore(), localOnlyKeys = [], crons, notice = line => console.error(line), onCreated, signinAs, delegate, addSecret, expectedProvider, checkMail = false, deployPreflight = false, adoptSettings = false, inspectMailbox = false, beforeRemove, renewFirstClaim = false, automaticMail = false, ownerEmailField, ownerTokenField, ssoIssuer} = {}) {
   signal?.throwIfAborted();
   healthOptions = {...healthOptions,signal,...(healthOptions?.readiness ? {readiness:{...healthOptions.readiness,signal}} : {})};
   settle = {...settle,signal};
   let parsed;
-  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'}}}); }
+  try { parsed = parseArgs({args:argv,allowPositionals:true,strict:true,options:{declaration:{type:'string'},environment:{type:'string'},product:{type:'string',default:''},state:{type:'string'},set:{type:'string',multiple:true},unset:{type:'string',multiple:true},outcome:{type:'string'},version:{type:'string'},'dry-run':{type:'boolean'},end:{type:'string',multiple:true}}}); }
   catch { throw new Error('usage'); }
   const {positionals:[requestedCommand,...rest],values} = parsed;
   const command = localPlans.getStore() && requestedCommand === 'dry-run' ? 'local-plan' : requestedCommand;
-  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
+  if (!['deploy','dry-run','local-plan','health','secret','remove','inspect','address','record-owner','signin','rekey','settle','turnstile','pair','unpair','end-policy','put-back'].includes(command) || rest.length || !values.declaration || !values.environment) throw new Error('usage');
   if (localPlans.getStore() && command !== 'local-plan') throw new Error('offline-deploy-refuses-provider-operation');
   if ((command === 'secret') !== (values.set !== undefined || values.unset !== undefined) || values.set !== undefined && values.unset !== undefined) throw new Error('usage');
   if (values.outcome !== undefined && command !== 'record-owner' || command === 'record-owner' && !['claimed','kept'].includes(values.outcome)) throw new Error('usage');
   if (command === 'put-back' ? !uuid(values.version) : values.version !== undefined) throw new Error('usage');
+  if (values['dry-run'] && command !== 'remove') throw new Error('usage');
+  if (values.end !== undefined && command !== 'pair') throw new Error('usage');
   await refuseLocalModels(resolve(cwd));
+  // Without credentials a removal's plan is what the record says.
+  let recordOnly = false;
   if (command !== 'local-plan') {
     const missing = ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN'].filter(key => typeof env[key] !== 'string' || !env[key].trim());
-    if (missing.length) { const error = new Error('missing-input'); error.inputs = missing; throw error; }
-    assert(hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
+    recordOnly = Boolean(values['dry-run'] && missing.length);
+    if (missing.length && !recordOnly) { const error = new Error('missing-input'); error.inputs = missing; throw error; }
+    assert(recordOnly || hexId(env.CLOUDFLARE_ACCOUNT_ID) && !/[\r\n]/.test(env.CLOUDFLARE_API_TOKEN),'invalid-cloudflare-input');
   }
   const root = resolve(cwd);
   let source;
@@ -158,6 +165,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
       ...(plan.limits?.cpu_ms !== undefined ? {workersPaidLimits:{cpu_ms:plan.limits.cpu_ms}} : {}),
     }};
   }
+  const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
+  if (recordOnly) {
+    const target = await ownerStateTarget({},{project:declaration.project,environment:values.environment,statePath,offline:true});
+    return {ok:true,dryRun:true,deployed:false,plan:await removalPlan({target,statePath,root,signal})};
+  }
   // Removal has its own bounded R2 purge wait. The transport bounds response
   // reads without tying the delete request count to the object's count.
   // Token retirement or a settled secret update starts a different version.
@@ -186,7 +198,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   };
   // Transport must see the same outer signal when deciding whether to retry.
   const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
-  const statePath = values.state ? resolve(root,values.state) : join(root,'.rer','deploy',`${values.environment}.json`);
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.
@@ -220,10 +231,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ? await ownerStateTarget(api,{project:declaration.project,environment:values.environment,statePath})
     : await ownerTarget(api,{project:declaration.project,environment:values.environment,statePath});
   if (command === 'put-back') {
-    const {receipt, unchanged} = await ownerPutBack({api,target,statePath,versionId:values.version,signal,notice,again:'the same rer deploy --put-back command'});
+    const {receipt, unchanged} = await ownerPutBack({api,target,statePath,root:resolve(root,values.product),versionId:values.version,signal,notice,again:'the same rer deploy --put-back command'});
     return {deployed:true, origin:receipt.origin ?? target.origin, versionId:receipt.provider.versionId,
       deploymentId:receipt.provider.deploymentId, unchanged};
   }
+  const planned = () => removalPlan({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); });
+  if (values['dry-run']) return {ok:true,dryRun:true,deployed:false,plan:await planned()};
+  // The caller saves what the plan names; a throw here deletes nothing.
+  if (command === 'remove' && beforeRemove) await beforeRemove({plan:await planned(),api});
   if (command === 'remove') return {ok:true,...await removeInstallation({api,target,statePath,root,signal}).catch(error => { throw api.annotateFailure(error,'remove'); })};
   // A companion public Worker holds the same installation key: rer rotates it on the app Worker only.
   if (declaration.publicWorker && command === 'rekey')
@@ -231,16 +246,26 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'rekey') return ownerRekey({api,target,statePath,declaration,env,notice});
   // The declared bot-check widget: made (by this token, or by the Business through `delegate`) and bound unless held.
   if (command === 'turnstile') return {ok:true,...await ownerTurnstile({api,target,statePath,declaration,delegate,addSecret,secretOptions:{fetch,healthOptions,settle,signal,notice}}).catch(error => { throw api.annotateFailure(error,'turnstile'); })};
+  // After the trust is off: the agent policy the Business left in the tool's database (pairing-policy.mjs).
+  if (command === 'end-policy') return {ok:true,...await ownerEndPolicy({api,target,statePath,settle})};
   if (command === 'pair') {
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
     // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door
-    // keeps what the installation holds.
+    // changes with them only when the caller names it; otherwise it keeps what the installation holds. `--end` names each
+    // other pairing the owner agreed to end (pairing-move.mjs).
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
-    const changes = pairedBindings.map(binding => ({binding, value:env[binding], plain:true}));
-    const checkPairing = (state, live) => checkPairingIdentity(env, declaration.originVar, state, live, target.origin);
-    return {ok:true,...await ownerSecret({api,target,statePath,changes,checkPairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
+    const {vars, doorSource} = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
+    const changes = [...pairedBindings, ...(doorSource === 'explicit' ? [importDoor] : [])].map(binding => ({binding, value:vars[binding], plain:true}));
+    const pairing = pairingMove({given:env,originVar:declaration.originVar,targetOrigin:target.origin,agreed:values.end,granted:Boolean(process.env.RER_BUSINESS_GRANT)});
+    return {ok:true,...await ownerSecret({api,target,statePath,changes,pairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => {
+      if (error.secretChange || pairing.finishing()) error.pairingUnfinished = pairing.others().length ? pairing.others() : undefined;
+      throw api.annotateFailure(error,'secrets');
+    })};
   }
+  // The five trust settings, and the installer key they brought, taken off a copy of the live version. The import door stays.
+  if (command === 'unpair') return {ok:true,...await ownerSecret({api,target,statePath,changes:pairedBindings.map(binding => ({binding, plain:true})),
+    pairing:pairingEnd({origin:target.origin,notice}),expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.
     const named = [...new Set(values.set ?? values.unset)], declared = Array.isArray(declaration.secrets) ? declaration.secrets : [];
@@ -253,7 +278,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   }
   // A secret rer retired (the spent setup token) is no longer part of the plan.
   // A dry run only reads state: settling an interrupted change may write it.
-  const state = command === 'dry-run' ? await readOwnerState(statePath,target) : await settleOwnerState({api,target,statePath,settle,notice});
+  let state = command === 'dry-run' ? await readOwnerState(statePath,target) : await settleOwnerState({api,target,statePath,settle,notice});
   if (command === 'dry-run' && state.pendingSecret) throw unsettledSecret(state);
   // Settled or refused: a caller about to run foreign code never proceeds on an unsettled record.
   if (command === 'settle') { if (state.pendingSecret) throw unsettledSecret(state); return {ok:true}; }
@@ -275,8 +300,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'signin') return {ok:true,...await (signinAs ? memberSignin({api,target,statePath,...signinAs,fetch,settle,notice}) : ownerSignin({api,target,statePath,settle,notice})).catch(error => { throw api.annotateFailure(error,'signin'); })};
   if (command === 'inspect') {
     assert(!localOnlyBinding(declaration, localOnlyKeys), 'local-only-binding');
-    if (!deployPreflight || !state.pendingUpload) assertSettledReceipt(state);
-    const live = await activeWorker(api, target.worker);
+    // An interrupted upload is finished by deploying again, so what precedes that deploy reads the Worker as it is.
+    if (!(deployPreflight || adoptSettings) || !state.pendingUpload) assertSettledReceipt(state);
+    let live = await activeWorker(api, target.worker);
+    // Before a deploy, a Worker that differs only by what the deploy itself takes over is inspected as the deploy will
+    // record it. Nothing is written here: the deploy proves it again and records it.
+    if (adoptSettings && live && !state.pendingUpload && !sameDeployment(live, state.receipt.provider)) {
+      state = structuredClone(state);
+      live = await checkWorkerIdentity(withScopeHints(api), target.worker, state, async () => {}, {adoptSettings:true});
+    }
     assertRecipientDeployment(state, live);
     // Compare this same settings read with the build, even if the local receipt
     // has been replaced since health passed. No new request or fresh deadline.
@@ -324,8 +356,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const readiness = {...(healthOptions?.now ? {clock:healthOptions.now} : {}), ...(healthOptions?.sleep ? {sleep:healthOptions.sleep} : {}),
       ...healthOptions?.readiness,signal,single:true,totalMs:30000,
       ...(propagation ? {window:propagation.window,freshUpload:propagation.uploaded && propagation.versionId === state.receipt?.provider.versionId} : {})};
-    // Another request can reach an edge that a first upload's new name has not reached yet, also after its first answer.
-    readiness.newName = Boolean(readiness.freshUpload && propagation.freshUpload);
+    // Another request can reach an edge that a new name has not reached yet, also after its first answer.
+    readiness.newName = Boolean(propagation?.newAddress);
     await withDeployProgress(notice, onProgress => ownerHealth({api,target,plan,statePath,fetch,healthOptions:{...healthOptions,readiness:{...readiness,onWaiting:nameWait(onProgress)},defaults:propagation?.defaults}})).catch(error=>{throw api.annotateFailure(error,'health');});
     return {ok:true,worker:target.worker,origin:target.origin};
   }
@@ -338,7 +370,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     ownerEmailField = fields.email;
     ownerTokenField = fields.token;
   }
-  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload,schedulesWritten} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
+  const {receipt,publicWorker,created,sentSecrets,unsetSecrets,defaults,defaultedSecrets,freshUpload,newAddress,schedulesWritten} = await withDeployProgress(notice, onProgress => ownerDeploy({api,target,plan,artifact,statePath,env,automaticMail,restoredDomain,providerInput,ownerEmailField,ownerTokenField,ssoIssuer,fetch,healthOptions,readiness:{...healthOptions?.readiness,window,signal},settle,declaredSecrets,onProgress})).catch(error => {
     // Preflight (including adoption) can stop before the upload callback.
     if (signal?.aborted && !(error instanceof Error)) error = new Error('cancelled');
     if (window.active) error.readiness ??= {...window.conditions};
@@ -358,7 +390,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const result = {ok:true,changed:receipt.changed,worker:target.worker,origin:receipt.origin,versionId:receipt.provider.versionId,
     ...(publicWorker ? {publicWorker:{worker:publicWorker.worker,origin:publicWorker.origin}} : {}),created,sentSecrets,...(optionalUnset.length ? {optionalUnset} : {}),retiredSecrets,...(state.ownerClaim ? {ownerClaim:state.ownerClaim} : {}),state:statePath};
   const sentTokens = new Map(sentSecrets.map(binding => [binding,env[declaration.secrets.find(item => item.binding === binding)?.environment]]));
-  Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,sentSecrets,versionId:receipt.provider.versionId,
+  // Public, but never part of the printed result: the caller keeps it for this environment's later deploys.
+  const pairing = pairingTrust(receipt.config.vars);
+  // A deploy binds the trust it was given or keeps; it never ends what the tool still stores of another Business.
+  // The deploy is live by now, so a failed read says so and fails nothing.
+  const unfinished = !hasPairingTrust(pairing) ? [] : await unfinishedPairing(withScopeHints(api), await readOwnerState(statePath,target), await activeWorker(api,target.worker))
+    .catch(() => { signal?.throwIfAborted(); notice('Could not read which Business the tool is bound to. rer deploy --pair, with the pairing lines, reads it again and says so.'); return []; });
+  Object.defineProperties(result, {pairing:{value:pairing}, unfinishedPairing:{value:unfinished},
+    newlyPaired:{value:receipt.changed && hasPairingTrust(pairing) && !hasPairingTrust(receipt.previous?.config?.vars)}});
+  Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,newAddress,sentSecrets,versionId:receipt.provider.versionId,
     defaults, ...deploymentInspection(receipt, plan, {unsetSecrets, retiredSecrets, defaults}),
     matchesToken:(binding,token) => sentTokens.has(binding) && sentTokens.get(binding) === token}});
   rememberReadiness(result);

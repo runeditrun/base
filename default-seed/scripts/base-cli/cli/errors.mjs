@@ -31,13 +31,14 @@ export async function approvedFailureFor(error, root) {
 }
 
 // A deploy run by the launcher can still refuse through the seed's pinned
-// controller. Recognize its public input error by class as well as code.
+// controller. Its own words reach the owner, redacted: recognized by class as well as code.
 export async function deployHookError(error, root, redact) {
- if (error instanceof RerError || error?.code !== 'missing_input') return error;
+ const kinds = { missing_input: missing, invalid_invocation: invalid, safety_refusal: refuse };
+ if (error instanceof RerError || !Object.hasOwn(kinds, error?.code ?? '')) return error;
  const path = pinnedExport(root, 'errors');
  if (!path) return error;
  const { RerError: PinnedError } = await import(path);
- return typeof PinnedError === 'function' && error instanceof PinnedError ? missing(redact(error.message)) : error;
+ return typeof PinnedError === 'function' && error instanceof PinnedError ? kinds[error.code](redact(error.message)) : error;
 }
 
 export async function lifecycleError(error, store, root) {

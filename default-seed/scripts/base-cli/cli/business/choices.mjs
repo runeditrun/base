@@ -77,7 +77,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  // Use the server's per-computer scan state, rather than interpreting every
  // unfinished scan as missing consent. Do not persist paths from the response.
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
- const carried = await carryCheckIn(state, self, { summarize: true });
+ const carried = await carryCheckIn(state, self, { summarize: true, desktop });
  if (desktop && (!self?.desktop_management || self.state !== 'active' || self.optIns?.installService !== true)) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
  if (self?.desktop_management && self.optIns?.installService === true && !state.desktopService) {
   state.desktopService = joinServiceId(state.origin, state.executorId);
@@ -91,7 +91,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  const agent = self?.device?.agent_kind?.value;
  const inapplicable = Object.fromEntries(Object.entries(notApplicable).filter(() => agent && !['claude', 'pool'].includes(agent)).map(([name, text]) => [name, text[agent] ?? text.other]));
  const applied = state.applied ?? {}, lines = [], refused = [], unavailable = [];
- let serviceInstalled = false;
+ let serviceInstalled = false, helper;
  for (const name of available) {
   if (inapplicable[name]) {
    if (applied[name] !== 'not-applicable') { applied[name] = 'not-applicable'; unavailable.push(inapplicable[name]); }
@@ -102,7 +102,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
   try {
    if (name === 'installService' && state.desktopService) {
     if (choice) {
-     if (desktopInstaller) await desktopInstaller(state, self);
+     if (desktopInstaller) helper = await desktopInstaller(state, self);
      else if (!await resumeService({ joinId: state.desktopService })) throw Error('Install the desktop helper with the packaged rer in the Business Connect command.');
     } else await removeService({ joinId: state.desktopService, keepReceipt: true });
    } else await effects[name][choice]();
@@ -115,6 +115,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  state.awakeConsent = applied.awakeConsent === true;
  if (lines.length || unavailable.length) await saveState(state);
  if (lines.length) process.stdout.write(`Applied the owner's choices for this computer:\n${lines.join('')}`);
+ if (helper && !desktop) process.stdout.write(`${helper}\n`);
  for (const text of unavailable) process.stdout.write(text);
  for (const { name, error } of refused) {
   once(`refused:${name}:${error.message}`, `Not applied yet: ${choices[name]}. ${describe(error)} The run and next commands try again at each check-in; to apply it now, run ${businessCommand('next')} outside the agent sandbox or in your own terminal.\n`);
@@ -131,7 +132,7 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
    : `No local app carry files changed for ${JSON.stringify(carried.name)}.\n`);
   for (const checkout of carried.unchanged) process.stdout.write(`Already current: ${join(checkout, '.rer/local/business.json')}\n`);
   if (carried.failed) process.stdout.write(`${carried.failed} local app carry ${carried.failed === 1 ? 'file could' : 'files could'} not be refreshed; see the carry warnings.\n`);
-  if (!count && !carried.unchanged.length && !carried.failed) process.stdout.write(`No local apps were found. Run ${businessCommand('next')} in the folder where ${rerInvocation()} list shows your apps.\n`);
+  if (!count && !carried.unchanged.length && !carried.failed && !carried.unopened) process.stdout.write(`No local apps were found. Run ${businessCommand('next')} in the folder where ${rerInvocation()} list shows your apps.\n`);
  }
- return { applied: lines.length, serviceInstalled, self };
+ return { applied: lines.length, serviceInstalled, helper, self };
 }

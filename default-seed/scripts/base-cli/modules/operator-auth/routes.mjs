@@ -149,7 +149,7 @@ export function createAuthHandler(auth) {
         case '/auth/invite/cancel': return json(await auth.cancelInvitation(request, input.operatorId));
         case '/auth/signout': {
           const result = await auth.signOut(request);
-          return withCookies(204, {}, result.cookie, result.proofCookie);
+          return formPost(request) ? seeOther(auth.presentation.signInPath, result.cookie, result.proofCookie) : withCookies(204, {}, result.cookie, result.proofCookie);
         }
         case '/auth/operator/status': return json(await auth.setOperatorStatus(request, input.operatorId, input.status));
         case '/auth/operator/role': return json(await auth.setRole(request, input.operatorId, input.role));
@@ -161,10 +161,11 @@ export function createAuthHandler(auth) {
     } catch (error) {
       if (opening && error instanceof AuthError && representation(request) === 'html') {
         const mismatch = error.code === 'account_mismatch';
-        return pageResponse({ branding: auth.presentation, status: error.status,
+        // The page brings its own sign-out: not every app has one to send people to. Its form needs the Origin.
+        return pageResponse({ branding: auth.presentation, status: error.status, ...(mismatch ? { referrer: 'strict-origin' } : {}),
           heading: mismatch ? 'You’re signed in with a different account' : 'Couldn’t open this tool',
           content: mismatch
-            ? '<p>Your account hasn’t changed. To open this tool as the owner, sign out here first, then open it again from the Business.</p><a class="action" href="/app">Go to your account</a>'
+            ? '<p>Your account hasn’t changed. To open this tool as the owner, sign out, then open it again from the Business.</p><form method="post" action="/auth/signout"><button type="submit" name="signout" value="1">Sign out</button></form><a class="action" href="/app">Go to your account</a>'
             : '<p>Return to the Business and press Open again.</p>' });
       }
       if (['/auth/settings/identity', '/auth/settings/business'].includes(path) && representation(request) === 'html') {

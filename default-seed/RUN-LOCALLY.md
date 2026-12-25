@@ -394,12 +394,16 @@ writes the hosted tool's own data, and `rer import --target remote --input FILE 
 restores an archive into a hosted tool that is still empty; either archive also
 loads into the local copy. Both act as the tool's owner. From the checkout that
 deployed it, the Cloudflare credentials of that deployment sign in for the length
-of the command. Without them, give `--origin URL` and `--session-file FILE`, a
-private file with the owner's session cookie (`name=value`). A hosted tool
-deployed before this road existed answers that it has no backup service yet:
-deploy the current version first. `--journal` works on a local import only; to
-leave later-erased people out of a hosted restore, import both backups locally,
-export that copy and import the result with `--target remote`.
+of the command. `--environment NAME` names the deployment; without it rer uses
+production when the checkout holds that deploy record, else the only one it holds,
+and with several others it lists their names. Without the credentials, give
+`--origin URL` and `--session-file FILE`, a private file (0600) with the owner's
+session cookie (`name=value`). Keep it outside the checkout and give its absolute
+path. A hosted tool deployed before this road existed answers that it has no
+backup service yet: deploy the current version first. `--journal`
+works on a local import only; to leave later-erased people out of a hosted
+restore, import both backups locally, export that copy and import the result with
+`--target remote`.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this
@@ -524,10 +528,14 @@ credentials or query values), its error code and message when supplied, and the
 command that continues with the same environment. Keep `.rer/deploy/` private:
 it records ownership so a repeat reuses resources safely, and
 `.rer/deploy/<environment>.secrets.env` keeps the secrets rer generated for that
-environment (session and link secrets), so a redeploy keeps sessions and emailed
-links working. To deploy the environment from another checkout, copy that file
-there. Without it, `rer deploy` refuses to replace secrets the live Worker holds;
-`rer deploy --rotate-secret NAME` replaces one on purpose.
+environment (session and link secrets) and its Business pairing, so a redeploy
+keeps sessions, emailed links and the pairing. To deploy the environment from
+another checkout, copy that file there. Without it, `rer deploy` refuses to
+replace secrets the live Worker holds; `rer deploy --rotate-secret NAME`
+replaces one on purpose. Removing the environment keeps the file as
+`.rer/deploy/<environment>.removed-<time>.secrets.env`, because a saved copy of
+its data needs those secrets to open its stored connections: to bring one back,
+copy it to `.rer/deploy/<environment>.secrets.env` before you deploy again.
 
 `provider-incomplete-pagination` means Cloudflare advertised another list page
 but rer could not read a valid continuation, or returned a full page with no
@@ -547,14 +555,40 @@ a stale supplied setup token unset so rer can issue a fresh token. A completed
 claim retires the one-time token; deploying again keeps an existing owner.
 
 `rer deploy --environment NAME --remove` deletes the hosted install's
-Worker and its databases and files. Save the hosted data first with
-`rer export --target remote`: a plain `rer export` saves only the local copy on
-this computer. In a seed without that road, export refuses `--origin` and
-`--target remote` (exit 2), saving nothing, and names the command that
-exports each hosted database, with the Cloudflare credentials that deployed it:
-`npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`.
-Files the hosted install keeps in R2 are not in that export. Removal
-detaches the environment's queue
+Worker and its databases and files. Add `--dry-run` to see them first: it lists
+the Worker, its address, each database with its size, each bucket with how many
+files it holds and the queues, and deletes nothing. It reads the deployment
+record, and Cloudflare when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
+are set; without them it says that Cloudflare was not asked.
+
+Before it deletes anything, `--remove` saves a copy of each database that holds
+rows as `exports/DATABASE-TIME.sql`, readable only by your user account and
+ignored by Git. It uses Wrangler's own export, loads the file into an empty
+database in memory, compares the rows of every table with the live database, and
+prints where the copy is and the command that loads it into a fresh local store.
+The live database does not answer the app while Cloudflare exports it, and rows
+the app writes after the copy are not in it. Values the app sealed with its
+`INSTALLATION_KEY` stay sealed in it; removal keeps that key, with the other
+secrets of the environment, in `.rer/deploy/NAME.removed-<time>.secrets.env`.
+
+It stops (exit 4) and deletes nothing when something would be lost that no copy
+holds: a database that could not be copied, or a bucket with files in it. It then
+names each one and the command that saves it. `--yes` deletes them all the same;
+it still copies every database it can. Values in KV, messages in queues and the
+data of Durable Objects are in no copy either; removal names KV and Durable
+Objects and goes on.
+
+The copy reads back into a local store. For an archive that moves into another
+hosted installation use `rer export --target remote --environment NAME`: a plain
+`rer export` saves only the local copy on this computer. In a seed without that road, export refuses
+`--origin` and `--target remote` (exit 2), saving nothing, and names the command
+that exports each hosted database, with the Cloudflare credentials that deployed it:
+`npx wrangler d1 export DATABASE --remote --output exports/DATABASE.sql`,
+after `mkdir -p exports && chmod 700 exports`, which keeps the file from other
+users of this computer. While Cloudflare copies a database, the tool answers no visits. Cloudflare does not export a
+database that has full-text search tables. Files the hosted install keeps in R2 are not in that export.
+
+Removal detaches the environment's queue
 consumers before deleting its queues, then confirms their absence in Cloudflare.
 It waits up to a minute for a deleted queue to disappear from the account list.
 If the provider still lists it, the error names the queue and the call; keep the

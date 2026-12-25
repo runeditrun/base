@@ -60,13 +60,14 @@ async function targets(root, directory, database) {
 export async function inspectLocalData(root, database) {
  const directory = join(root, '.wrangler/state', databases), { table, files } = await targets(root, directory, database);
  const lost = [], pending = [], notes = [];
- let found = false;
+ let found = false, empty = false;
  for (const file of files) {
   let db;
   try {
    db = new DatabaseSync(join(directory, file), { readOnly: true });
    const tables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'").all().map(row => row.name));
-   if (!tables.size) continue;
+   // A record of no migrations, on its own, is as empty as no table at all.
+   if (!tables.size || tables.size === 1 && tables.has(table) && !db.prepare(`SELECT 1 FROM ${quote(table)}`).get()) { empty = true; continue; }
    if (!tables.has(table)) {
     if (files.length === 1) { found = true; lost.push(`The local database holds ${tables.size} tables but no record of its migrations (${table}).`); }
     continue;
@@ -89,8 +90,29 @@ export async function inspectLocalData(root, database) {
    lost.push(`The local database ${file} in .wrangler/state could not be read (${String(error?.errstr || error?.code || 'SQLite error').split('\n')[0]}).`);
   } finally { db?.close(); }
  }
- if (!found && await hadDatabase(root)) lost.push('The local database of this tool is gone: .wrangler/state holds none, although this checkout has had one.');
+ if (!found && await hadDatabase(root)) lost.push(empty
+  ? 'The local database of this tool has lost all its tables: the one in .wrangler/state is empty, although this checkout has had one with data.'
+  : 'The local database of this tool is gone: .wrangler/state holds none, although this checkout has had one.');
  return { lost, pending, notes, found };
+}
+
+// Whether the store has an active owner: undefined when it has, 'unclaimed'
+// before setup claims the first one, 'gone' when the claimed one is missing.
+// Setup claims only once, so it never replaces an owner who is gone.
+export async function missingOwner(root, database) {
+ const directory = join(root, '.wrangler/state', databases), { files } = await targets(root, directory, database);
+ let missing;
+ for (const file of files) {
+  let db;
+  try {
+   db = new DatabaseSync(join(directory, file), { readOnly: true });
+   const claimed = db.prepare('SELECT 1 FROM oa_bootstrap').get();
+   if (db.prepare("SELECT 1 FROM oa_operators WHERE role='owner' AND status='active'").get()) return undefined;
+   missing = claimed ? 'gone' : missing ?? 'unclaimed';
+  } catch (error) { if (error?.code !== 'ERR_SQLITE_ERROR') throw error; }
+  finally { db?.close(); }
+ }
+ return missing;
 }
 
 // Data in this store sealed with another installation key than the given ones,

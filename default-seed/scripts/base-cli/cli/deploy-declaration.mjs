@@ -23,6 +23,12 @@ export function deploymentWorker(declaration, options) {
  }
 }
 
+// The rule a deploy puts to its environment's name, for a command that only reads a deployment.
+export function checkEnvironmentName(environment, did) {
+ try { ownerWorkerName('tool', environment); }
+ catch (error) { throw invalid(`${targetError(error)} ${did}`); }
+}
+
 async function checked(source, path, environment, localOnlyKeys, parse = parseOwnerDeclaration) {
  try { return await parse(source, {declarationPath:path, environment, localOnlyKeys}); }
  catch (error) {

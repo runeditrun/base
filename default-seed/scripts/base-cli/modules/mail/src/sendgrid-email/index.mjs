@@ -76,7 +76,8 @@ export async function sendSendGrid(input) {
     case 'accepted':
       return { provider: 'sendgrid', providerMessageId: result.providerMessageId, state: 'accepted' };
     case 'rate_limited':
-      throw new SendGridSendError('rate_limited', 'SendGrid rate limited this submission.', httpStatus);
+      throw new SendGridSendError('rate_limited', httpStatus === 503 ? 'SendGrid was not available and did not take this submission (503); it can be tried again later.'
+        : 'SendGrid rate limited this submission.', httpStatus);
     case 'rejected':
       throw new SendGridSendError('rejected', `SendGrid rejected this submission (${httpStatus}).`, httpStatus);
     default:

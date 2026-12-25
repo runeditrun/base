@@ -11,13 +11,9 @@ function limitedResponse(response, message, status) {
   return new Response(message, { status, headers })
 }
 
-/**
- * Finish a rejected upload before returning its response. This preserves the
- * intended status through workerd's upload proxy without buffering input.
- * Oversized or stalled uploads receive explicit 413/408 responses instead.
- */
-export async function rejectedResponse(request, response) {
-  if (!request.body || request.bodyUsed || request.body.locked) return response
+/** Reads what is left of a body nobody read, within the limits: `done`, `large` or `slow`. */
+async function discard(request, maximumBytes) {
+  if (!request.body || request.bodyUsed || request.body.locked) return 'done'
   const reader = request.body.getReader()
   let bytes = 0
   let timer
@@ -29,16 +25,33 @@ export async function rejectedResponse(request, response) {
       const result = await Promise.race([reader.read(), deadline])
       if (result === 'timeout') {
         void reader.cancel('Rejected upload exceeded time limit').catch(() => {})
-        return limitedResponse(response, 'Request body timeout', 408)
+        return 'slow'
       }
-      if (result.done) return response
+      if (result.done) return 'done'
       bytes += result.value.byteLength
-      if (bytes > maximumDiscardBytes) {
+      if (bytes > maximumBytes) {
         void reader.cancel('Rejected upload exceeded size limit').catch(() => {})
-        return limitedResponse(response, 'Request body too large', 413)
+        return 'large'
       }
     }
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Finish a rejected upload before returning its response. This preserves the
+ * intended status through workerd's upload proxy without buffering input.
+ * Oversized or stalled uploads receive explicit 413/408 responses instead.
+ */
+export async function rejectedResponse(request, response) {
+  const upload = await discard(request, maximumDiscardBytes)
+  return upload === 'large' ? limitedResponse(response, 'Request body too large', 413)
+    : upload === 'slow' ? limitedResponse(response, 'Request body timeout', 408) : response
+}
+
+/** The same finish for an answer that stands whatever the upload was, so it takes the largest body an app usually lets in.
+ * A client that left is no error here. */
+export async function finishUpload(request) {
+  await discard(request, 8 * 1024 * 1024).catch(() => {})
 }

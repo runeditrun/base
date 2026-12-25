@@ -12,6 +12,7 @@ import { creationStatements, preflightD1ImportJob, validateCreation } from './cr
 import { planStagedCreation, runStagedCreation, stagedSize } from './staged-creation.ts';
 import type { D1ImportContext, D1Sql } from './types.ts';
 import { atomic, readAtomic, authorize, guard, sql } from './database.ts';
+import { compactCustodyGuards } from './read-fence.ts';
 import { custodyGuards, inventoryGuards } from './integrity.ts';
 import { guardErasedSources } from './erasure-claims.ts';
 import { readOriginals } from './originals.ts';
@@ -99,6 +100,8 @@ export async function readD1ImportJob(id: string, context: D1ImportContext): Pro
   await authorize(context, 'read');
   const { job, plan } = await stored(id, context);
   if(context.maxBatchBytes!==undefined)await readOriginals(plan,id,context);
-  await readAtomic(context, [...boundary(job, plan)], nativeStagingScope(job,plan));
+  // The undo report of a large import may not fit one call beside the rest.
+  const scope = nativeStagingScope(job,plan);
+  await readAtomic(context, await compactCustodyGuards(context, boundary(job, plan), scope, 'read'), scope);
   return job;
 }

@@ -111,7 +111,7 @@ export async function carryCheckouts(refused, state) {
    if (await firstParty(item.checkout).catch(() => false)) {
     const status = await checkoutPreparation(item.checkout);
     if (!status.prepared) {
-     refused(Object.assign(Error(status.reason), { preparation: true }), item.checkout);
+     refused(Object.assign(Error(status.reason), { preparation: true, unopened: status.prepared === false }), item.checkout);
      continue;
     }
    }

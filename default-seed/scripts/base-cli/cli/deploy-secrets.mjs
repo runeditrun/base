@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { invalid, missing, refuse } from './errors.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
@@ -7,6 +7,7 @@ import { shared } from './shared.mjs';
 import { CloudflareEnvFileError, readDeployEnvFile } from '../modules/deploy-kit/env-file.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
+import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 
 // Secrets rer generates for a deployment (the setup manifest's `generate` secret
 // fields, such as a session or subscriber-link secret) outlive the run that made
@@ -16,6 +17,7 @@ import { ownerWorkerName } from '../modules/deploy-kit/owner.mjs';
 // without that file cannot know what a live Worker holds: rer then refuses to
 // generate a replacement unless `--rotate-secret NAME` asks for one. The one-time
 // owner setup token is not kept: rer issues it fresh and retires it after the claim.
+// The Business pairing a deploy or --pair applied is kept there too (savePairing), so a later deploy still has it.
 export const savedSecretsFile = environment => join('.rer', 'deploy', `${environment}.secrets.env`);
 
 const ignore = '# rer: generated deployment secrets never enter Git.\n*.secrets.env\n.gitignore\n';
@@ -54,17 +56,35 @@ export async function savedSecrets(root, environment) {
 
 /** Keep these values (merged over what is kept) before they can reach a Worker. */
 export async function saveSecrets(root, environment, values) {
- if (!Object.keys(values).length) return;
+ if (Object.keys(values).length) await writeSaved(root, environment, { ...await savedSecrets(root, environment), ...values });
+}
+
+/** Keep the pairing the environment's Worker runs with in place of the one kept before; {} keeps none. */
+export async function savePairing(root, environment, pairing) {
+ const saved = await savedSecrets(root, environment);
+ // The file holds one line per setting. In these settings a line break only ever spaces out JSON.
+ const next = Object.fromEntries(Object.entries(pairing).map(([name, value]) => [name, value.replace(/\s*[\r\n]+\s*/g, ' ').trim()]));
+ if (pairedBindings.every(name => saved[name] === next[name])) return;
+ await writeSaved(root, environment, { ...Object.fromEntries(Object.entries(saved).filter(([name]) => !pairedBindings.includes(name))), ...next });
+}
+
+async function writeSaved(root, environment, values) {
  const { privateDirectory, writePrivateFile } = await shared('private-files.mjs');
  await privateDirectory(root, ['.rer', 'deploy']);
  const gitignore = join(root, '.rer', 'deploy', '.gitignore');
  const current = await readFile(gitignore, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
  if (!current.split('\n').includes('*.secrets.env')) await writePrivateFile(gitignore, current + (current && !current.endsWith('\n') ? '\n' : '') + ignore);
- const merged = { ...await savedSecrets(root, environment), ...values };
- await writePrivateFile(join(root, savedSecretsFile(environment)), Object.entries(merged).map(([name, value]) => `${name}=${value}\n`).join(''));
+ await writePrivateFile(join(root, savedSecretsFile(environment)), Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join(''));
 }
 
-export const forgetSecrets = (root, environment) => rm(join(root, savedSecretsFile(environment)), { force: true });
+/** After a removal: move the kept values to a name no deploy reads, still private and ignored by Git. A saved copy
+ * of the environment's data needs them, and a later deploy starts with new ones. Returns the file, if any was kept. */
+export async function setAsideSecrets(root, environment) {
+ const aside = join('.rer', 'deploy', `${environment}.removed-${new Date().toISOString().replace(/[:.]/g, '-')}.secrets.env`);
+ try { await rename(join(root, savedSecretsFile(environment)), join(root, aside)); }
+ catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+ return aside;
+}
 
 /** The secret names the environment's live Worker holds; [] when it has no Worker yet. */
 export async function liveSecretNames(env, declaration, environment) {

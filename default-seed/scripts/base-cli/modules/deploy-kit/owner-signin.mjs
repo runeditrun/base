@@ -69,8 +69,12 @@ export async function deployedAuth({api,target,statePath,notice,table,unsupporte
   const state = await readOwnerState(statePath, target);
   assertSettledReceipt(state);
   const live = await checkWorkerIdentity(api, target.worker, state, () => writeOwnerState(statePath,state), {adoptSettings:true,notice});
+  return authDatabase(api, state, live, {origin:state.receipt.origin ?? target.origin, table, unsupported, ambiguous});
+}
+
+async function authDatabase(api, state, live, {origin, table, unsupported, ambiguous}) {
   const ids = boundDatabases(state, live).map(row => row.id);
-  const names = [table].flat(), held = new Map(), origin = state.receipt.origin ?? target.origin;
+  const names = [table].flat(), held = new Map();
   for (const id of ids) held.set(id, new Set((await query(api, id, `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${names.map(literal).join(',')})`))[0].results.map(row => row.name)));
   const name = names.find(candidate => [...held.values()].some(set => set.has(candidate)));
   if (!name) throw Object.assign(new Error(unsupported), { origin });
@@ -79,8 +83,18 @@ export async function deployedAuth({api,target,statePath,notice,table,unsupporte
   return { origin, database: holding[0], table: name };
 }
 
+const signinTable = {table:'oa_owner_signins',unsupported:'owner-signin-unsupported',ambiguous:'owner-signin-ambiguous'};
+
+/** The owner a sign-in link of this Worker would be for, without writing one. Throws as ownerSignin does. */
+export async function recordedOwner(api, state, live, origin) {
+  const { database } = await authDatabase(api, state, live, {...signinTable, origin:state.receipt.origin ?? origin});
+  const [owner] = (await query(api, database, `SELECT o.email ${activeOwner}`))[0].results;
+  assert(owner, 'owner-not-claimed');
+  return owner;
+}
+
 async function signinLocked({api,target,statePath,clock,notice}) {
-  const { origin, database } = await deployedAuth({api,target,statePath,notice,table:'oa_owner_signins',unsupported:'owner-signin-unsupported',ambiguous:'owner-signin-ambiguous'});
+  const { origin, database } = await deployedAuth({api,target,statePath,notice,...signinTable});
   const token = randomBytes(32).toString('base64url'), id = randomUUID(), now = clock();
   // The recorded owner: the claimed (bootstrap) owner first, as operator-auth's own owner() reads it.
   await query(api, database, `INSERT INTO oa_owner_signins(id,token_hash,operator_id,operator_version,created_at,expires_at)

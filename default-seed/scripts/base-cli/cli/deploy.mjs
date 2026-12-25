@@ -7,7 +7,7 @@ import { deployMailSender } from './deploy-mail-sender.mjs';
 import { deployBusiness } from './deploy-business.mjs';
 import { checkMailSecretChange, leavesRelay, relayBindings, heldMailChange, relayKeyChange } from './deploy-mail-change.mjs';
 import { readDeployDeclaration } from './deploy-declaration.mjs';
-import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { settingKinds, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { missing, invalid, refuse, RerError } from './errors.mjs';
 import { domainMailEnvironment } from '../modules/deploy-kit/domain-mail-input.mjs';
@@ -17,7 +17,7 @@ import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
 import { secretFailureMessage, secretChangeMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
 import { absentOwnerAnswers, ownerAnswersMissing } from './deploy-owner-answers.mjs';
@@ -30,13 +30,17 @@ import { hookState, forgetHookState } from './deploy-hook-record.mjs';
 import { forgetMailBusiness } from './deploy-mail-record.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { cloudflareCredentials, missingCredentialsMessage } from './deploy-needs.mjs';
-import { keptSecrets, keepSecrets, forgetSecrets, savedSecretsFile } from './deploy-secrets.mjs';
+import { keptSecrets, keepSecrets, setAsideSecrets, savePairing, savedSecretsFile } from './deploy-secrets.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments } from './deploy-product.mjs';
 import { rotateInstallationKey, reopenInstallationKey, keepInstallationKey } from './deploy-installation-key.mjs';
 import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy-plan.mjs';
+import { removalPlanLines, saveBeforeRemoval } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
-import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
+import { endBusinessPolicy } from './deploy-pairing.mjs';
+import { pairCommand, pairingHalfFinished, pairingOutcome, pairingRefusal, unpairingOutcome, unpairingRefusal } from './pairing-report.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
 import { relative } from 'node:path';
@@ -60,10 +64,10 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const readInputs = data => deployEnvironment({root, options, ...data});
   const again = deployAgain(options);
-  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
+  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
-  const retry = options.remove ? `${again} --remove` : options.pair ? `${again} --pair` : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
-  if (change.length > 1 || change.length && options.dryRun) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+  const retry = options.remove ? `${again} --remove${options.yes ? ' --yes' : ''}` : options.pair ? pairCommand(again, options.endBusiness?.split(',')) : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
+  if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
   // A dry run reads the settings file too, so a refused key fails here and not only on the real deploy.
@@ -144,7 +148,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const env = Object.assign(domainMailEnvironment(sourceDeclaration, inputs), relayMail);
   declaration = withMailInputs(sourceDeclaration, env);
   if (options.setSecret || options.unsetSecret) secretChangeInputs(declaration, options, env, again);
-  if (options.pair) pairingChangeInputs(env, again);
+  if (options.pair) pairingChangeInputs(declaration, env, again);
   const kept = keptSecrets(declaration, setupManifest);
   if (!options.dryRun && cloudflareCredentials.some(name => !env[name]?.trim())) throw missing(missingCredentialsMessage(declaration, env, {dryRun:options.dryRun,signIn}));
   const { main } = await import('../modules/deploy-kit/owner-cli.mjs');
@@ -161,6 +165,12 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const created = [];
   let step = 'deploy', deployed;
   try {
+   if (options.remove && options.dryRun) {
+    step = 'plan removal';
+    const { plan } = await owner('remove', ['--dry-run', ...(recordedState ? ['--state', recordedState] : [])]);
+    for (const line of removalPlanLines(plan)) store.report(line);
+    return { dryRun: true, deployed: false, removed: [], providerChecked: plan.providerChecked, plan };
+   }
    if (options.dryRun) {
     const state = await hookState(root, environment);
     const plan = withSecretSources((await owner('local-plan', state ? ['--state', state] : [])).plan, rerSuppliedSecrets({ declaration, setupManifest, supplied, environment }));
@@ -174,13 +184,18 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // A custom hook's own state file, when its deploy named one.
    const state = change.length ? recordedState : await hookState(root, environment);
    if (options.remove) {
-    step = 'remove';
-    const result = await owner('remove', state ? ['--state', state] : []);
+    step = 'plan removal';
+    let copies = [];
+    const result = await owner('remove', state ? ['--state', state] : [], env, { async beforeRemove({ plan, api }) {
+     copies = await saveBeforeRemoval({ root, plan, api, env, declaration, adapter, store, signal, again, yes: options.yes });
+     step = 'remove';
+    } });
     await forgetHookState(root, environment);
     await forgetMailBusiness(root, environment);
-    await forgetSecrets(root, environment);
+    const keptSecretsFile = await setAsideSecrets(root, environment);
     store.report(`Removed ${result.removed.join(', ') || 'nothing (already gone)'}; read back: none of them remains.`);
-    return { removed: result.removed, deployed: false };
+    if (keptSecretsFile) store.report(`What rer kept for ${environment}, its generated secrets and any Business pairing, is now in ${keptSecretsFile} (private; Git ignores it). A saved copy of its data needs those secrets to open its stored connections: to bring one back, copy that file to ${savedSecretsFile(environment)} before you deploy ${environment} again. Delete it when no saved copy is left.`);
+    return { removed: result.removed, copies, deployed: false, ...(keptSecretsFile ? { keptSecretsFile } : {}) };
    }
    if (options.reopenInstallationKey) {
     step = 'secrets';
@@ -203,9 +218,28 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    }
    if (options.pair) {
     step = 'pairing';
-    await owner('pair', state ? ['--state', state] : []);
-    store.report(`Applied the Business pairing (${pairedBindings.join(', ')}) to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. Keep the same settings in this environment's --env-file so later deploys keep the pairing.`, { names: pairedBindings });
-    return { paired: true, bindings: [...pairedBindings], deployed: false };
+    const agreed = options.endBusiness?.split(',') ?? [];
+    const result = await owner('pair', [...agreed.flatMap(id => ['--end', id]), ...(state ? ['--state', state] : [])]).catch(error => {
+     if (signal?.aborted) throw error;
+     const reason = [/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : 'the provider request failed', providerFailure(error, redaction.redact)].filter(Boolean).join('; ');
+     throw pairingRefusal(error, { again, agreed, reason }) ?? error;
+    });
+    const { bindings } = result, door = bindings.includes(importDoor) ? ` with ${importDoor}=${pairingDoor(declaration, env, again)}` : '';
+    await savePairing(root, environment, pairingTrust(env));
+    if (result.unchanged) store.report(`This environment's Worker already holds this Business pairing${door}: no new version was made, and hosted readiness was verified.`, { names: bindings });
+    else store.report(`Applied the Business pairing (${pairedBindings.join(', ')})${door} to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps these lines in ${savedSecretsFile(environment)} (private; Git ignores it). To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: bindings });
+    for (const line of pairingOutcome(result, { again })) store.report(line);
+    return { paired: true, complete: result.answered, bindings, ...(result.ended.length ? { ended: result.ended.map(({ installationId }) => installationId) } : {}), deployed: false };
+   }
+   if (options.unpair) {
+    step = 'pairing';
+    const entry = { deploy: deployAgain({ ...options, unpair: false }), signin: deployAgain(options, 'signin') };
+    const result = await owner('unpair', state ? ['--state', state] : [], env, { notice: line => store.report(line) }).catch(error => { throw unpairingRefusal(error, entry) ?? error; });
+    // What this checkout kept of the pairing goes with it.
+    await savePairing(root, environment, {});
+    store.report(unpairingOutcome(result, entry), { names: result.bindings });
+    const ended = await endBusinessPolicy(() => owner('end-policy', state ? ['--state', state] : []), { again, deploy: entry.deploy, report: line => store.report(line), redact: redaction.redact, signal });
+    return { unpaired: true, changed: !result.unchanged || ended, deployed: false };
    }
    if (change.length) {
     step = 'secrets';
@@ -240,6 +274,13 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    // A generated value the kit did not send stays unknown: the Worker kept its own.
    const sent = supplied.filter(name => deployed.sentSecrets.includes(name)), keptSent = [...generated, ...reused].filter(name => sent.includes(name));
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
+   await savePairing(root, environment, deployed.pairing);
+   if (deployed.newlyPaired) store.report(`Paired this environment's Worker with the business in the pairing lines this deploy was given. If the tool was taken off its business on purpose, take those lines out of the environment or --env-file and run ${rerInvocation()} deploy --environment ${environment} --unpair.`);
+   else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
+   else if (!hasPairingTrust(deployed.pairing) && hasPairingTrust(env)) store.report(`This environment's Worker holds no Business pairing, so the older one kept in ${savedSecretsFile(environment)} was not applied and is removed from there: the tool is off its business. To pair it, run ${again} --pair with the trust_env_file app.pair gives as its --env-file.`);
+   const pairedFor = deployed.pairing.RER_OWNER_CLAIM_APP_ORIGIN, address = declaration.originVar && (publicOrigin(declaration, env) ?? deployed.origin);
+   if (pairedFor && address && pairedFor !== address) store.report(`This tool now answers as ${address}, but its Business pairing still names another address: its business and its agents do not reach it here yet. Give the Business the new address, call app.pair, then run ${again} --pair with the trust_env_file it gives as an --env-file.${address === deployed.origin && declaration.publicOriginSetting ? ` If it should stay on its own domain, set ${declaration.publicOriginSetting} to that address and run ${again} instead.` : ''}`);
+   if (deployed.unfinishedPairing?.length) store.report(pairingHalfFinished(deployed.unfinishedPairing, `${rerInvocation()} deploy --environment ${environment}`));
    const other = sent.filter(name => !keptSent.includes(name));
    if (other.length) store.report(`rer supplied ${other.join(', ')} from the local setup owner and fresh generated values.`, { names: other });
    step = 'health';
@@ -302,6 +343,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     if (pending.publicWorker) error.unverifiedPublicWorker = true;
    }
    const { commandFailure } = await shared('failures.mjs');
+   const unfinished = unfinishedPutBack(error, putBackAgain(options), retry);
+   if (unfinished) throw commandFailure(redaction.redact(unfinished));
    const d1Import = deployDiagnostic(error,redaction.redact)?.d1Import;
    const advice = await collisionNote({ error, root, environment, redact: redaction.redact });
    const message = failureText({ error, step, environment, created, again, retry, secretChange: Boolean(change.length && !options.remove), deployed, advice, redact: redaction.redact });
@@ -324,9 +367,21 @@ function replaceFailure(error, { sender, environment, again }) {
 }
 
 // --pair needs the whole pairing app.pair gives before any provider request: the trust is one unit.
-function pairingChangeInputs(env, again) {
+function pairingChangeInputs(declaration, env, again) {
  const absent = pairedBindings.filter(name => !env[name]?.trim());
  if (absent.length) throw missing(`--pair applies the Business pairing app.pair gives (its trust_env_file: ${pairedBindings.join(', ')}); ${absent.join(', ')} ${absent.length > 1 ? 'are' : 'is'} not set. Add that file's lines to the environment or an --env-file (owned, mode 0600), then run ${again} --pair again. Nothing was changed.`);
+ pairingDoor(declaration, env, again);
+}
+
+// The import switch a pairing changes on the same version, when the caller names one.
+function pairingDoor(declaration, env, again) {
+ try {
+  const { vars, doorSource } = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
+  return doorSource === 'explicit' ? vars[importDoor] : undefined;
+ } catch (error) {
+  if (error.code !== 'invalid-import-door-value') throw error;
+  throw invalid(`${error.message} Correct it, or leave it out to keep the setting the Worker holds, then run ${again} --pair again. Nothing was changed.`);
+ }
 }
 
 // Every secret named in --set-secret or --unset-secret is declared, and each one set has its
@@ -335,6 +390,7 @@ function secretChangeInputs(declaration, options, env, again) {
  const declared = Array.isArray(declaration.secrets) ? declaration.secrets : [], flag = options.setSecret ? '--set-secret' : '--unset-secret';
  const named = (options.setSecret ?? options.unsetSecret).split(',');
  const undeclared = named.filter(name => !declared.some(item => item?.binding === name));
+ if (undeclared.includes(importDoor)) throw invalid(`${importDoor} is an on/off setting that changes with the pairing, not with ${flag}. Put ${importDoor}=on (or off) beside the pairing lines app.pair gives (its trust_env_file) in the --env-file, then run ${deployAgain(options)}${options.envFile ? '' : ' --env-file FILE'} --pair. Nothing was changed.`);
  if (undeclared.length) throw invalid(`${flag} names ${undeclared.join(', ')}, which the deploy declaration does not list as ${undeclared.length > 1 ? 'secrets' : 'a secret'}${declared.length ? ` (it declares ${declared.map(item => item.binding).join(', ')})` : ''}. ${switchableDeclarationHelp()} Nothing was changed.`);
  if (!options.setSecret) return;
  const absent = named.map(name => declared.find(item => item.binding === name).environment).filter(name => !env[name]?.trim());
@@ -377,13 +433,14 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  const saving = step === 'save generated secrets';
  const unverified = Boolean(saving || unverifiedKitFailure(error, diagnostic, step) || at === 'health' || at === 'inspect Worker');
  if (!unverified && ownerTargetFailure(error)) return redact(ownerTargetFailure(error));
+ if (step === 'plan removal') return redact(`rer could not read what --remove would delete (${diagnostic?.code ?? error.message}${providerFailure(error, redact) ? `: ${providerFailure(error, redact)}` : ''}). Nothing was deleted.`);
  if (step === 'remove') {
   const remaining = error.remaining;
   if (error.message === 'nothing-to-remove') return `There are no recorded resources to remove; nothing was removed.`;
   const cause = diagnostic?.code ?? error.message;
   if (error.resource?.startsWith('worker:') && ['resource-name-collision', 'owned-resource-replaced'].includes(cause)) {
    const reason = cause === 'resource-name-collision' ? 'the deployment record never started creating that Worker' : 'its active deployment no longer matches this record';
-   const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again)}` : '';
+   const recovery = cause === 'owned-resource-replaced' ? ` ${workerReplacementRecovery(again, error)}` : '';
    return redact(`Removal stopped (${cause}): rer could not prove it owns ${error.resource} because ${reason}. The Worker and remaining data were left in place. Inspect the Worker in Cloudflare and keep this deployment record.${recovery}`);
   }
   const count = !Array.isArray(remaining) ? 'the remaining resource count could not be read' : remaining.length ? `${remaining.length} resources remain (${remaining.join(', ')})` : 'nothing recorded was seen to remain, but the final read-back did not finish';
@@ -446,7 +503,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  }
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
- if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice }));
+ if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim && !error.absentMigrations) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice, error }));
  return lines.join('\n');
 }
 
@@ -460,10 +517,10 @@ function readinessEvidence({ route, schedules, health, asset }) {
  return 'Observed before verification stopped: ' + (observations.join('; ') || 'no confirmed readiness checks') + '.';
 }
 
-function recovery({ code, at, resource, again, retry, secretChange, advice }) {
+function recovery({ code, at, resource, again, retry, secretChange, advice, error }) {
  const remove = `${again} --remove`, removing = retry === remove;
  if (code === 'provider-incomplete-pagination') return `Cloudflare did not supply a complete list. Inspect the named GET call in Cloudflare, resolve its missing continuation, then run ${retry} again with the same account and environment. Keep the deployment record so rer can reuse its resources.`;
- if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again);
+ if (code === 'owned-resource-replaced' && resource?.startsWith('worker:')) return workerReplacementRecovery(again, error);
  if (code === 'resource-name-collision') return advice;
  if (code === 'owned-resource-replaced') return `rer refuses to change a resource that was replaced after it created it; nothing was changed. Do not remove the other resource. For a separate deployment, choose another --environment name.`;
  // A lost create answer: the resource may exist, and rer cannot prove it made it.

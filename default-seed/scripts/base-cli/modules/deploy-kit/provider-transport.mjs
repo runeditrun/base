@@ -11,6 +11,15 @@ function unsent(error, seen = new Set()) {
   return unsent(error.cause, seen);
 }
 
+// How long a busy answer asks to be left alone: whole seconds or an HTTP date.
+// No header, or one that says neither, leaves the ordinary pause.
+function retryAfterMs(response) {
+  const value = response.headers?.get('retry-after')?.trim();
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isNaN(ms) ? 0 : Math.max(0,ms);
+}
+
 /** Scoped safe replays share the original deadline and request budget. */
 export async function providerResponse({send, method, timeoutMs, callerSignal, reserveRetry, failure, removal = false, replayableAsset = false, consume, beforeRetry}) {
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -18,6 +27,8 @@ export async function providerResponse({send, method, timeoutMs, callerSignal, r
   const read = method === 'GET' || method === 'HEAD';
   const removalReplay = removal && ['GET','DELETE'].includes(method);
   const maxAttempts = removalReplay ? 3 : 2;
+  const deadline = performance.now() + timeoutMs;
+  let refused;
   for (let attempt = 1; ; attempt++) {
     // Revalidate a resource addressed by name before replaying a write. A refusal
     // from the check must escape as-is, without being treated as a transport error.
@@ -39,10 +50,17 @@ export async function providerResponse({send, method, timeoutMs, callerSignal, r
         void response.body?.cancel().catch(() => {});
         return {response:new Response(null,{status:204}),attempts:attempt};
       }
-      if ((removalReplay || replayableAsset) && response.status >= 500 && response.status <= 599 && attempt < maxAttempts && !signal.aborted && reserveRetry()) {
-        void response.body?.cancel().catch(() => {});
-        await pause(250 * 2 ** (attempt - 1),undefined,{signal});
-        continue;
+      // Only a read is asked again because Cloudflare was busy: a refused write may have
+      // been applied. A Retry-After beyond this call's own deadline ends it at once.
+      const serverError = response.status >= 500 && response.status <= 599;
+      if ((read ? serverError || response.status === 429 : (removalReplay || replayableAsset) && serverError) && attempt < maxAttempts && !signal.aborted) {
+        const wait = Math.max(250 * 2 ** (attempt - 1),read ? retryAfterMs(response) : 0);
+        if ((!read || wait < deadline - performance.now()) && reserveRetry()) {
+          void response.body?.cancel().catch(() => {});
+          refused = response;
+          await pause(wait,undefined,{signal});
+          continue;
+        }
       }
       readingBody = true;
       const output = consume ? await consume(response,attempt,attemptSignal) : undefined;
@@ -50,8 +68,9 @@ export async function providerResponse({send, method, timeoutMs, callerSignal, r
     }
     catch (cause) {
       // A received HTTP refusal remains an HTTP refusal if the shared deadline
-      // expires while preparing its existing safe replay.
-      if (response && !response.ok && signal.aborted) return {response,attempts:attempt,output:'[response retry deadline expired]'};
+      // expires while preparing its existing safe replay, or during a repeated read.
+      const refusal = response ?? (read ? refused : undefined);
+      if (refusal && !refusal.ok && signal.aborted) return {response:refusal,attempts:attempt,output:'[response retry deadline expired]'};
       const bodyReset = readingBody && replayableAsset && cause.message === 'provider-transport-failed';
       if (attempt === 1 && !signal.aborted && (bodyReset || !readingBody && (read || replayableAsset || unsent(cause))) && reserveRetry()) continue;
       if (readingBody) throw cause;

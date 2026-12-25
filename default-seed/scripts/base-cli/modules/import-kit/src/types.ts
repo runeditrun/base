@@ -30,7 +30,9 @@ export interface ApiSourceInput { paginationCursorPolicy?: PaginationCursorPolic
 export type ApiTransport = (request: Request) => Promise<Response>;
 /** Effects are inert retained data, never executable jobs or grants. */
 export interface TargetEffect { targetKind: string; targetId: string; value: Json; expectedRevision?: string; attachment?: { base64: string; sha256: string; mediaType: string } }
-export interface MappingResult { effects: TargetEffect[]; unmapped?: { field?: string; reason: string }[]; rejection?: string }
+/** `kept` says why the record stays as it is in the seed although the source changed, such as a person's own decision there. Nothing is
+ * written, and nothing is wrong: the record is listed as kept, not as rejected. It is asked again for each later file. */
+export interface MappingResult { effects: TargetEffect[]; unmapped?: { field?: string; reason: string }[]; rejection?: string; kept?: string }
 export interface ImportMapping { version: string; map: (record: SourceRecord) => MappingResult }
 export interface PlanEntry { source: SourceRecord; identity: string; effects: TargetEffect[]; unmapped: { field?: string; reason: string }[]; rejection?: string; erased?: true; erasedTargetIdentity?: string }
 export interface ImportPlan { version: 1; destination: string; namespace: string; mappingVersion: string; principalId: string; source: SourceBundle; entries: PlanEntry[]; diagnostics: Diagnostic[]; counts: { input: number; unique: number; duplicates: number; mapped: number; unmapped: number; rejected: number; effects: number; byKind: Record<string, number> }; fingerprint: string; erasure?: { reviewedFingerprint: string; originalPolicy?: OriginalErasurePolicy } }

@@ -19,6 +19,7 @@
 import { escapeHtml, securityHeaders, requireOrigin, requirePost } from './http.mjs';
 import { pageResponse } from './page.mjs';
 import { readInput } from './input.mjs';
+import { safeReturnTo } from './policy.mjs';
 import { opaqueToken } from './crypto.mjs';
 import { confirmationResponse } from './identity/email-link/confirmation.mjs';
 import { OWNER_KEY_GRANT, OWNER_SIGNIN_PATH, OWNER_SIGNIN_SECONDS, ownerSigninDigest } from './owner-signin-grant.mjs';
@@ -74,16 +75,16 @@ export function ownerSigninRequest(request, token) {
  * - mailedProof: the owner can ask for a confirmation link by mail (POST /auth/step-up).
  * - record({ id, action, now }): optional; a D1 statement that audits the key in the same transaction.
  * - made({ operatorId, id, replaced, at }): optional; tells the owner, after the key is stored.
- * - signIn(request, token): optional; completes the minted one-time grant through the seed's
- *   own owner sign-in and returns its response. Without it the owner presses Confirm on the
+ * - signIn(request, token, returnTo): optional; completes the minted one-time grant through the seed's
+ *   own owner sign-in and returns its response. `returnTo` is a safe path, or undefined. Without it the owner presses Confirm on the
  *   same confirmation page a `rer signin` link shows.
  */
 export function createOwnerKeyHandler({ db, config, owner, freshProof = async () => false, mailedProof = false, record, made: tell, signIn, clock = Date.now }) {
   const branding = config.branding;
   // Its forms post natively: keep the Origin header they need (no-referrer would send Origin: null).
   const page = (request, heading, content, status = 200) => pageResponse({ branding, heading, content, status, method: request.method, referrer: 'strict-origin' });
-  const signInForm = (request, status = 200, notice = '') => page(request, 'Sign in with your owner key', `${notice}<p>Paste the owner key you saved when you made it in this app. It signs in the owner, with or without email.</p>
-<form method="post" action="${OWNER_KEY_SIGNIN_PATH}"><label for="owner-key">Owner key</label><input id="owner-key" name="key" type="password" autocomplete="current-password" required maxlength="80" spellcheck="false"><button type="submit">Sign in</button></form>
+  const signInForm = (request, returnTo, status = 200, notice = '') => page(request, 'Sign in with your owner key', `${notice}<p>Paste the owner key you saved when you made it in this app. It signs in the owner, with or without email.</p>
+<form method="post" action="${OWNER_KEY_SIGNIN_PATH}">${returnTo ? `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">` : ''}<label for="owner-key">Owner key</label><input id="owner-key" name="key" type="password" autocomplete="current-password" required maxlength="80" spellcheck="false"><button type="submit">Sign in</button></form>
 <p class="secondary-link"><a href="${escapeHtml(branding.signInPath)}">Other ways to sign in</a></p>`, status);
 
   const LIVE = "id LIKE 'owner-key:%' AND operator_id=? AND consumed_at IS NULL AND expires_at>?";
@@ -123,20 +124,23 @@ export function createOwnerKeyHandler({ db, config, owner, freshProof = async ()
 ${mailedProof ? `<form method="post" action="/auth/step-up"><input type="hidden" name="action" value="owner-key:replace"><input type="hidden" name="returnTo" value="${OWNER_KEY_PATH}"><button type="submit">Mail me a link</button></form>` : ''}`;
   const back = '<p class="secondary-link"><a href="/app">Back to the app</a></p>';
 
-  return async function ownerKey(request) {
-    const path = new URL(request.url).pathname;
+  // Where to go after signing in; without a usable place the seed's own default holds.
+  const placeOf = value => typeof value === 'string' && safeReturnTo(value) === value ? value : undefined;
+
+  async function ownerKey(request) {
+    const { pathname: path, searchParams } = new URL(request.url);
     if (path !== OWNER_KEY_PATH && path !== OWNER_KEY_SIGNIN_PATH) return null;
     requireOrigin(request, config);
     if (!['GET', 'HEAD', 'POST'].includes(request.method)) return json({ error: 'method_not_allowed' }, 405);
     if (path === OWNER_KEY_SIGNIN_PATH) {
-      if (request.method !== 'POST') return signInForm(request);
+      if (request.method !== 'POST') return signInForm(request, placeOf(searchParams.get('returnTo')));
       requirePost(request, config);
-      const key = normalizeOwnerKey((await readInput(request)).key);
+      const input = await readInput(request), key = normalizeOwnerKey(input.key), returnTo = placeOf(input.returnTo);
       const token = key && await mint(key);
       if (!token) return isForm(request)
-        ? signInForm(request, 400, '<p class="notice" role="alert">That owner key did not work. Check it and try again, or use another way to sign in.</p>')
+        ? signInForm(request, returnTo, 400, '<p class="notice" role="alert">That owner key did not work. Check it and try again, or use another way to sign in.</p>')
         : json({ error: 'invalid_owner_key' }, 400);
-      return signIn ? signIn(request, token)
+      return signIn ? signIn(request, token, returnTo)
         : confirmationResponse({ branding, preview: { kind: 'owner', expiresInMinutes: OWNER_SIGNIN_SECONDS / 60 }, token, method: 'GET', action: OWNER_SIGNIN_PATH });
     }
     const operatorId = await owner(request);
@@ -169,5 +173,17 @@ ${makeForm('Make an owner key')}${back}`);
 <p>Signing out, or ending your sessions, does not end this key. A new key does: the old one stops working at once. If you did not make this key, make a new one, then end the sessions you do not know.</p>
 ${proven ? makeForm('Make a new owner key') : confirmFirst}${held.id.startsWith(PROVEN) ? '' : '<p class="secondary-link">This key was made without a confirmation, so signing in with it does not confirm a sensitive change. A new key made after one does.</p>'}${back}`,
     request.method === 'POST' ? 403 : 200);
-  };
+  }
+  return Object.assign(ownerKey, {
+    /** Whether an active owner of this app holds a key, so the sign-in page can offer it beside the mailed link. */
+    async held() {
+      return !!await db.prepare("SELECT 1 FROM oa_owner_signins k JOIN oa_operators o ON o.id=k.operator_id WHERE k.id LIKE 'owner-key:%' AND k.consumed_at IS NULL AND k.expires_at>? AND o.role='owner' AND o.status='active' LIMIT 1")
+        .bind(clock()).first();
+    },
+    /** Whether the signed-in owner holds a key that confirms a sensitive change when they sign in with it. */
+    async confirms(request) {
+      const operatorId = await owner(request);
+      return !!operatorId && !!(await current(operatorId))?.id.startsWith(PROVEN);
+    },
+  });
 }

@@ -1,6 +1,9 @@
-import { checkPutBackSettings, unprovenSettings } from './put-back-settings.mjs';
+import { addedMigrations, checkAddedMigrations } from './put-back-migrations.mjs';
+import { checkPutBackSettings, grantUploadLink, unprovenSettings } from './put-back-settings.mjs';
 import { activateVersion, readVersion, servedVersion, versionText } from './native-version.mjs';
 import { deploymentIdentity, ownerResourceName, readOwnerState, sameDeployment, withScopeHints, withSettledLists, withStateLock, writeOwnerState } from './owner.mjs';
+import { laterDeployment } from './owner-settings.mjs';
+import { definiteProviderRefusal } from './provider.mjs';
 import { ownerPairingSettings } from './pairing-inputs.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
 import { assert, hexId, stable, uuid } from './validation.mjs';
@@ -9,7 +12,6 @@ import { writeWithReadback } from './write-readback.mjs';
 const unchanged = (before, after) => stable(before ?? null) === stable(after ?? null);
 const matches = (version, receipt) => version.versionId === receipt.provider.versionId && version.etag === receipt.provider.etag
   && typeof receipt.fingerprint === 'string' && versionText(version, 'RER_DEPLOY_FINGERPRINT') === receipt.fingerprint;
-const histories = receipt => receipt.migrations.map(({applied, retried, ...ledger}) => ledger);
 const bindingIdentities = (version, type, identity = '') => version.bindings.filter(row => row.type === type)
   .map(row => [row.name, row[identity] ?? null]).sort(([a], [b]) => a.localeCompare(b));
 
@@ -22,7 +24,8 @@ function addedConsumers(state, prior, current) {
   for (const key of ['workers_dev', 'triggers', 'services', 'send_email']) {
     assert(unchanged(prior.config[key], current.config[key]), 'put-back-trigger-or-service-changed');
   }
-  assert(unchanged(prior.durableObjects, current.durableObjects) && unchanged(histories(prior), histories(current)), 'put-back-migrations-changed');
+  assert(unchanged(prior.durableObjects, current.durableObjects), 'put-back-migrations-changed');
+  addedMigrations(prior.migrations, current.migrations);
   assert(prior.origin === current.origin && prior.importDoor === current.importDoor, 'put-back-origin-or-import-changed');
   for (const key of [...ownerPairingSettings, 'RER_AGENT_INSTALLER_KEYS', 'MAIL_PROVIDER']) {
     assert(prior.config.vars[key] === current.config.vars[key], 'put-back-trust-or-mail-changed');
@@ -55,10 +58,23 @@ async function readConsumer(api, worker, queue) {
   return rows[0]?.consumer_id ?? null;
 }
 
-/** Put back the prior full owner deployment. Queues stay owned, including their messages.
+/** Whether the prior version was activated in Cloudflare straight after the recorded deployment: nothing but that one
+ * version has been deployed since. Any other history is drift. */
+async function activatedOutside(api, worker, current, prior, served) {
+  const rows = (await api.request(`/workers/scripts/${worker}/deployments`))?.deployments;
+  if (!Array.isArray(rows) || rows[0]?.id !== served.deploymentId) return false;
+  const only = (row, {versionId}) => row?.versions?.length === 1 && row.versions[0].percentage === 100 && row.versions[0].version_id === versionId;
+  const at = rows.findIndex(row => row?.id === current.deploymentId);
+  return at > 0 && only(rows[at], current) && rows.slice(0, at).every(row => row.id !== prior.deploymentId && only(row, prior));
+}
+
+/** Put back the prior full owner deployment. Queues stay owned, including their messages, and so do the database's
+ * newer migrations and their ledger rows, once each is proven to suit the earlier Worker.
  * Journal the exact consumers before removing any, then journal activation before the POST.
- * This lets a retry finish a partial detach or adopt the exact version's new deployment ID. */
-export async function ownerPutBack({api: provider, target, statePath, versionId, signal, notice, again}) {
+ * This lets a retry finish a partial detach or adopt the exact version's new deployment ID.
+ * The prior version may already serve, activated in Cloudflare: the same checks then only mend the record.
+ * `root`: the checkout of the serving version, whose migration files are read. */
+export async function ownerPutBack({api: provider, target, statePath, root, versionId, signal, notice, again}) {
   assert(uuid(versionId), 'invalid-put-back-version');
   const api = withSettledLists(withScopeHints(provider), {signal});
   const {worker} = target;
@@ -69,24 +85,37 @@ export async function ownerPutBack({api: provider, target, statePath, versionId,
     assert(current && state.owned.worker?.status === 'created' && !state.pendingUpload && !state.pendingSecret && !state.versionUpdate,
       'put-back-requires-completed-owner-deployment');
     const served = await servedVersion(api, worker);
+    // The recorded version deployed again in Cloudflare is still the one to go back from.
+    if (!pending && !sameDeployment(served, current.provider) && matches(served, current) && await laterDeployment(api, worker, current.provider, served)) {
+      current.provider = deploymentIdentity(served);
+      await save();
+    }
     const currentServes = sameDeployment(served, current.provider) && matches(served, current);
     if (!pending && currentServes && served.versionId === versionId) return {receipt:current, unchanged:true};
 
     const prior = current.previous;
     if (!prior) throw unprovenSettings('put-back-version-not-recorded');
     assert(prior?.provider?.versionId === versionId && (!pending || pending.versionId === versionId), 'put-back-version-not-recorded');
-    const activated = pending?.activating && matches(served, prior) && served.deploymentId !== prior.provider.deploymentId;
-    assert(currentServes || activated, 'put-back-serving-deployment-changed');
-    const retained = activated ? served : await readVersion(api, worker, versionId);
+    const priorServes = matches(served, prior) && served.deploymentId !== prior.provider.deploymentId;
+    const activated = pending?.activating && priorServes;
+    const outside = !activated && priorServes && await activatedOutside(api, worker, current.provider, prior.provider, served);
+    assert(currentServes || activated || outside, 'put-back-serving-deployment-changed');
+    const retained = priorServes ? served : await readVersion(api, worker, versionId);
     assert(matches(retained, prior), 'put-back-recorded-version-changed');
     const queues = addedConsumers(state, prior, current);
+    let link = pending?.link;
     if (!activated) {
-      assert(unchanged(bindingIdentities(served, 'd1', 'id'), bindingIdentities(retained, 'd1', 'id')), 'put-back-database-bindings-changed');
-      await checkPutBackSettings(api, worker, current.settingsInheritance, served, retained);
+      const replaced = outside ? await readVersion(api, worker, current.provider.versionId) : served;
+      assert(matches(replaced, current), 'put-back-recorded-version-changed');
+      assert(unchanged(bindingIdentities(replaced, 'd1', 'id'), bindingIdentities(retained, 'd1', 'id')), 'put-back-database-bindings-changed');
+      link = current.settingsInheritance ?? grantUploadLink(replaced, retained, current.fingerprint);
+      await checkPutBackSettings(api, worker, link, replaced, retained);
+      const kept = await checkAddedMigrations({api, worker, root, prior, current, retained});
+      if (kept.length) notice?.(`Keeping ${kept.length} newer D1 migration${kept.length > 1 ? 's' : ''} and the ledger: ${kept.join(', ')}.`);
     }
     const consumers = [];
     for (const queue of queues) consumers.push({queueId:queue.id, consumerId:await readConsumer(api, worker, queue)});
-    const journal = pending ?? {versionId, consumers, activating:false};
+    const journal = {...(pending ?? {versionId, consumers, activating:false}), ...(link ? {link} : {})};
     assert(journal.consumers.length === queues.length && consumers.every(({queueId, consumerId}, index) => {
       const recorded = journal.consumers[index];
       return recorded.queueId === queueId && (consumerId === null || consumerId === recorded.consumerId && !activated);
@@ -96,7 +125,7 @@ export async function ownerPutBack({api: provider, target, statePath, versionId,
     if (!activated) {
       state.pendingPutBack = journal;
       if (!pending) await save();
-      const checkServing = async () => assert(sameDeployment(await servedVersion(api, worker), current.provider), 'put-back-serving-deployment-changed');
+      const checkServing = async () => assert(sameDeployment(await servedVersion(api, worker), served), 'put-back-serving-deployment-changed');
       for (const [index, queue] of queues.entries()) {
         const consumerId = consumers[index].consumerId;
         if (consumerId === null) continue;
@@ -106,16 +135,30 @@ export async function ownerPutBack({api: provider, target, statePath, versionId,
           {target:worker, read:async client => await readConsumer(client, worker, queue) === null});
       }
       for (const queue of queues) assert(await readConsumer(api, worker, queue) === null, 'put-back-queue-consumer-still-attached');
-      journal.activating = true;
-      await save();
-      await checkServing();
-      live = await activateVersion(api, worker, retained, {signal, commands:{again}});
-      assert(live.deploymentId !== prior.provider.deploymentId, 'put-back-deployment-id-unchanged');
+      if (outside) await checkServing();
+      else {
+        journal.activating = true;
+        await save();
+        await checkServing();
+        live = await activateVersion(api, worker, retained, {signal, commands:{again}}).catch(async error => {
+          // Cloudflare said no to the activation itself, so the replaced version stays. With no consumer detached nothing
+          // is left to finish, and an unfinished put-back would only hold the next deploy.
+          if (definiteProviderRefusal(error) && error.providerRefusal?.operation?.startsWith('POST ') && !journal.consumers.some(({consumerId}) => consumerId)
+            && sameDeployment(await servedVersion(api, worker), served)) {
+            delete state.pendingPutBack;
+            await save();
+            error.putBackRefused = true;
+          }
+          throw error;
+        });
+        assert(live.deploymentId !== prior.provider.deploymentId, 'put-back-deployment-id-unchanged');
+      }
     }
-    state.receipt = {...prior, provider:deploymentIdentity(live)};
+    state.receipt = {...prior, provider:deploymentIdentity(live), ...(link ? {settingsInheritance:link} : {})};
     delete state.pendingPutBack;
     await save();
     if (activated) notice?.(`Recorded the interrupted put-back at deployment ${live.deploymentId}.`);
+    if (outside) notice?.(`Version ${live.versionId} already serves: it was activated in Cloudflare. Recorded its deployment ${live.deploymentId}; nothing was deployed again.`);
     return {receipt:state.receipt};
   });
 }

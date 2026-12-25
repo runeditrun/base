@@ -20,11 +20,13 @@ function navigation(request) {
     || h.has('purpose') || h.has('sec-purpose') || h.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded') deny('invalid_origin');
 }
 
-// Besides its one field a form may carry `signed`, the Business's signed Open. Nothing else is accepted.
-const fields = (input, name) => {
-  const { [name]: value, signed, ...others } = input;
-  if (typeof value !== 'string' || Object.keys(others).length || Object.hasOwn(input, 'signed') && typeof signed !== 'string') invalid();
-  return { value, signed };
+// Besides its one field a form may carry `signed`, the Business's signed Open, and `approval`, the waiting request to
+// land on, where this tool lands on one. Nothing else is accepted. An approval that is no lowercase UUID reads as ''.
+const approvalId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const fields = (input, name, lands) => {
+  const { [name]: value, signed, approval, ...others } = input, named = Object.hasOwn(input, 'approval');
+  if (typeof value !== 'string' || Object.keys(others).length || Object.hasOwn(input, 'signed') && typeof signed !== 'string' || named && !lands) invalid();
+  return { value, signed, approval: named ? typeof approval === 'string' && approvalId.test(approval) ? approval : '' : undefined };
 };
 
 export function businessOpen({ config, store, clock, sessions, limit, businessOpenProof }) {
@@ -40,6 +42,9 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
   const args = now => [config.origin, now, now, ...(allow ?? [])];
   const proof = g => sessions.hash('business-open', JSON.stringify([g.id, g.token_hash, g.operator_id, g.operator_version,
     g.issuer_origin, g.tool_origin, g.created_at, g.expires_at]));
+  // The request this Open named at the Business's own post, sealed beside its proof. Another one in the second form lands on the list.
+  const lands = typeof businessOpenProof?.landing === 'function';
+  const seal = (g, approval) => sessions.hash('business-open-approval', JSON.stringify([g.id, g.token_hash, approval]));
   // An Open without a signed statement signs in and proves nothing more. One that carries a wrong statement is refused.
   async function requireSigned(signed, grant, now) {
     if (signed === undefined) return;
@@ -56,13 +61,13 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
       if (tables.n !== 2) deny('not_found', 404);
       await store.first('SELECT g.id,g.token_hash,g.issuer_origin,g.operator_id,g.consumed_at ' + live + ' LIMIT 0', args(clock()));
       return new Response(null, { status: 204, headers: { ...securityHeaders(), 'RER-Business-Open': '1',
-        ...(await businessOpenProof?.available() ? { 'RER-Business-Open-Signed': '1' } : {}) } });
+        ...(await businessOpenProof?.available() ? { 'RER-Business-Open-Signed': '1', ...(lands ? { 'RER-Business-Open-Approval': '1' } : {}) } : {}) } });
     }
     if (request.method !== 'POST') deny('method_not_allowed', 405);
     navigation(request);
     const issuer = request.headers.get('origin');
     if (!issuer?.startsWith('https://') || !URL.canParse(issuer) || new URL(issuer).origin !== issuer || issuer === config.origin) deny('invalid_origin');
-    const { value: token, signed } = fields(await readInput(request), 'token');
+    const { value: token, signed, approval } = fields(await readInput(request), 'token', lands);
     if (!validToken(token)) invalid();
     const digest = await ownerSigninDigest(token), now = clock();
     const grant = await store.first('SELECT g.* ' + live + ' AND g.token_hash=? AND g.issuer_origin=?', [...args(now), digest, issuer]);
@@ -70,28 +75,30 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
     await requireSigned(signed, grant, now);
     // Only the public grant ID travels in the second form, with the signed Open
     // when there is one: base64url and dots, checked above and again there. A
+    // named approval goes with them as a UUID or empty, never as it came. A
     // copied page or URL lacks the host-only proof set by this navigation.
     const headers = securityHeaders();
     headers['Content-Security-Policy'] += `; script-src ${await sha256(script)}`;
     headers['Referrer-Policy'] = 'strict-origin';
     headers['Content-Type'] = 'text/html; charset=utf-8';
-    headers['Set-Cookie'] = `${cookieName(grant.id)}=${await proof(grant)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=60`;
+    headers['Set-Cookie'] = `${cookieName(grant.id)}=${await proof(grant)}${approval ? '.' + await seal(grant, approval) : ''}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=60`;
     return new Response(`<!doctype html><html><head><meta charset="utf-8"><title>Opening tool</title></head><body>
-      <form method="post" action="${OWNER_SIGNIN_PATH}"><input type="hidden" name="businessOpen" value="${grant.id}">${signed === undefined ? '' : `<input type="hidden" name="signed" value="${signed}">`}</form>
+      <form method="post" action="${OWNER_SIGNIN_PATH}"><input type="hidden" name="businessOpen" value="${grant.id}">${signed === undefined ? '' : `<input type="hidden" name="signed" value="${signed}">`}${approval === undefined ? '' : `<input type="hidden" name="approval" value="${approval}">`}</form>
       <script>${script}</script></body></html>`, { headers });
   }
 
   async function complete(request, input) {
     requirePost(request, config);
     navigation(request);
-    const { value: id, signed } = fields(input, 'businessOpen');
+    const { value: id, signed, approval } = fields(input, 'businessOpen', lands);
     if (!config.secure || config.local || !grantId.test(id)) invalid();
     await limit(request, id, 'confirmation');
     const grant = await store.first('SELECT g.* ' + live + ' AND g.id=?', [...args(clock()), id]);
     const cookies = (request.headers.get('cookie') || '').split(';').map(part => part.trim());
     const prefix = cookieName(id) + '=';
     const proofs = cookies.filter(part => part.startsWith(prefix));
-    if (!grant || proofs.length !== 1 || !constantEqual(proofs[0].slice(prefix.length), await proof(grant))) invalid();
+    const [kept, sealed] = proofs.length === 1 ? proofs[0].slice(prefix.length).split('.', 2) : [];
+    if (!grant || !kept || !constantEqual(kept, await proof(grant))) invalid();
     // SameSite=Lax sessions may be absent on the initial cross-site POST.
     // Inspect them here, including sessions outside the current allow list.
     const token = readCookie(request, config);
@@ -110,7 +117,11 @@ export function businessOpen({ config, store, clock, sessions, limit, businessOp
       [`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at)
         SELECT ?,operator_id,'owner:business-open',?,? FROM oa_sessions WHERE id=?`, [crypto.randomUUID(), id, now, session.id]],
     ]);
-    const completed = sessions.completed(session, await store.session(session.hash, now), undefined);
+    const record = await store.session(session.hash, now);
+    const named = approval && sealed && constantEqual(sealed, await seal(grant, approval)) ? approval : '';
+    // Where to land is asked only once the owner is signed in, and never undoes that.
+    const returnTo = record && approval !== undefined ? await businessOpenProof.landing({ approval: named, person: grant.operator_id }) : undefined;
+    const completed = sessions.completed(session, record, returnTo);
     // Only this browser keeps the statement, for provesPerson to check again at every decision.
     return signed === undefined ? completed : { ...completed, proofCookie: await openCookie({ config, hash: sessions.hash }, session, id, signed) };
   }

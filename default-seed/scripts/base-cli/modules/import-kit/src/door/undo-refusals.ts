@@ -1,5 +1,6 @@
 import type { DoorRequest } from './types.ts';
 import { DoorError } from './protocol.ts';
+import { FILE_NOT_KEPT } from './erased.ts';
 
 /** The later files, newest first, whose own version of a record sits on top of
  * one this job wrote. Undoing them in this order frees this job's undo. */
@@ -10,7 +11,7 @@ async function laterFiles(request: DoorRequest, jobId: string): Promise<{id: str
     owners(job_id) AS (
       SELECT p.job_id FROM later l JOIN ik_provenance p ON p.id=l.id
       UNION SELECT h.job_id FROM later l JOIN ik_d1_history h ON h.id=l.id)
-    SELECT d.id,(SELECT u.name FROM ik_door_uploads u WHERE u.installation_id=d.installation_id AND u.namespace=d.namespace AND u.bundle_sha256=d.bundle_sha256 ORDER BY u.rowid DESC LIMIT 1) AS name
+    SELECT d.id,(SELECT u.name FROM ik_door_uploads u WHERE u.installation_id=d.installation_id AND u.namespace=d.namespace AND u.bundle_sha256=d.bundle_sha256 AND u.name<>'${FILE_NOT_KEPT}' ORDER BY u.rowid DESC LIMIT 1) AS name
     FROM owners o JOIN ik_door_plans d ON d.job_id=o.job_id WHERE d.installation_id=? AND d.namespace=? ORDER BY d.rowid DESC`)
     .bind(jobId, request.access.installationId, request.access.namespace).all<{id: string; name: string | null}>();
   return results;

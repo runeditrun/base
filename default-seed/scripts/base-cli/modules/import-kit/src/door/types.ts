@@ -120,6 +120,10 @@ export interface DoorRecord {
 export interface DoorDifferences {
   additions: string[]; replacements: string[]; unchanged: string[];
   gone: string[]; conflicts: string[];
+  /** Records that stay as they are in the seed: of an earlier file brought in
+   * again, those a newer file changed since, and those the mapping answered
+   * `kept` for. Absent when there are none. */
+  kept?: string[];
 }
 export interface DoorSnapshot {
   id: string; namespace: string; bundleSha256: string; kitNamespace: string;

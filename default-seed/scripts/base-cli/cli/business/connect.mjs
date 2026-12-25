@@ -72,7 +72,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
  const stop = new AbortController();
  const interrupt = () => stop.abort('SIGINT'), terminate = () => stop.abort('SIGTERM');
  process.on('SIGINT', interrupt); process.on('SIGTERM', terminate);
- let pending, resume, unlock, polling = false, timedOut = false, connecting = false;
+ let pending, resume, unlock, asked = false, polling = false, timedOut = false, connecting = false;
  try {
   await checkStateWritable();
   unlock = await lockPairing(stop.signal);
@@ -109,6 +109,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
   try { await store.check(); }
   catch (error) { throw Error(`${error.message} ${pending ? 'The saved pairing was kept.' : 'Nothing was sent; no pairing was started.'}`); }
   const api = new Api(origin);
+  asked = !pending;
   if (!pending) {
    const kind = reportedAgent(agent), name = deviceName(), folder = workingFolder();
    if (mode === 'desktop' && !['claude', 'codex'].includes(kind)) throw Error('Run Connect in the Claude Code or Codex session that will manage this company, or name it with --agent claude or --agent codex.');
@@ -130,7 +131,9 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
   await unlock(); unlock = undefined;
   // One write puts the fixed lines first, even without a TTY. Never echo the
   // code elsewhere in prose or errors; the fragment is not sent to a server.
-  process.stdout.write(`Code: ${pending.user_code}\nApprove at: ${pending.verification_uri}#${pending.user_code}\nOpen the link signed in as an owner, check the code, then approve.\nWaiting until ${clock(pending.expires_at)}. Keep this command running.\nRun this same command again to keep waiting (same code).\n`);
+  const ask = () => process.stdout.write(`Code: ${pending.user_code}\nApprove at: ${pending.verification_uri}#${pending.user_code}\nOpen the link signed in as an owner, check the code, then approve.\nWaiting until ${clock(pending.expires_at)}. Keep this command running.\nRun this same command again to keep waiting (same code).\n`);
+  // A saved pairing may be approved by now, so its owner is asked only once Business answers that it still waits.
+  if (asked) ask(); else process.stderr.write('Checking first whether the owner already approved this computer.\n');
   // --timeout, Ctrl-C and SIGTERM end the wait only between polls. A poll
   // already sent runs to its response (bounded by the request's own timeout):
   // the server consumes the approval when it answers with the credential, so a
@@ -155,7 +158,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
      await store.set(handle, result.device_credential);
      try { await saveState(state); } catch (error) { await store.delete(handle); throw error; }
      await clearPending();
-     process.stdout.write(`Approved. Device credential stored in ${store.location}.\n`);
+     process.stdout.write(`Approved. Device credential stored in ${store.location}.\nThe owner has nothing left to do at the link.\n`);
      return await connected(new Api(origin, result.device_credential), state, { desktop: mode === 'desktop' });
     } finally { await clearPending(); }
    }
@@ -165,6 +168,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
    pending = { ...pending, interval: result.interval, next_poll_at: Date.now() + result.interval * 1000 };
    await savePending(pending);
    polling = false;
+   if (!asked) { asked = true; ask(); }
   }
  } catch (error) {
   // A poll's own outcome is reported even when a stop arrived while it ran.
@@ -179,6 +183,7 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
  }
  if (connecting) throw unconfirmed(new Stopped('Stopped during the connection request.', stop.signal.reason === 'SIGTERM' ? 143 : 130));
  if (!pending) throw new Stopped('Stopped before starting a Business pairing.', stop.signal.reason === 'SIGTERM' ? 143 : 130);
+ if (timedOut && !asked) throw new Stopped('This run ended before Business could be asked again, so whether the owner approved is not known yet. Run this same command again to check (same code).', 75);
  if (timedOut) throw new Stopped(`Still waiting for approval until ${clock(pending.expires_at)}. Run this same command again to keep waiting (same code).`, 75);
  throw new Stopped(`Stopped waiting for approval. The pairing is saved: run ${resume} to resume it.`, stop.signal.reason === 'SIGTERM' ? 143 : 130);
 }
@@ -186,11 +191,13 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
 // The first device-authenticated request activates the computer and applies
 // the owner's choices; later choices reach it through run and next.
 async function connected(api, state, options) {
- const { serviceInstalled } = await applyChoices(api, state, options);
+ const { serviceInstalled, helper } = await applyChoices(api, state, options);
  process.stdout.write(`This computer is connected to Business at ${state.origin}.\n`);
  if (options?.desktop) process.stdout.write('The desktop helper is installed. It checks Business for work after this chat closes.\n');
  else if (serviceInstalled || state.applied?.installService === true) process.stdout.write('The background service works tasks after this chat ends.\n');
  process.stdout.write(`Run ${businessCommand('next')} to apply the owner's latest choices and see the next task.\n`);
+ // The installer's own words on which rer the helper runs now: the last thing the owner reads.
+ if (options?.desktop && helper) process.stdout.write(`${helper}\n`);
 }
 
 export function localRoot(path) {

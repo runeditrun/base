@@ -92,7 +92,13 @@ export function edgeRollMs(origin) {
 /** The first Worker at a workers.dev address: its name, certificate and route take from seconds to a few minutes to
  * reach every edge. Until then a request finds no server, or Cloudflare's own 404. */
 export const NEW_NAME_MS = 300000;
-const workersDev = origin => URL.canParse(origin) && new URL(origin).protocol === 'https:' && new URL(origin).hostname.endsWith('.workers.dev');
+/** Whether an installation's address is still new: no health check has passed there yet, or the first did less than
+ * NEW_NAME_MS ago, when other edges can still miss it. A record without `addressAnsweredAt` tells by its receipts. */
+export function newAddress(state, now = Date.now()) {
+  if (state.addressAnsweredAt) return now - Date.parse(state.addressAnsweredAt) < NEW_NAME_MS;
+  return [state.receipt, state.receipt?.previous].filter(Boolean).every(receipt => receipt.health?.ok === false);
+}
+export const workersDev = origin => URL.canParse(origin) && new URL(origin).protocol === 'https:' && new URL(origin).hostname.endsWith('.workers.dev');
 
 /** Retries are spaced 1 s, doubling to a 10 s cap, never closer than the 2 s poll
  * interval of the standalone readiness window: 2, 2, 4, 8, 10, 10 ... seconds. */
@@ -100,7 +106,7 @@ const MIN_DELAY_MS = 2000, MAX_DELAY_MS = 10000;
 
 /** The total bound includes requests, body reads and backoff; no request starts at the deadline.
  * Only a transient outcome is retried. Every attempt is recorded, in order, whatever the end.
- * `newName` (the Worker's first upload) waits for its workers.dev name first, within its own bound; the
+ * `newName` (an address that is still new) waits for its workers.dev name first, within its own bound; the
  * application's bound starts at the name's first answer. `onWaiting(host, last)` hears of that wait. */
 export async function waitHealth({origin,receipt,versionId,expected={sourceSha:receipt.source.sha,fingerprint:receipt.fingerprint,versionId},request,timeoutMs=30000,totalMs=edgeRollMs(origin),clock=()=>performance.now(),sleep,signal,onAttempt=()=>{},onWaiting=()=>{},single=false,freshUpload=false,newName=false,window,retryIdentityMismatch=false}) {
   assert(Number.isFinite(totalMs) && totalMs > 0 && totalMs <= MAX_HEALTH_MS && Number.isFinite(timeoutMs) && timeoutMs > 0,'invalid-health-bound');

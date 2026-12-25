@@ -8,7 +8,7 @@ import { validateEffect } from '../plan/index.ts';
 import { prospectiveEffect, admissionWindow } from './apply-effects.ts';
 import type { D1ImportContext, D1Sql } from './types.ts';
 import type { D1UndoEffect } from './undo-types.ts';
-import { reversalState } from './undo-state.ts';
+import { admitPreservedUndo, reversalState } from './undo-state.ts';
 import { atomic, atomicCount, atomicPrefix, authorize, guard, limits, sql, fitsBatch, readAtomic } from './database.ts';
 import { stored, boundary, storedReads } from './jobs.ts';
 import { custodyGuards, validatedProvenance, inventoryGuards, reusedSourceGuards } from './integrity.ts';
@@ -83,6 +83,8 @@ export async function applyD1ImportBatches(jobOrId: ImportJob | string, context:
         await admissionWindow(job, entries, undoEffects, plan, context, maxBatches - count, batchSize, planned);
         const snapshot = await prepare.call(targets, database, context.destination, structuredClone(undoEffects));
         const admission = classifyUndo(undoEffects, snapshot, context);
+        // An import whose undo could never be sent is refused while nothing of it exists.
+        if (job.checkpoint === 0) admitPreservedUndo(id, plan, snapshot.nativeRows, context);
         await readAtomic(context, admission.guards, nativeStagingScope(job, plan), 'apply');
         admitted.clear();
         for (const effect of undoEffects) admitted.set(effect.provenance.id, sha256(canonicalJson(effect)));
@@ -114,6 +116,8 @@ async function publishEntry(id: string, entry: PlanEntry, ordinal: number, conte
     for (const effect of entry.effects) {
       const predecessor = reads?.predecessors.get(targetReadKey(effect.targetKind, effect.targetId));
       const raw = reads ? (predecessor?.source_identity === entry.identity ? predecessor : null) : await db.prepare('SELECT * FROM ik_provenance WHERE source_identity=? AND destination=? AND target_kind=? AND target_id=? AND reversed=0').bind(entry.identity, context.destination, effect.targetKind, effect.targetId).first();
+      // A newer import wrote over this source's record: neither a person's edit nor lost evidence.
+      if (!raw && await db.prepare('SELECT 1 FROM ik_d1_history WHERE source_identity=? AND destination=? AND target_kind=? AND target_id=?').bind(entry.identity, context.destination, effect.targetKind, effect.targetId).first()) throw new Error('IMPORT_SUPERSEDED');
       if (!raw) throw new Error('PROVENANCE_MISSING');
       const p = await validatedProvenance(raw, context, statements);
       const current = await readTarget(context, scope, effect.targetKind, effect.targetId, reads);

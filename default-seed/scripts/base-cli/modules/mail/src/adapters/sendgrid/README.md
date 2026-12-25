@@ -44,10 +44,16 @@ The shared transport enforces a 15-second deadline, abort signal and manual
 redirect handling. Only HTTP 202 reports `accepted`; its real, bounded
 `X-Message-Id` is retained or explicitly null. That is submission acceptance,
 not mailbox receipt. HTTP 429 is `rate_limited`; other 4xx except 408 are
-`rejected`. Network loss, deadline expiry, redirects, 408, 5xx and unexpected
-non-202 responses are `uncertain`. Results never expose provider bodies/errors.
+`rejected`. HTTP 503 is `rate_limited` with code `provider_unavailable`:
+SendGrid's Mail Send errors page describes it as its v3 Web API not being
+available, so it did not take the message, and a caller may submit it again
+later. Its present reference describes 500 only as an internal server error,
+and neither describes 502 or 504. Network loss, deadline expiry, redirects,
+408, every other 5xx and unexpected non-202 responses therefore stay
+`uncertain`. Results never expose provider bodies/errors.
 Correlation is not duplicate suppression: reconcile an uncertain submission
-before deciding whether to submit again.
+before deciding whether to submit again. SendGrid has no idempotency key, so a
+caller that submits again after 503 should wait, and limit how often it does.
 
 ## Verification
 

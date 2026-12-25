@@ -4,7 +4,7 @@ export interface OwnerClaimStatusSql { sql: string; params?: unknown[] }
 export interface OwnerClaimImportDoor {
   /** Its import-kit installation key (ik_door_settings / ik_door_revoked_keys). */
   key?: string;
-  /** Whether it is open; defaults to its stored switch. */
+  /** Whether it is open without a Business link; defaults to its stored switch. A door without import-kit tables has to name it. */
   enabled?: OwnerClaimStatusSql;
 }
 export interface OwnerClaimStatusOptions<Env> {

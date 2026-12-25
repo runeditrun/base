@@ -5,12 +5,14 @@ import { enforceDeployPolicy } from './deploy-policy.mjs';
 import { observedReadiness } from '../modules/deploy-kit/readiness-window.mjs';
 import { declarationFor } from './deploy-declaration.mjs';
 export { declarationFor, deploymentWorker } from './deploy-declaration.mjs';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
+import { brandingFile } from './deploy-brand.mjs';
 import { deployHookError, invalid, refuse, RerError } from './errors.mjs';
 import { pinnedOwnerController, pinnedSenderAcquisition } from './deploy-controller.mjs';
 import { ownerDeploy, unverifiedHookFailure } from './deploy.mjs';
 import { secretFailureMessage, workersScopeMessage } from './deploy-secret-error.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { usesOwnerKit } from './deploy-outcome.mjs';
 import { claimHostedOwner } from './deploy-owner.mjs';
 import { deployOwnerInput } from './deploy-owner-input.mjs';
@@ -27,11 +29,12 @@ import { main as owner, withDeployProgress, withLocalDeployPlan, withOwnerDeploy
 import { ownerStateTarget, withScopeHints } from '../modules/deploy-kit/owner.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
-import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, migrationFailure, providerFailure, assetFailure, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { shared } from './shared.mjs';
 import { settingKinds } from './deploy-settings.mjs';
-import { neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
+import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
 import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
+import { keepHookPairing } from './deploy-pairing.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
@@ -43,8 +46,8 @@ import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 const deferDryRunSummary = Symbol('defer dry-run summary');
 
 export function validateDeployOptions(options) {
- const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair'].filter(Boolean);
- if (changes.length > 1 || changes.length && options.dryRun) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
+ const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair'].filter(Boolean);
+ if (changes.length > 1 || changes.length && options.dryRun && !options.remove) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
 }
 
 // Look up only the active deployment of the Worker this checkout targets.
@@ -98,6 +101,12 @@ export function deployCommand(context) {
  return withOwnerDeploySignal(context.signal, () => deployScoped(context));
 }
 
+/** What does the work of --answers in an app whose own deploy hook does not take it. */
+async function answersRefusal(root) {
+ const branding = await access(join(root, brandingFile)).then(() => true, () => false);
+ return `This deploy hook does not accept --answers. ${branding ? `Set the company name and the app's other public settings in ${brandingFile} and commit it; put` : 'Put'} the owner's email, hosting settings and secrets in an owned 0600 file and pass it with --env-file FILE. Nothing was built or uploaded.`;
+}
+
 async function deployScoped(context) {
  const { adapter, root, options, store, setupManifest, linkDependencies, localOnlyKeys = [], answerInput } = context;
  validateDeployOptions(options);
@@ -109,7 +118,7 @@ async function deployScoped(context) {
  if (context.brand && !routed && !adapter.deploy.acceptsDeployBrand)
   throw refuse('This deploy hook does not accept a deploy brand. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
  if (answerInput && !routed && !adapter.deploy.acceptsDeployAnswers)
-  throw refuse('This deploy hook does not accept --answers. Use the standard rer ownerDeploy controller. Nothing was built or uploaded.');
+  throw refuse(await answersRefusal(root));
  const existingOnly = options.versionOnly ? '--version-only' : options.putBack ? '--put-back' : undefined;
  const kitPutBack = options.putBack && (routed || adapter.deploy.usesOwnerDeployKit === true);
  if (options.putBack && !kitPutBack && !adapter.deploy.acceptsPutBackVersion)
@@ -164,7 +173,7 @@ async function deployScoped(context) {
   catch (error) {
    // Production-only owner/input preflights may refuse before the hook builds.
    // An offline plan defers those inputs, retaining the refusal as guidance.
-   if (hookPreflight || !(error instanceof RerError) || error.code !== 'missing_input') throw error;
+   if (hookPreflight || !(error instanceof RerError) || error.code !== 'missing_input') throw await deployHookError(error, root, store.redact);
    const result = await ownerDeploy(path, adapter)(hookContext);
    return { ...result, neededForRealDeploy: [error.message, ...(result.neededForRealDeploy ?? [])] };
   }
@@ -175,7 +184,7 @@ async function deployScoped(context) {
  }, 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
- if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair) return ownerDeploy(path, adapter)(context);
+ if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair || options.unpair) return ownerDeploy(path, adapter)(context);
  if (options.rotateSecret && (adapter.deploy.usesOwnerDeployKit || options.rotateSecret.split(',').includes('INSTALLATION_KEY'))) return ownerDeploy(path, adapter)(context);
  // A hook that deployed through the kit keeps what its Worker holds: rotate there as a secret change.
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
@@ -248,6 +257,12 @@ async function deployScoped(context) {
  try {
   // The hook reads that record (the one it named, or rer's own): settle a secret change an earlier run left pending first, and stop here, before the hook, if it cannot be.
   if (!options.dryRun && (hookRecord || await ownRecordExists(root, environment))) { step = 'settle the recorded secret change'; await command('settle'); step = 'custom deploy'; }
+  let checkPairing;
+  if (!options.dryRun && !hookPreflight && cloudflareCredentials.every(name => env[name]?.trim())) {
+   step = 'read the Business pairing the live Worker holds';
+   checkPairing = await keepHookPairing({ root, declaration, environment, state: hookRecord, env, signal: context.signal }, { again: deployAgain(options) });
+   step = 'custom deploy';
+  }
   const result = await observeOwner({ paths: ['/auth/bootstrap', adapter.hooks?.owner?.path, setupManifest?.steps?.find(item => item.type === 'owner-claim')?.path].filter(Boolean), inspect, beforeClaim: link, addSecret, deployed: () => deployed, tokenKey: setupManifest?.steps?.find(item => item.type === 'owner-claim')?.tokenField, report: line => store.report(line) }, async claims => {
    observedClaims = claims;
    const saved = { ...process.env };
@@ -278,6 +293,8 @@ async function deployScoped(context) {
    let state = await inspect(origin);
    if ((state?.origin ?? origin) !== origin || claims.some(item => item.origin !== origin)) throw new Error('owner-claim-origin-mismatch');
    verifying = false;
+   step = 'check the Business pairing';
+   await checkPairing?.(hookRecord);
    if (claims.some(item => !item.outcome)) { const error = new Error('owner-claim-failed'); error.ownerExchange = claims.find(item => !item.outcome); throw error; }
    const unsent = state ? unsentOptionalSecrets(declaration, env, state) : [];
    if (unsent.length) {
@@ -320,10 +337,12 @@ async function deployScoped(context) {
    if (message) throw commandFailure(message, {interruptedDeploy:context.signal?.aborted});
   }
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
+  const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
+  if (unfinished) throw commandFailure(redaction.redact(unfinished));
   const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
-  if (step === 'check browser entry pages' && error instanceof RerError) throw error;
+  if (['check browser entry pages', 'check the Business pairing'].includes(step) && error instanceof RerError) throw error;
   if (error.hookFailure) throw commandFailure(store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message));
   if (error instanceof RerError && !deployed?.deployed && !recorded) { error.message = store.redact?.(redaction.redact(error.message)) ?? redaction.redact(error.message); throw error; }
   const outcome = error.owner ?? claimed ?? observedClaims.at(-1)?.outcome;

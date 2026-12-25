@@ -4,25 +4,31 @@ import { canonicalJson } from '../provenance/identity.ts';
 import { readFileSource } from '../readers/file.ts';
 import { planD1Import } from '../d1/jobs.ts';
 import { jsonChunks } from '../d1/sets.ts';
+import { keptHere } from '../plan/index.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext } from './authority.ts';
-import { importedTargets, withdrawn, withdrawnPlans } from './inventory.ts';
+import { EDITED_HERE, importedTargets, standingRecords, undoKept, UNDO_KEPT, withdrawnPlans } from './inventory.ts';
+import { keptNewer, newerFiles, supersededFile } from './newer-files.ts';
 import { recordKey } from './record-writes.ts';
 import { gonePage, previousRecords } from './record-reads.ts';
-import { absentRecord, plannedRecord, retainedRecords, UNCHANGED } from './retained-records.ts';
-import { kitNamespace as kitNamespaceOf, leaveOutErased, leftOutReason, withLeftOut } from './erased.ts';
+import { absentRecord, KEPT_NEWER, plannedRecord, retainedRecords, UNCHANGED } from './retained-records.ts';
+import { FILE_NOT_KEPT, kitNamespace as kitNamespaceOf, leaveOutErased, leftOutReason, withLeftOut } from './erased.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, lineage, loadSnapshot, planRow, releaseWithdrawn, saveSnapshot, snapshotHeld, snapshotWithdrawn, sql, statement, transact } from './store.ts';
 import { bundleBytes, text, uploadRow, type UploadRow } from './uploads.ts';
 import { sourceRefusal } from './refusals.ts';
 import { intakeState } from './intake-policy.ts';
 
+/** The records the mapping left as they are in the seed. The others under `differences.kept` hold a newer file's values. */
+const leftHere = (snapshot: DoorSnapshot) => snapshot.plan.entries.filter(keptHere);
 export function preview(snapshot: DoorSnapshot, created: boolean) {
-  const {plan,differences} = snapshot;
+  const {plan,differences} = snapshot, here = leftHere(snapshot);
   return {planId:snapshot.id,fingerprint:plan.fingerprint,bundleSha256:snapshot.bundleSha256,created,
-    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:snapshot.indexed?.gone ?? differences.gone.length,...snapshot.leftOut?{leftOut:snapshot.leftOut}:{}},
+    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:snapshot.indexed?.gone ?? differences.gone.length,
+      ...differences.kept?{kept:differences.kept.length}:{},...snapshot.leftOut?{leftOut:snapshot.leftOut}:{}},
     counts:plan.counts,rejected:plan.entries.filter(e=>e.rejection).map(e=>({kind:e.source.kind,sourceId:e.source.sourceId,reason:e.rejection})),
+    ...here.length?{kept:here.map(e=>({kind:e.source.kind,sourceId:e.source.sourceId,reason:e.unmapped[0].reason}))}:{},
     diagnostics:plan.diagnostics,differences,...snapshot.leftOut?{leftOut:{records:snapshot.leftOut,reason:leftOutReason(snapshot.leftOut)}}:{}};
 }
 export async function plan(request: DoorRequest, input: Record<string, unknown>) {
@@ -86,7 +92,9 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     if (snapshot.plan.mappingVersion !== request.options.mapping.version) throw new DoorError('snapshot_mapping_changed_use_new_namespace',409);
     if (request.access.catchup === 'bounded' && (!snapshot.standingApproval || snapshot.standingApproval.id !== request.access.approvalRecordId || snapshot.standingApproval.at !== request.access.approvedAt)) throw new DoorError('standing_approval_mismatch');
     await dropCredentialBytes(request,snapshot,upload);
-    return planPreview(request,existing,snapshot,false);
+    const answer = await planPreview(request,existing,snapshot,false);
+    const later = existing.job_id ? await newerFiles(request,current.head_id,{planId:existing.id}) : [];
+    return later.length ? {...answer,newer:supersededFile(later)} : answer;
   }
   if (current.pending_id) throw new DoorError('namespace_has_pending_import',409);
   // An erasure withdrew the live import's snapshot. A catch-up reads its records
@@ -112,18 +120,22 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   const earlier = new Map(rebuilt?.records ?? index?.records ?? (previous?.records ?? []).map(r=>[recordKey(r),r] as const));
   // What this file leaves out is neither carried on nor reported as gone.
   for (const key of leftOutKeys) earlier.delete(key);
-  // What an undone earlier file brought in left the seed with it: the same
-  // record in this file is an addition, and one it leaves out is not carried on.
-  const undone = await withdrawnPlans(request,earlier.values());
-  const prior = new Map([...earlier].filter(([,record])=>!withdrawn(record,undone)));
+  // What an undone earlier file brought in went back to the file before it, or
+  // left the seed: then the same record in this file is an addition, and one it
+  // leaves out is not carried on.
+  const listed = [...earlier.values()], kept = await undoKept(request), standing = await standingRecords(request,listed,await withdrawnPlans(request,listed),kept);
+  const prior = new Map(standing.flatMap(record=>record?[[recordKey(record),record] as const]:[]));
+  // This exact file came in before: what a newer file changed since is newer than it.
+  const newer = new Set((head ? await newerFiles(request,head.id,{bundleSha256:upload.bundle_sha256}) : []).map(file=>file.planId));
+  const keepsNewer = (old: DoorRecord) => old.targets.some(target=>newer.has(target.ownerPlanId));
   const previousMapping = rebuilt?.mappingVersion ?? index?.mappingVersion ?? previous?.plan.mappingVersion;
   const sameSource = (old: DoorRecord, record: {payloadHash:string}): boolean =>
     (old.targets.length>0 || !!old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version;
   // Only the earlier records this file changes are read back and compared.
-  const revisions = new Map<string,{revision:string;matches:boolean}>();
+  const revisions = new Map<string,{revision:string;matches:boolean;edited:boolean}>();
   const priorTargets = source.records.flatMap(record=>{ const old=prior.get(recordKey(record)); return !old || sameSource(old,record) ? [] : old.targets; });
   const found = await importedTargets(request,priorTargets);
-  priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches}));
+  priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches,edited:found[i].edited}));
   const snapshot: DoorSnapshot = {id:planId,namespace:request.access.namespace,bundleSha256:upload.bundle_sha256,kitNamespace,
     previous:head?.id ?? null,records:[],sourceCount:0,plan:{} as ImportPlan,
     differences:{additions:[],replacements:[],unchanged:[],gone:[],conflicts:[]},
@@ -134,16 +146,28 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     if (old && sameSource(old,record)) {
       result = {effects:[],unmapped:[{reason:UNCHANGED}]};
       snapshot.differences.unchanged.push(key);
+    } else if (old && keepsNewer(old)) {
+      result = {effects:[],unmapped:[{reason:KEPT_NEWER}]};
+      (snapshot.differences.kept ??= []).push(key);
     } else {
       result = options.mapping.map(record);
+      if (result.kept) {
+        (snapshot.differences.kept ??= []).push(key);
+        return result;
+      }
       if (old?.targets.length && !result.rejection) {
         const keys = result.effects.map(e=>canonicalJson([e.targetKind,e.targetId])).sort();
         const oldKeys = old.targets.map(t=>canonicalJson([t.kind,t.id])).sort();
         if (canonicalJson(keys)!==canonicalJson(oldKeys)) result = {effects:[],rejection:'Changed target set requires a separate owner proposal; previous targets retained.'};
-        else if (keys.some(k=>!revisions.get(k)?.matches)) result = {effects:[],rejection:'Native edit conflict; previous imported targets preserved.'};
+        else if (keys.some(k=>revisions.get(k)?.edited) && keys.every(k=>revisions.get(k)?.matches || revisions.get(k)?.edited)) {
+          (snapshot.differences.kept ??= []).push(key);
+          return {effects:[],kept:EDITED_HERE};
+        } else if (keys.some(k=>!revisions.get(k)?.matches)) result = {effects:[],rejection:'Native edit conflict; previous imported targets preserved.'};
         else result = {...result,effects:result.effects.map(e=>({...e,expectedRevision:revisions.get(canonicalJson([e.targetKind,e.targetId]))!.revision}))};
       } else if (head && result.effects.some(e=>e.expectedRevision!==undefined)) {
         result = {effects:[],rejection:'Catch-up additions cannot replace records outside this import.'};
+      } else if (result.effects.some(e=>e.expectedRevision===undefined && kept.has(canonicalJson([e.targetKind,e.targetId])))) {
+        result = {effects:[],rejection:UNDO_KEPT};
       }
       if (result.rejection) snapshot.differences.conflicts.push(key);
       else if (result.effects.length) (old?.targets.length?snapshot.differences.replacements:snapshot.differences.additions).push(key);
@@ -171,7 +195,11 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   return planPreview(request,snapshot.indexed ? await planRow(request,snapshot.id) : undefined,snapshot,true);
 }
 async function planPreview(request: DoorRequest, row: DoorPlanRow | undefined, snapshot: DoorSnapshot, created: boolean) {
-  const base=preview(snapshot,created);
+  const kept=new Set(snapshot.differences.kept);
+  for (const entry of leftHere(snapshot)) kept.delete(recordKey(entry.source));
+  const owners=new Set(snapshot.records.flatMap(record=>kept.has(recordKey(record))?record.targets.map(target=>target.ownerPlanId):[]));
+  const over=kept.size ? (await newerFiles(request,snapshot.previous,{bundleSha256:snapshot.bundleSha256})).filter(file=>owners.has(file.planId)) : [];
+  const base={...preview(snapshot,created),...over.length?{newer:keptNewer(over,kept.size)}:{}};
   if (!row || !snapshot.indexed?.gone) return base;
   const {gone,next}=await gonePage(request,row);
   return {...base,differences:{...base.differences,gone},...next?{goneCursor:next}:{}};
@@ -212,7 +240,7 @@ async function dropCredentialBytes(request: DoorRequest, snapshot: DoorSnapshot,
  * Its name goes too: it can name a person. */
 const dropErasedBytes = (request: DoorRequest, upload: UploadRow) => transact(request.options.database,request.authority,[
   sql(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${SAME_FILE})`,...sameFile(request,upload)),
-  sql(`UPDATE ik_door_uploads SET name='file-not-kept' WHERE ${SAME_FILE}`,...sameFile(request,upload))]);
+  sql(`UPDATE ik_door_uploads SET name='${FILE_NOT_KEPT}' WHERE ${SAME_FILE}`,...sameFile(request,upload))]);
 const SAME_FILE = 'installation_id=? AND namespace=? AND bundle_sha256=?';
 const sameFile = (request: DoorRequest, upload: UploadRow) => [request.access.installationId,request.access.namespace,upload.bundle_sha256];
 const withheldCredentials = (source: SourceBundle) => source.artifacts.some(a=>a.original?.status==='unavailable' && a.original.reason==='credentials-removed');
@@ -276,9 +304,9 @@ async function screen(request: DoorRequest, upload: UploadRow): Promise<{credent
   return {credentials:withheldCredentials(source),leftOut};
 }
 export function assertBounded(snapshot: DoorSnapshot, previous: Pick<DoorSnapshot,'sourceCount'>, fullSizeCatchup = false): void {
-  const d = snapshot.differences, changed = d.additions.length + d.replacements.length;
-  const refused = !previous.sourceCount ? 'empty_baseline' : (snapshot.indexed?.gone ?? d.gone.length) ? 'source_records_gone' : d.conflicts.length ? 'native_or_mapping_conflict'
-    : snapshot.plan.counts.rejected || snapshot.records.some(r=>!r.targets.length && !d.unchanged.includes(recordKey(r))) ? 'rejected_or_unmapped_records'
+  const d = snapshot.differences, here = new Set(leftHere(snapshot).map(entry=>recordKey(entry.source))), changed = d.additions.length + d.replacements.length;
+  const refused = !previous.sourceCount ? 'empty_baseline' : (snapshot.indexed?.gone ?? d.gone.length) ? 'source_records_gone' : d.conflicts.length ? 'native_or_mapping_conflict' : d.kept?.some(key=>!here.has(key)) ? 'newer_file_changed_records'
+    : snapshot.plan.counts.rejected || snapshot.records.some(r=>!r.targets.length && !d.unchanged.includes(recordKey(r)) && !here.has(recordKey(r))) ? 'rejected_or_unmapped_records'
     : !fullSizeCatchup && changed * 100 >= previous.sourceCount * 5 ? 'change_must_be_under_five_percent' : null;
   if (refused) throw new DoorError('catchup_requires_proposal:' + refused,409);
 }

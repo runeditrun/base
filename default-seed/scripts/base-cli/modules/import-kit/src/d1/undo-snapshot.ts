@@ -8,12 +8,23 @@ import { observationGuards } from './undo-observations.ts';
 const validEntity = (e: any) => e && typeof e.table === 'string' && !!e.table && typeof e.recordId === 'string' && !!e.recordId && (e.field === undefined || typeof e.field === 'string') && (e.targetId === undefined || typeof e.targetId === 'string');
 /** Ownership is evaluated in application code; every decision is fenced by the
  * adapter's exact, complete current snapshot inside the publication transaction. */
-export function classifyUndo(effects: D1UndoEffect[], snapshot: D1UndoSnapshot, context: D1ImportContext): { ordered: D1UndoDisposition[]; groups: D1UndoDisposition[][]; guards: D1Sql[]; observations: Map<string, D1UndoSnapshot['observations'][number]> } {
+export interface UndoDecision {
+  ordered: D1UndoDisposition[]; groups: D1UndoDisposition[][];
+  /** The adapter's complete snapshot guards, then every observation. */
+  guards: D1Sql[];
+  /** The complete snapshot guards alone, and each observation's own guard. */
+  snapshotGuards: D1Sql[]; observed: Map<string, D1Sql>;
+  /** Every effect whose observation the decision on these effects rests on. */
+  connected(ids: string[]): string[];
+  observations: Map<string, D1UndoSnapshot['observations'][number]>;
+}
+export function classifyUndo(effects: D1UndoEffect[], snapshot: D1UndoSnapshot, context: D1ImportContext): UndoDecision {
   if (!snapshot || !Array.isArray(snapshot.observations) || !Array.isArray(snapshot.dependencies) || !Array.isArray(snapshot.guards) || !snapshot.guards.length) throw new Error('IMPORT_UNDO_SNAPSHOT_REQUIRED');
   const expected = new Map(effects.map(e => [e.provenance.id, e]));
   const observations = new Map(snapshot.observations.map(o => [o.effectId, o]));
   if (expected.size !== effects.length || observations.size !== snapshot.observations.length || observations.size !== expected.size) throw new Error('IMPORT_UNDO_SNAPSHOT_MISMATCH');
-  const guards = [...snapshot.guards.map(guard), ...observationGuards(effects, snapshot, context)], dispositions = new Map<string, D1UndoDisposition>(), retained = new Set<string>();
+  const { set, each: observed } = observationGuards(effects, snapshot, context), snapshotGuards = [...snapshot.guards.map(guard), ...set];
+  const dispositions = new Map<string, D1UndoDisposition>(), retained = new Set<string>();
   for (const o of snapshot.observations) {
     const effect = expected.get(o.effectId), row = o.current;
     if (!effect || !validEntity(o.entity) || (row !== null && (!row || row.destination !== context.destination || row.targetKind !== effect.expected.targetKind || row.targetId !== effect.expected.targetId || typeof row.revision !== 'string'))) throw new Error('IMPORT_UNDO_SNAPSHOT_MISMATCH');
@@ -83,5 +94,15 @@ export function classifyUndo(effects: D1UndoEffect[], snapshot: D1UndoSnapshot, 
     const members = units.get(root(ready))!.filter(id => removing.has(id));
     groups.push(orderMembers(members)); members.forEach(id => removing.delete(id));
   }
-  return { ordered: groups.flat(), groups, guards, observations };
+  // Atomic units and dependencies (including the ones units add above) are the
+  // only ways one effect's observation reaches another's decision.
+  const links = new Map<string, string[]>(), link = (from: string, to: string) => { links.set(from, [...links.get(from) ?? [], to]); };
+  for (const id of expected.keys()) if (root(id) !== id) { link(id, root(id)); link(root(id), id); }
+  for (const { requiredEffectId, dependentEffectId } of dependencies) if (dependentEffectId !== undefined) { link(requiredEffectId, dependentEffectId); link(dependentEffectId, requiredEffectId); }
+  const connected = (ids: string[]) => {
+    const reached = new Set(ids);
+    for (const id of reached) for (const next of links.get(id) ?? []) reached.add(next);
+    return [...reached];
+  };
+  return { ordered: groups.flat(), groups, guards: [...snapshotGuards, ...observed.values()], snapshotGuards, observed, connected, observations };
 }

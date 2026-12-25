@@ -22,11 +22,9 @@ function receipt(manifest, closing, transient) {
   requiredConfiguration: manifest.requiredConfiguration,
  };
 }
-// What was restored, without the records left out for people erased since.
-function restored(archive, leftOut) {
- if (!leftOut) return archive;
- const left = new Map(leftOut.tables.map(({ name, records }) => [name, records]));
- return { ...archive, tables: archive.tables.map(({ name, count }) => ({ name, count: count - (left.get(name) ?? 0) })), objects: archive.objects - leftOut.files, leftOut };
+// What was restored: without the records left out for people erased since, and with the stops a later backup added.
+function restored(archive, { leftOut, laterStops, restoredRows = {} }) {
+ return { ...archive, tables: archive.tables.map(({ name, count }) => ({ name, count: restoredRows[name] ?? count })), objects: archive.objects - (leftOut?.files ?? 0), ...(leftOut ? { leftOut } : {}), ...(laterStops ? { laterStops } : {}) };
 }
 // `progress` receives {phase, parts, total?, bytes?} events; the CLI turns them into lines (progress.mjs).
 export async function exportArchive(service, path, transient, progress) {
@@ -99,7 +97,7 @@ export async function importArchive(service, path, transient, journal, progress,
   const status = await archiveStep('finishing the restore', () => service.imports.finalize(id, { contentHash: closing.contentHash, archiveHash: closing.archiveHash, ...(later ? { laterJournal: later } : {}) }));
   complete = true;
   if(status.schemaUnverified)progress?.({phase:'schema-unverified',receipt:status.schemaUnverified});
-  return { ...restored(receipt(manifest, closing, transient), status.leftOut), exportedAt: manifest.exportedAt, ...(later ? { laterArchive: true } : {}), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}), ...(status.heldStaff ? { heldStaff: status.heldStaff } : {}), ...(status.removedStaff ? { removedStaff: status.removedStaff } : {}), ...(status.installationKeyInventoryUnknown ? { installationKeyInventoryUnknown: true } : {}), ...(status.installationKeyReopen ? { installationKeyReopen: status.installationKeyReopen } : {}) };
+  return { ...restored(receipt(manifest, closing, transient), status), exportedAt: manifest.exportedAt, ...(later ? { laterArchive: true } : {}), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}), ...(status.heldStaff ? { heldStaff: status.heldStaff } : {}), ...(status.removedStaff ? { removedStaff: status.removedStaff } : {}), ...(status.installationKeyInventoryUnknown ? { installationKeyInventoryUnknown: true } : {}), ...(status.installationKeyReopen ? { installationKeyReopen: status.installationKeyReopen } : {}) };
  } catch (error) {
   // A dead storage connection may also prevent cleanup. Preserve the original
   // failure and stage; the next local import can clean up the abandoned job.

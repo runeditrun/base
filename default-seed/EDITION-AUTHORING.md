@@ -116,7 +116,9 @@ Add repeatable `--copy PATH` for other recorded dependencies.
 Review each schema step before passing its repeatable `--edition-migration ID`.
 Add owed migrations as new files and verify on restored data. Install from
 the frozen pnpm lock and run the seed's typecheck and door conformance before
-committing. Stage file additions and removals for older source-check tools.
+committing. A door passes the check of the rer released with it: where the pin
+stayed behind, the failed check names the rer the door needs, from the release
+that `record-base` and `refresh-base` write beside the copy (`rerRelease`). Stage file additions and removals for older source-check tools.
 After further seed-side edits, run `node scripts/edition-authoring/cli.mjs lock`
 again once the edits are complete.
 

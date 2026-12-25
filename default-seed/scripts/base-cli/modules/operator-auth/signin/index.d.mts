@@ -3,8 +3,8 @@ import type { OperatorAuth } from '../index.mjs';
 export interface SignInPageOptions {
   /** While the first owner is unclaimed: the setup form and its instructions. */
   setup?: (request: Request) => null | false | undefined | { instructions?: string } | Promise<null | false | undefined | { instructions?: string }>;
-  /** Extra same-origin links under the form. */
-  links?: (request: Request) => Array<{ href: string; label: string }> | Promise<Array<{ href: string; label: string }>>;
+  /** Extra same-origin links under the form. `beside: true` gives a way in without mail, such as a password page, a button beside the mailed link. */
+  links?: (request: Request) => Array<{ href: string; label: string; beside?: boolean }> | Promise<Array<{ href: string; label: string; beside?: boolean }>>;
   /** A short plain-text line shown under the email form, for what the sender cannot do. */
   note?: string;
   /** For an app whose mail sender sends nothing: this line replaces the notice that a link is on its way. */

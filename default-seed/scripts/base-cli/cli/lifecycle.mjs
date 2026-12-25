@@ -40,7 +40,7 @@ export async function runCommand(project, options, out) {
   const { withDeployEnvironment } = await import('./deploy-inputs.mjs');
   return withDeployEnvironment(project, options, out, async (redaction, callerEnv) => {
    const { readDeployBrand } = await import('./deploy-brand.mjs');
-   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey;
+   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.unpair;
    const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
    return runLifecycle(project, options, out, redaction, brand, callerEnv);
   }).catch(async error => {
@@ -143,7 +143,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
    }
   }
-  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair)
+  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair && !options.unpair)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
   await tools(project.root, store, signal);
@@ -295,7 +295,7 @@ async function setupNotes(project) {
  // Unreadable schedules are refused by name when dev starts, never by a finished setup.
  const crons = project.adapter?.scheduled === false ? [] : await (await import('./scheduled.mjs')).declaredCrons(project.root, project.adapter).catch(() => []);
  const chosen = Number(process.env.RER_SERVER_IDLE_SECONDS), idleChosen = Number.isSafeInteger(chosen) && chosen > 0;
- return [lifetimeNote({ quietSeconds: quietLimit({ options: { idleChosen, idleTimeout: idleChosen ? chosen : serverDefaults.idleSeconds }, crons }), scheduled: crons.length > 0 }), mailNote()];
+ return [lifetimeNote({ quietSeconds: quietLimit({ options: { idleChosen, idleTimeout: idleChosen ? chosen : serverDefaults.idleSeconds }, crons }), scheduled: crons.length > 0 }), await mailNote(project)];
 }
 
 // A failed install step names itself: its command, exit code, last output and

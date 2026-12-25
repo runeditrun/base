@@ -10,7 +10,7 @@ import { reconcileResources, reconcileTriggers, checkCronOwnership, reapplySched
 import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableMigration, workerOrigin, verifyScheduledHandler, handlesSchedules } from './worker.mjs';
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
-import { importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
+import { hasPairingTrust, importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
@@ -20,8 +20,9 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
  * `declaredSecrets` (default `plan.secrets`) are the secrets the fingerprint names: owner mode
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
- * claim on bytes a reviewed rewrite replaced. */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,onProgress}) {
+ * claim on bytes a reviewed rewrite replaced.
+ * `newAddress`: the Worker exists, but its address is still new (health-request.mjs newAddress). */
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,newAddress=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateDatabaseMigrations(item);
@@ -77,6 +78,12 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   // on the Worker itself before it goes; values are never printed.
   const removed = unchanged || resumedUpload ? [] : (existing?.settings.bindings ?? []).filter(({name,type}) => type !== 'secret_text' && !pairedBindings.includes(name)
     && !secrets.names.includes(name) && !expected.some(row => row.name === name)).map(({name}) => name);
+  // rer bound the Business's installer keys itself, so no declaration names them: they end with the pairing.
+  const ring = removed.indexOf('RER_AGENT_INSTALLER_KEYS');
+  if (ring >= 0 && !hasPairingTrust(plan.vars) && !secrets.names.some(name => pairedBindings.includes(name))) {
+    removed.splice(ring,1);
+    onProgress?.('This upload removes RER_AGENT_INSTALLER_KEYS from the Worker: the Business this tool was paired with let its agents in with it, and that pairing has ended');
+  }
   if (removed.length) onProgress?.(`This upload removes ${removed.join(', ')} from the Worker, because the deploy declaration does not name ${removed.length === 1 ? 'it' : 'them'}. To have a setting back, add it to vars in the declaration and deploy again; Cloudflare shows its value in this Worker's earlier versions`);
   const migrations = [];
   // A migration failure names its database, so the owner knows which one to inspect.
@@ -136,8 +143,9 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const asset = publicAssetPaths(artifact.assets.map(x => x.path))[0];
   onProgress?.('Checking deployment health');
   try {
-    if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset});
-    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing,newName:!existing,onWaiting:onProgress && nameWait(onProgress)},onHealth,asset});
+    const name = {newName:newAddress || !existing,onWaiting:onProgress && nameWait(onProgress)};
+    if (unchanged) await verifyHealth({...healthOptions,defaults,api,plan,receipt,fetch,asset,...name});
+    else await firstHealth({api,plan,receipt,fetch,healthOptions:{...healthOptions,defaults},readiness:{...readiness,window,freshUpload:!existing,...name},onHealth,asset});
   } catch (error) { throw recordDeployFailure(error,{step:'health',...(error.code ? {code:error.code,output:error.message} : {})}); }
   return receipt;
 }

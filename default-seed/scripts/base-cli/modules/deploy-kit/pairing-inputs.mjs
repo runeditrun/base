@@ -15,7 +15,15 @@ export const ownerPairingSettings = Object.freeze([...pairedBindings, importDoor
 const pairingInputContext = Symbol.for('runeditrun.deploy.pairing-input-context');
 const savedImportDoor = globalThis[pairingInputContext] ??= new AsyncLocalStorage();
 export const importDoorSource = Symbol.for('runeditrun.deploy.import-door-source');
-export const withSavedImportDoor = (suppliedBySavedSettings, run) => savedImportDoor.run(suppliedBySavedSettings, run);
+// Where this command's pairing trust comes from: 'saved' when this environment's file filled it in.
+const trustContext = Symbol.for('runeditrun.deploy.pairing-trust-context');
+const trustScope = globalThis[trustContext] ??= new AsyncLocalStorage();
+export const pairingTrustSource = Symbol.for('runeditrun.deploy.pairing-trust-source');
+// The address this deploy gives the app, where the declaration has a variable for it.
+export const pairingAddress = Symbol.for('runeditrun.deploy.pairing-address');
+/** `names`: the pairing settings filled in from the environment's saved file, not given by the caller. */
+export const withSavedPairing = (names, run) => savedImportDoor.run(names.includes(importDoor),
+  () => trustScope.run(names.some(name => pairedBindings.includes(name)) ? 'saved' : undefined, run));
 
 export function importDoorValue(value) {
   if (value !== 'on' && value !== 'off') throw Object.assign(new Error(`${importDoor} must be on or off.`), {code:'invalid-import-door-value'});
@@ -37,22 +45,26 @@ export function ownerPairingInputs(env, secrets) {
   const vars = pairingInputs(env);
   const alias = secrets.find(({binding,environment}) => binding === importDoor && environment !== importDoor)?.environment;
   const savedDoor = savedImportDoor.getStore() === true;
+  const trustSource = trustScope.getStore() ?? 'explicit';
   if (Object.hasOwn(vars, importDoor)) {
     importDoorValue(vars[importDoor]);
-    if (!savedDoor) return {vars, doorSource:'explicit'};
+    if (!savedDoor) return {vars, trustSource, doorSource:'explicit'};
   }
-  if (alias && configured(env, alias)) return {vars:{...vars,[importDoor]:importDoorValue(env[alias])}, doorSource:'explicit'};
-  return {vars, doorSource:'default'};
+  if (alias && configured(env, alias)) return {vars:{...vars,[importDoor]:importDoorValue(env[alias])}, trustSource, doorSource:'explicit'};
+  return {vars, trustSource, doorSource:'default'};
 }
 
 const configured = (settings, name) => typeof settings?.[name] === 'string' && Boolean(settings[name].trim());
-const hasPairingTrust = settings => pairedBindings.some(name => configured(settings, name));
+export const hasPairingTrust = settings => pairedBindings.some(name => configured(settings, name));
 
 // Pairing settings are optional Worker variables. Keep the trust's text out of deploy output.
 export function pairingInputs(env) {
   return Object.fromEntries(ownerPairingSettings.filter(name => configured(env, name))
     .map(name => [name, env[name]]));
 }
+
+/** The trust among these settings, without the import door. */
+export const pairingTrust = settings => Object.fromEntries(pairedBindings.filter(name => configured(settings, name)).map(name => [name, settings[name]]));
 
 // What the environment's saved pairing adds to the supplied settings. The trust is one unit: a supplied trust
 // setting replaces the whole saved trust, so a Business paired before never stays trusted beside a new one.

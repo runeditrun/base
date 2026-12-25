@@ -1,5 +1,5 @@
 import { auditMutation, operatorWitness } from './audit.mjs';
-import { auditInsert, removal, removedBy, writeOperatorStatus } from './status.mjs';
+import { auditInsert, ownerRestores, removal, writeOperatorStatus } from './status.mjs';
 import { AuthError, deny } from '../errors.mjs';
 import { normalizeEmail, safeReturnTo } from '../policy.mjs';
 import { requirePost } from '../http.mjs';
@@ -46,9 +46,11 @@ export function administration(context) {
       if (!snapshot) await limit(request, email, 'invite');
       if (!emailAllowed(email, config.allowList)) deny('email_not_allowed');
       const existing = snapshot ? snapshot.operator : await store.byEmail(email);
-      const reinviting = existing?.status === 'inactive' && !!await store.cancellation(existing.id);
-      if (existing && (existing.role !== role || (!reinviting && existing.status !== 'invited'))) deny('invitation_conflict', 409);
-      if (reinviting && actor.operator.role !== 'owner' && await removedBy(store, existing.id) === 'owner') deny('owner_restores_access', 403);
+      const reinviting = existing?.status === 'inactive';
+      if (existing && !reinviting && (existing.role !== role || existing.status !== 'invited')) deny('invitation_conflict', 409);
+      if (reinviting && actor.operator.role !== 'owner' && await ownerRestores(store, existing.id)) deny('owner_restores_access', 403);
+      // Bringing somebody back in another role also changes their role: the same policy and proof as setRole.
+      if (reinviting && existing.role !== role) await actorFor(request, 'operators:role', existing, role);
       const now = clock();
       const operatorId = existing?.id ?? crypto.randomUUID();
       const token = await newToken('invite', safeReturnTo(input.returnTo), operatorId);
@@ -127,11 +129,7 @@ export function administration(context) {
       const actor = await actorFor(request, status === 'active' ? 'operators:reactivate' : 'operators:deactivate', target);
       if (target.status === 'invited') deny('invitation_required', 409);
       const owner = actor.operator.role === 'owner';
-      if (status === 'active' && target.status === 'inactive' && !owner) {
-        const by = await removedBy(store, target.id);
-        // Without a record an account that waits for its invitation answers that instead.
-        if (by === 'owner' || by === undefined && !await store.cancellation(target.id)) deny('owner_restores_access', 403);
-      }
+      if (status === 'active' && target.status === 'inactive' && !owner && await ownerRestores(store, target.id)) deny('owner_restores_access', 403);
       // Repeating a removal changes who may undo it only when an owner repeats it.
       const record = status === 'inactive' && (owner || target.status !== status) ? removal(actor, target.id) : undefined;
       return writeOperatorStatus(store, actor, target, status, clock(), record, audit);

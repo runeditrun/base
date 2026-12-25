@@ -278,6 +278,9 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
     // An owner write between the read and the commit rolls back the batch.
     // Recheck to report the same named refusal as the ordinary empty check.
     if(portabilityErrorCode(e)!==editionSchemaMismatch && seeded.some(t=>t.firstRun))await destinationState(context,row);
+    // A partial or computed unique index shows a clash between the two archives' rows only here.
+    const clash=row.metadata.laterRows && /UNIQUE constraint failed: (?:index '([^']+)'|([^.\s]+)\.)/.exec(String(e?.message));
+    if(clash)throw new (await import('./storage.mjs')).PortabilityError('later_row_conflict:'+(clash[2]??clash[1]),409);
     throw e;
   }
   return importStatus(context,id);
@@ -285,7 +288,7 @@ async function finalizeLeasedImport(context,id,{contentHash,archiveHash,laterJou
 // Upload receipts stay idempotent; the status door exposes the moving lease.
 export async function importStatus(context,id,{includeLease=true}={}) {
   const row=await job(context.db,id,'import');return {id,kind:'import',phase:row.phase,completed:row.completed,total:row.metadata.manifest.partCount,...(includeLease?await importLeaseStatus(context.db,row):{}),
-    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{}),...(row.phase==='complete'&&row.metadata.removedStaff?{removedStaff:row.metadata.removedStaff}:{}),...(row.phase==='complete'&&row.metadata.leftOut?{leftOut:row.metadata.leftOut}:{}),...(row.phase==='complete'&&row.metadata.installationKeyInventoryUnknown?{installationKeyInventoryUnknown:true}:{}),...(row.phase==='complete'&&row.metadata.installationKeyReopen?{installationKeyReopen:row.metadata.installationKeyReopen}:{})};
+    contentHash:row.metadata.contentHash??null,...(row.phase==='complete' && row.metadata.schemaUnverified?{schemaUnverified:row.metadata.schemaUnverified}:{}),requiredConfiguration:row.phase==='complete'?row.metadata.manifest.requiredConfiguration:[],...(row.metadata.bridge?{bridged:row.metadata.bridge}:{}),...(row.metadata.skippedTables?{skippedTables:row.metadata.skippedTables}:{}),...(row.metadata.safetyChanges?{safetyChanges:row.metadata.safetyChanges}:{}),...(row.phase==='complete'&&row.metadata.heldStaff?{heldStaff:row.metadata.heldStaff}:{}),...(row.phase==='complete'&&row.metadata.removedStaff?{removedStaff:row.metadata.removedStaff}:{}),...(row.phase==='complete'&&row.metadata.leftOut?{leftOut:row.metadata.leftOut}:{}),...(row.phase==='complete'&&row.metadata.laterStops?{laterStops:row.metadata.laterStops}:{}),...(row.phase==='complete'&&row.metadata.laterRows?{restoredRows:row.metadata.stagedCounts}:{}),...(row.phase==='complete'&&row.metadata.installationKeyInventoryUnknown?{installationKeyInventoryUnknown:true}:{}),...(row.phase==='complete'&&row.metadata.installationKeyReopen?{installationKeyReopen:row.metadata.installationKeyReopen}:{})};
 }
 export async function activeImport(context,actor='direct') {
   const id=(await state(context.db)).import_job;

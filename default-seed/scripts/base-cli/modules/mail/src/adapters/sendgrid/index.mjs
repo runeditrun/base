@@ -28,6 +28,8 @@ export async function sendSendGrid(config, message, dependencies = {}) {
   if (response.status === 202) {
     return sendResult('sendgrid', 'accepted', safeProviderMessageId(response.headers.get('x-message-id')));
   }
+  // SendGrid documents 503 as its Web API not being available, so it did not take the message. For no other 5xx does it say so.
+  if (response.status === 503) return sendResult('sendgrid', 'rate_limited', null, 'provider_unavailable');
   const status = classifyHttpStatus(response.status) ?? 'uncertain';
   return sendResult('sendgrid', status, null, {
     rejected: 'provider_rejected', rate_limited: 'provider_rate_limited', uncertain: 'provider_uncertain',

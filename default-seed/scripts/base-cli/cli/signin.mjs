@@ -1,11 +1,11 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
-import { deployEnvironment, deployAgain } from './deploy-inputs.mjs';
+import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
-import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
 import { secretChangeMessage } from './deploy-secret-error.mjs';
 import { savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
@@ -35,12 +35,13 @@ export async function signinCommand(project, options, out, { fetch } = {}) {
 // The link itself, minted with the Cloudflare credentials that deployed the environment:
 // the owner's, or with options.as a member's. The caller decides whether it is printed.
 // With close, it instead sets rer smoke's own account inactive again (member-signin.mjs).
-export async function mintSignin(project, options, out, { fetch, close = false, origin } = {}) {
+// `state` names a deployment record kept elsewhere than where rer itself looks.
+export async function mintSignin(project, options, out, { fetch, close = false, origin, state: recorded } = {}) {
  if (project.profile !== 'first-party' || typeof project.adapter?.deploy !== 'function') throw refuse(`${rerInvocation()} signin needs a seed with an owner-account deploy declaration.`);
  const root = project.root, environment = options.environment ?? 'production';
  const again = deployAgain(options, 'signin');
  const { path, value: declaration } = await declarationFor(root, project.adapter, options);
- const state = await deploymentRecord(root, { ...options, verb: 'signin' });
+ const state = recorded ?? await deploymentRecord(root, { ...options, verb: 'signin' });
  const { env } = await deployEnvironment({ root, options, declaration, localOnlyKeys: project.adapter.localOnlyKeys ?? [] });
  if (['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].some(name => !env[name]?.trim())) throw missing(`${rerInvocation()} signin uses the Cloudflare credentials that deployed this environment: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment or an --env-file, then run it again.`);
  const { createRedaction } = await shared('redaction.mjs');
@@ -49,7 +50,7 @@ export async function mintSignin(project, options, out, { fetch, close = false, 
  const signinAs = close ? { close: true } : options.as === undefined ? undefined : { as: options.as.trim(), sessionSecret: await sessionSecret({ root, environment, declaration, adapter: project.adapter, env, again }), ...(origin ? { origin } : {}) };
  if (signinAs?.sessionSecret) redaction.addSecrets([signinAs.sessionSecret]);
  try { return await owner(['signin', '--declaration', path, '--environment', environment, ...(state ? ['--state', state] : [])], env, { cwd: root, localOnlyKeys: project.adapter.localOnlyKeys ?? [], ...(fetch ? { fetch } : {}), ...(signinAs ? { signinAs } : {}), ...(options.json ? {} : {notice:line => out.human(line)}) }); }
- catch (error) { throw Object.assign(failure(error, { environment, deploy: deployAgain(options), again, adapter: project.adapter, redact: redaction.redact, smoke: close || signinAs?.as === SMOKE_AS }), error.smokeClosed === undefined ? {} : { smokeClosed: error.smokeClosed }); }
+ catch (error) { throw Object.assign(failure(error, { environment, deploy: deployAgain(options), putBack: putBackAgain(options), again, adapter: project.adapter, redact: redaction.redact, smoke: close || signinAs?.as === SMOKE_AS }), error.smokeClosed === undefined ? {} : { smokeClosed: error.smokeClosed }); }
 }
 
 // The session secret the deployed Worker keys its email links with: the deploy's own
@@ -68,13 +69,15 @@ export async function deployedSessionSecret({ root, environment, declaration, ad
  return { binding, item, value: item && (env[item.environment]?.trim() || (await savedSecrets(root, environment))[binding]) };
 }
 
-function failure(error, { environment, deploy, again, adapter, redact, smoke = false }) {
+function failure(error, { environment, deploy, putBack, again, adapter, redact, smoke = false }) {
  if (ownerTargetFailure(error)) return refuse(redact(ownerTargetFailure(error)));
+ const unfinished = unfinishedPutBack(error, putBack, again);
+ if (unfinished) return new RerError('command_failed', `No sign-in link was issued.\n${redact(unfinished)}`, 1);
  const code = deployDiagnostic(error, redact)?.code ?? error.message;
  const unsettled = code === 'secret-change-unsettled' && secretChangeMessage(error, deploy, again);
  if (unsettled) return refuse(unsettled);
  if (code === 'missing-owner-receipt') return refuse(`This checkout has no completed rer deployment of the ${environment} environment. Run ${rerInvocation()} signin from the checkout that deployed it (${rerInvocation()} deploy --environment ${environment}).`);
- if (code === 'owned-resource-replaced') return refuse(`rer could not verify ownership of the ${environment} Worker (owned-resource-replaced). ${workerReplacementRecovery(deploy)}`);
+ if (code === 'owned-resource-replaced') return refuse(`rer could not verify ownership of the ${environment} Worker (owned-resource-replaced). ${workerReplacementRecovery(deploy, error)}`);
  if (code === 'owner-signin-unsupported') {
   const path = adapter.signInPath;
   if (path !== undefined && (typeof path !== 'string' || path.length > 2048 || !path.startsWith('/') || path.startsWith('//') || /[\\\s\u0000-\u001f\u007f-\u009f]/u.test(path))) return invalid(`The adapter signInPath must be a same-origin browser path such as /login. Correct the seed declaration, then run ${rerInvocation()} signin again.`);

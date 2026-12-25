@@ -90,7 +90,7 @@ export async function setupInput(project, options, vars, signal, { origin, moved
   if(invalidKeys.includes('MAIL_PROVIDER')&&mail?.options){
    const {localOperatorMailProvider}=await shared('operator-settings.mjs');
    if(answers.MAIL_PROVIDER===localOperatorMailProvider){
-    mailHelp=` The shared operator adapter requires MAIL_PROVIDER=${localOperatorMailProvider} for local startup. This checkout's setup manifest does not offer that value.`;
+    mailHelp=` Local setup writes MAIL_PROVIDER=${localOperatorMailProvider}, which keeps mail on this computer, where no mail provider is saved. This checkout's setup manifest does not offer that value.`;
     const implicitProvider=(installerAnswers??savedAnswers).MAIL_PROVIDER??adapterDefaults.MAIL_PROVIDER??defaults.MAIL_PROVIDER;
     omitMail=!project.adapter.localPrerequisites&&mail.valid(implicitProvider);
     if(omitMail)mailHelp+=" Omit MAIL_PROVIDER from the answers file to use this checkout's local setup settings.";

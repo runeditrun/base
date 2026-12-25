@@ -9,7 +9,7 @@ import { activeWorker, workerOrigin, durableNamespaces, verifyScheduledHandler }
 import { reconcileResources, reconcileTriggers } from './resources.mjs';
 import { migrateDatabase } from './migrations.mjs';
 import { bindingsFor, verifyWorkerBindings } from './render.mjs';
-import { waitHealth } from './health-request.mjs';
+import { NEW_NAME_MS, waitHealth, workersDev } from './health-request.mjs';
 
 function healthError(message, code, lastResult) {
   const error = new Error(message); error.code = code; error.lastResult = lastResult; return error;
@@ -17,9 +17,12 @@ function healthError(message, code, lastResult) {
 
 /** Cloudflare may publish the route/bindings shortly after an upload succeeds.
  * Only 404, 503 and network failures are retried, inside one bounded window;
- * every other status, including redirects, is terminal and never healthy. */
+ * every other status, including redirects, is terminal and never healthy.
+ * `newNameMs`: an address that is still new gets this long to answer anything but 404; `timeoutMs` starts there. */
 export async function waitForDeploymentHealth(url, {
   timeoutMs = 30_000,
+  newNameMs = 0,
+  onWaiting,
   intervalMs = 2_000,
   attemptTimeoutMs = 5_000,
   headers,
@@ -27,7 +30,9 @@ export async function waitForDeploymentHealth(url, {
   now = Date.now,
   sleep, signal,
 } = {}) {
-  const deadline = now() + timeoutMs;
+  let naming = newNameMs > timeoutMs, waited = false;
+  const limitMs = naming ? newNameMs : timeoutMs;
+  let deadline = now() + limitMs;
   let lastResult = 'no response';
   while (now() < deadline) {
     signal?.throwIfAborted();
@@ -38,6 +43,10 @@ export async function waitForDeploymentHealth(url, {
       signal?.throwIfAborted();
       lastResult = 'network error';
     }
+    if (naming && response && response.status !== 404) {
+      naming = false; deadline = now() + timeoutMs;
+      if (waited) await onWaiting?.(null);
+    }
     if (response) {
       if (response.ok) return response;
       lastResult = `HTTP ${response.status}`;
@@ -46,17 +55,19 @@ export async function waitForDeploymentHealth(url, {
         throw healthError(`Deployment health check failed at ${url}: ${lastResult}.`, 'health-http-failed', lastResult);
       }
     }
+    if (naming) { waited = true; await onWaiting?.(new URL(url).hostname, response ? lastResult : 'no answer'); }
     const remaining = deadline - now();
     if (remaining > 0) await pause(Math.min(intervalMs, remaining),signal,sleep);
   }
-  throw healthError(`Deployment did not become healthy at ${url} within ${timeoutMs}ms; last result: ${lastResult}.`, lastResult === 'network error' ? 'health-transport-failed' : 'health-http-failed', lastResult);
+  throw healthError(`Deployment did not become healthy at ${url} within ${naming ? limitMs : timeoutMs}ms; last result: ${lastResult}.`, lastResult === 'network error' ? 'health-transport-failed' : 'health-http-failed', lastResult);
 }
 
 /** Authenticated provider readback, then the unauthenticated account-derived /health.
  * Without `readiness`, /health gets the single bounded window of waitForDeploymentHealth.
  * With `readiness` (deploy after an upload) it gets the recorded 90-second wait of health-request.mjs.
+ * `newName`: the address is still new, so either wait first gives its workers.dev name NEW_NAME_MS to answer.
  * `asset`, a built file's path, must answer 200 after at most one transient replay. */
-export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,readiness,asset,signal,checkResources,defaults=[]}) {
+export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,newName,onWaiting,readiness,asset,signal,checkResources,defaults=[]}) {
   const window = readiness?.window;
   if (window) api = readinessAPI(api, window);
   assert(receipt?.version === 1 && receipt.accountId === api.accountId && receipt.worker === plan.worker,'receipt-target-mismatch');
@@ -93,14 +104,15 @@ export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fe
     // A secret change makes a new version of the same build; until it reaches
     // every edge, a healthy answer can still name the previous version. Ask again
     // within the window; any other wrong identity fails at once.
-    const clock = now ?? Date.now, start = clock();
-    let body;
+    const clock = now ?? Date.now;
+    let start = clock(), naming = newName && workersDev(origin), body;
     for (;;) {
       let response;
       try {
-        response = await waitForDeploymentHealth(`${origin}/health`,{timeoutMs,intervalMs,attemptTimeoutMs:timeoutMs,headers:{'Cache-Control':'no-cache','Accept':'application/json'},fetchImpl:request,signal,...(now ? {now} : {}),...(sleep ? {sleep} : {})});
+        response = await waitForDeploymentHealth(`${origin}/health`,{timeoutMs,...(naming ? {newNameMs:NEW_NAME_MS,onWaiting} : {}),intervalMs,attemptTimeoutMs:timeoutMs,headers:{'Cache-Control':'no-cache','Accept':'application/json'},fetchImpl:request,signal,...(now ? {now} : {}),...(sleep ? {sleep} : {})});
       } catch (error) { signal?.throwIfAborted(); throw new Error(error.code ?? 'health-transport-failed'); }
       assert(response.ok && response.status === 200 && !response.redirected,'health-http-failed');
+      if (naming) { naming = false; start = clock(); }
       body = await boundedJSON(response,65536,signal);
       const other = body?.ok === true && typeof body.deployment?.versionId === 'string' && body.deployment.versionId !== current.versionId;
       if (!other || clock() - start + intervalMs > timeoutMs) break;

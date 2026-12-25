@@ -2,6 +2,7 @@ import { assert } from './validation.mjs';
 
 export const ledger = 'd1_migrations';
 const legacy = '_rer_deploy_migrations';
+export const ledgerTables = [ledger, legacy];
 export const literal = value => `'${value.replaceAll("'","''")}'`;
 export const createLedger = `CREATE TABLE ${ledger} (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, sha256 TEXT, state TEXT CHECK(state IN ('applying','applied')))`;
 
@@ -66,6 +67,9 @@ function unmatched(rows, migrations) {
     const next = unapplied(rows.slice(0, -1), migrations)[0];
     error.unconfirmedClaim = { name:last.name, sha256:last.sha256, rewritten:last.name === next?.name && (next.rewrites ?? []).some(rewrite => rewrite.from === last.sha256) };
   }
+  // Everything this build has is applied as it is; the database only holds more, as after going back to an older commit.
+  const names = new Set(migrations.map(migration => migration.name)), absent = rows.filter(row => !names.has(row.name));
+  if (absent.length && absent.every(row => row.state === 'applied') && validHistory(rows.filter(row => names.has(row.name)), migrations)) error.absentMigrations = absent.map(row => row.name);
   return error;
 }
 

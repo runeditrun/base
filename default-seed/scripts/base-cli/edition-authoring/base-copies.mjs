@@ -375,6 +375,21 @@ export function verifyCopies(root, {record: recordPath, base, baseArchive, offli
   };
 }
 
+const DOOR = 'modules/agent-door';
+export const holdsDoor = copy => within(DOOR, copy.originPath) || within(copy.originPath, DOOR);
+
+// An agent door passes the check of the rer released with it. The record says which one that is while Base's release
+// tags are at hand; the revision beside it keeps an older rer, which moves only the revision, from leaving it wrong.
+function recordDoorRelease(copy, read, revision) {
+  if (!holdsDoor(copy)) return;
+  delete copy.rerRelease;
+  try {
+    const {object} = read.tree(revision).get('global/package.json');
+    const {version} = JSON.parse(read.blobs([object]).get(object));
+    if (resolveRelease(read.commitAt, version) === revision) copy.rerRelease = {version, revision};
+  } catch { /* A commit between releases, or a source without tags: the check names the commit instead. */ }
+}
+
 export function recordCopy(root, {positional: [localPath, originPath, revision], record: recordPath, base, baseArchive, offline, fromApi}) {
   safe(localPath); safe(originPath);
   if (!commit.test(revision)) throw Error('Record an immutable full Base commit');
@@ -398,6 +413,7 @@ export function recordCopy(root, {positional: [localPath, originPath, revision],
     const modes = Object.fromEntries(ordered.map(([name, , mode]) => [name, mode]));
     const originFiles = sources.map(([name]) => name).sort();
     record.copies = [...record.copies.filter(copy => copy.path !== localPath), {path: localPath, originPath, revision, files: recorded, modes, originFiles}].sort((a, b) => a.path.localeCompare(b.path));
+    recordDoorRelease(record.copies.find(copy => copy.path === localPath), read, revision);
     validate(record);
     fs.writeFileSync(filename, json(record));
     return {
@@ -583,6 +599,7 @@ export function refreshCopies(root, {positional: [revision], record: recordPath,
         files: Object.fromEntries(Object.entries(recorded).sort(([a], [b]) => a.localeCompare(b))),
         modes: Object.fromEntries(Object.entries(modes).sort(([a], [b]) => a.localeCompare(b))),
         originFiles: [...next.keys()].filter(name => within(name, copy.originPath)).sort()});
+      recordDoorRelease(copy, read, revision);
     }
     record.copies = plans.filter(plan => !plan.retired).map(plan => plan.copy);
     delete record.repository;

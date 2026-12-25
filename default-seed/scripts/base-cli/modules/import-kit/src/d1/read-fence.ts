@@ -1,3 +1,4 @@
+import { RPC_LIMIT } from '../../../d1-transport/index.mjs';
 import type { ImportAction } from '../types.ts';
 import type { D1ImportContext, D1Sql } from './types.ts';
 import type { NativeStagingScope } from './native-staging-context.ts';
@@ -54,15 +55,21 @@ export async function readBoundedGuards(context: D1ImportContext, guards: D1Sql[
   const prefix = [authority(context, action), ...fences, ...context.maxBatchBytes === undefined ? [] : nativeStagingPostBinding(scope)];
   const batches: D1Sql[][] = []; let pending: D1Sql[] = [];
   const packed = (members: D1Sql[]) => packGuards([...prefix, ...members], true);
+  // One stored value may take more than `limit` once its text is escaped. It
+  // cannot be split, so without an explicit transport policy it is read alone,
+  // within D1's own ceiling for one call.
+  const alone = context.maxBatchBytes === undefined ? RPC_LIMIT : limit;
+  const flush = () => { if (pending.length) batches.push(packed(pending)); pending = []; };
   for (const member of [...guards, ...erasedIndexGuards(scope.plan)]) {
     if (batchBytes(packed([...pending, member])) > limit) {
-      if (!pending.length) throw new Error('IMPORT_D1_TRANSPORT_LIMIT');
-      batches.push(packed(pending)); pending = [];
-      if (batchBytes(packed([member])) > limit) throw new Error('IMPORT_D1_TRANSPORT_LIMIT');
+      flush();
+      const bytes = batchBytes(packed([member]));
+      if (bytes > alone) throw new Error('IMPORT_D1_TRANSPORT_LIMIT');
+      if (bytes > limit) { batches.push(packed([member])); continue; }
     }
     pending.push(member);
   }
-  batches.push(packed(pending));
+  if (pending.length || !batches.length) batches.push(packed(pending));
   if (batches.reduce((n, batch) => n + batch.length, 0) > remaining(context)) throw new D1RequestLimitError();
   for (const batch of batches) {
     const results = await context.storage.database.batch(batch.map(query => prepare(context.storage.database, query)));

@@ -264,7 +264,7 @@ are admission limits, not a hosted capacity promise.
 | `uploads` (no intake declaration) | `{ uploadId?, name, bundleSha256, totalBytes, totalChunks, index, chunkSha256, base64 }`; decoded chunks are exactly 64 KiB except the final chunk. `totalChunks` must equal `ceil(totalBytes / 65536)`. Omit `uploadId` on the first chunk to receive a server-generated UUID. Reuse it and the same bundle metadata for subsequent chunks. Both chunk and complete bundle SHA-256 are checked before reporting completion. |
 | `uploads` (declared intake) | Full raw stream with `Content-Type: application/octet-stream`, `X-Import-Format: csv\|ndjson\|json` and `X-Import-Name: <safe file name>`. Returns custody hashes and intake metadata; see below. |
 | `uploads` | `{ uploadId }` returns received-chunk inventory/progress. Without intake, an identical duplicate chunk is idempotent with a fresh grant. |
-| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `diagnostics`, differences including gone source ids, and `leftOut` when erased records were left out. Planning makes no native target writes. |
+| `plan` | `{ uploadId, catchup?: boolean }` returns `planId`, `fingerprint`, `created` (true only when this request created the plan), server-derived counts, summary, rejected rows with reasons, `kept` rows with reasons when the mapping left any as they are, `diagnostics`, differences including gone source ids, and `leftOut` when erased records were left out. Planning makes no native target writes. |
 | `apply` | `{ planId, reviewedFingerprint }` creates or resumes the real kit job in bounded batches. Repeat with a fresh valid grant to continue. A large source (a stored plan over 4 MiB, such as a multi-megabyte Notion export) is created in bounded staged steps within one request, and the answer may be the still `queued` job; an interrupted creation is never a job and the next `apply` resumes it from what was staged. |
 | `status` | `{ planId }` reads current job progress. |
 | `reconcile` | `{ planId }` derives source-id disposition/presence and native/provenance revision, value, attachment and count checks on the server. |
@@ -545,12 +545,53 @@ applied plan, the head or one before it: a bundle identical to one already
 applied plans afresh against the head, so an unchanged source yields a catch-up
 with no changes that a standing approval can apply. Repeating it before it is
 applied reuses that catch-up plan. Use a fresh explicit namespace and review
-for a different mapping. An older file can be undone while newer ones stand, also
+for a different mapping.
+
+An earlier file, byte for byte, may be brought in again after newer ones, as a
+catch-up. Records a newer file changed since keep the newer values: they are
+listed under `differences.kept`, counted as `summary.kept` (both absent when
+there are none) and never written, whether or not a person edited them too. The
+plan's `newer` then names those files (`files`, newest first, each `planId` and
+`name`) and says in one sentence (`reason`) what to do instead: undo the newer
+file to go back. Any other file is a new state of the source and replaces as
+usual. Under a standing approval such a plan is refused as
+`catchup_requires_proposal:newer_file_changed_records`. Without `catchup`, the
+plan answers the already applied one with `newer`, and applying it answers 409
+`import_superseded` with the same `reason` and the newer plans in
+`details.undoFirst`.
+
+A mapping can leave a record as it stands in the seed, for example because a person
+decided it there: it returns `{ effects: [], kept: 'You resolved this issue here.' }`.
+That is an answer, not a refusal. The record is under `differences.kept`, counted in
+`summary.kept` and listed in the plan's `kept` with `kind`, `sourceId` and `reason`;
+the rest of the file applies, also under a standing approval. The next file asks the
+mapping again. Use `rejection` for a record that is wrong or cannot be taken.
+
+A record a person edited here after it was imported is kept the same way, with the
+reason `It was changed here after it was imported.`: a later file leaves it alone
+and applies the rest, and a report lists it as `explained`. One that was deleted
+here is still rejected in the plan and `mismatched` in the report.
+
+All of this holds after an erasure too. An earlier file that still holds
+somebody erased since is brought in again
+[without them](#somebody-erased-is-still-in-a-later-file), and everybody else in
+it keeps the newer values: `summary` then counts both `kept` and `leftOut`. A
+file whose name went with its bytes has the `name` null in `newer`, and one whose
+whole job the erasure retired is not listed there, as it can no longer be undone.
+
+An older file can be undone while newer ones stand, also
 from the seed's ordinary owner history, as long as no newer file changed a record
-it brought in: later reports then list its records as `explained`, and a later
-file may bring them in again. Otherwise undo answers 409 `import_superseded`,
-whose `details.undoFirst` holds the newer plans to undo first, newest first. A
-strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
+it brought in: later reports then list the records it took away as `explained`,
+and a later file may bring them in again. A record that went back to the file
+before it counts as that file's again, in reports and in the next catch-up. One
+the undo kept, because it was changed or deleted in the seed or something else
+needed it, is never replaced or brought back, whichever file was undone: reports
+list it as `explained`, a later file holding it reports it under `rejected` and
+`differences.conflicts`, and the rest of that file applies.
+
+While a newer file's version of a record stands on top, undo answers 409
+`import_superseded`, whose `details.undoFirst` holds the newer plans to undo
+first, newest first. A strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
 change to records of a file part-way through its undo 409 `import_undo_unfinished`.
 Each has a one-sentence `details.reason`; an agent tool that undoes imports passes
 it on as its own refusal.
@@ -628,7 +669,8 @@ Seeds that installed an earlier door apply `importDoorApplyFailureMigration`
 and then `importDoorScopesMigration`, as set out at the top of this document.
 
 Bounded catch-up requires an existing nonempty baseline and standing owner
-approval. It refuses gone, conflicting, rejected or unmapped records. Additions
+approval. It refuses gone, conflicting, rejected or unmapped records, and does not count
+records left as they are (`kept`). Additions
 plus replacements divided by baseline source count must be strictly below 5%;
 the server derives these counts. A refusal leaves Business to present a new
 proposal for owner review. No caller-supplied totals relax this boundary.

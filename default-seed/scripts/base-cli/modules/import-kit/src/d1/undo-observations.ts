@@ -5,9 +5,10 @@ import { guard } from './database.ts';
 
 /** A full native set can fence an imported subset, including absent targets.
  * The supplied observations must first agree byte-for-byte with that set; an
- * unrelated native row cannot be used as evidence for a selected effect. */
-export function observationGuards(effects: D1UndoEffect[], snapshot: D1UndoSnapshot, context: D1ImportContext): D1Sql[] {
-  const { targets } = context.storage, guards: D1Sql[] = [];
+ * unrelated native row cannot be used as evidence for a selected effect.
+ * `set` fences that whole set, `each` the effects guarded one by one. */
+export function observationGuards(effects: D1UndoEffect[], snapshot: D1UndoSnapshot, context: D1ImportContext): { set: D1Sql[]; each: Map<string, D1Sql> } {
+  const { targets } = context.storage, set: D1Sql[] = [], each = new Map<string, D1Sql>();
   const expected = new Map(effects.map(e => [e.provenance.id, e.expected]));
   if (snapshot.nativeRows !== undefined) {
     if (!Array.isArray(snapshot.nativeRows) || !targets.matchesMany) throw new Error('IMPORT_NATIVE_SET_GUARD_REQUIRED');
@@ -26,14 +27,14 @@ export function observationGuards(effects: D1UndoEffect[], snapshot: D1UndoSnaps
     }
     const predicates = targets.matchesMany(snapshot.nativeRows, context.destination);
     if (!Array.isArray(predicates) || !predicates.length) throw new Error('IMPORT_NATIVE_SET_GUARD_REQUIRED');
-    guards.push(...predicates.map(guard));
+    set.push(...predicates.map(guard));
   }
   for (const observation of snapshot.observations) {
     const effect = expected.get(observation.effectId);
     if (!effect) throw new Error('IMPORT_UNDO_SNAPSHOT_MISMATCH');
     // Domain-specific absence/ownership markers remain additional constraints.
-    if (observation.guard) guards.push(guard(observation.guard));
-    else if (snapshot.nativeRows === undefined) guards.push(guard(targets.matches(observation.current, context.destination, effect.targetKind, effect.targetId)));
+    if (observation.guard) each.set(observation.effectId, guard(observation.guard));
+    else if (snapshot.nativeRows === undefined) each.set(observation.effectId, guard(targets.matches(observation.current, context.destination, effect.targetKind, effect.targetId)));
   }
-  return guards;
+  return { set, each };
 }

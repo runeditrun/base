@@ -12,6 +12,7 @@ import { text } from './uploads.ts';
 import { approvalCaption, failedPlan, recordApplyFailure, requireNewPlan } from './failures.ts';
 import { sizeLimitError } from './limits.ts';
 import { undoRefusal } from './undo-refusals.ts';
+import { newerFiles, supersededFile } from './newer-files.ts';
 import { D1RequestLimitError } from '../d1/budget.ts';
 
 /** Whether this kit job holds the plan the owner reviewed. A person's erasure
@@ -53,6 +54,11 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     const approval = await request.options.database.prepare('SELECT approval_id,approved_at FROM ik_door_approvals WHERE plan_id=?').bind(row.id).first();
     if (approval?.approval_id !== request.access.approvalRecordId || approval?.approved_at !== request.access.approvedAt) throw new DoorError('approval_mismatch');
     return {planId:row.id,job:await readD1ImportJob(row.job_id,await jobContext(request,{...row,job_id:row.job_id}))};
+  }
+  const later = row.job_id ? await newerFiles(request,current.head_id,{planId:row.id}) : [];
+  if (later.length) {
+    const {files,reason} = supersededFile(later);
+    throw new DoorError('import_superseded',409,{reason,undoFirst:files.map(file => file.planId)});
   }
   const snapshot = await loadSnapshot(request,row), context = kitContext(request,snapshot);
   // The kit asserts the snapshot is still held at both ends of every batch.

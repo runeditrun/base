@@ -23,7 +23,9 @@ export interface Closing {kind:'closing';partCount:number;contentHash:string;arc
 /** `records` re-reads the complete verified later archive. With it an older archive restores without the people erased since; without it that archive is refused. */
 export interface LaterJournal {sourceIdentity:string;epoch:number;journal:string[];records?:()=>AsyncIterable<Manifest|Part|Closing>}
 /** Records left out of a restore for people erased after the archive was made, and rows restored in the form the erasure left. */
-export interface LeftOut {tables:{name:string;records:number}[];files:number;anonymous:number}
+export interface LeftOut {tables:{name:string;records:number}[];files:number;anonymous:number;/** After a redaction that names no row: rows that had lost a detail since, restored as the later archive has them. An ordinary edit can be among them. */changed?:{name:string;records:number}[];/** After such a redaction: rows the later archive no longer has, left out because they held details it holds nowhere. An ordinary deletion can be among them. */unsure?:{name:string;records:number}[]}
+/** What the later archive knew about who may be written to: records that came over, and records that differ and did not. */
+export interface LaterStops {carried?:{name:string;records:number}[];notCarried?:{name:string;records:number}[]}
 export interface Staged {
   db: D1Database; tables: Record<string,string>; manifest: Manifest;
   read(table:string): Promise<Record<string,unknown>[]>;
@@ -35,7 +37,10 @@ export interface ArchivePolicy {
   /** The destination edition’s deploy declaration. An empty list explicitly declares no sealed columns. */
   installationSeals?: {table:string;id:string;column:string;domain:string}[];
   product: string; excludeTables?: string[]; includeTables?: string[]; derivedTables?: string[];
-  secretColumns?: Record<string,string[]>; exportRow?: (table:string,row:Row)=>Row;
+  secretColumns?: Record<string,string[]>;
+  /** Tables that say who may be written to, taken from the later archive when an older one is restored with it. 'stopped': a row is a stop, so later rows are added and none is dropped. 'allowed': a row is a consent, so the table comes back as the later archive has it. Column names, or `column.path` inside a JSON column: those answer for a row both archives have. */
+  contactStops?: Record<string,'stopped'|'allowed'|string[]>;
+  exportRow?: (table:string,row:Row)=>Row;
   /** Nonempty finite safe-value sets for writable non-key columns; requires importRow. */
   importSafety?: Record<string,Record<string,Cell[]>>;
   /** Pure, synchronous, deterministic and idempotent; called only for importSafety tables before validateStaged. */
@@ -51,7 +56,7 @@ export interface ArchivePolicy {
 /** Actual changed rows grouped by table, column and safe replacement value; never original values. */
 export interface SafetyChange {table:string;column:string;value:Cell;rows:number}
 export interface SchemaUnverifiedReceipt {reason:string;sourceIdentity:string;exportedAt:string;acknowledgedAt:string;archiveHash:string}
-export interface Status {schemaUnverified?:SchemaUnverifiedReceipt;id:string;kind:'export'|'import';phase:'building'|'staging'|'applying'|'complete'|'aborted';completed:number;total:number|null;/** Import only: inactivity deadline and whether it has passed. */abortableAt?:string|null;stale?:boolean;/** Export only: bytes of the parts built so far. */bytes?:number;contentHash:string|null;requiredConfiguration?:string[];bridged?:Bridge;/** Platform bookkeeping ignored in an older archive. */skippedTables?:string[];/** Durable summary of bounded import normalization. */safetyChanges?:SafetyChange[];/** Import only: restored operators that need a new invite before they can sign in. */heldStaff?:number;leftOut?:LeftOut;/** No source or destination column inventory was available for the transferred rows. */installationKeyInventoryUnknown?:true;/** Rows with an unrecognized or different key tag, or all restored values when the destination has no verified key ID. */installationKeyReopen?:InstallationKeyReopen[]}
+export interface Status {schemaUnverified?:SchemaUnverifiedReceipt;id:string;kind:'export'|'import';phase:'building'|'staging'|'applying'|'complete'|'aborted';completed:number;total:number|null;/** Import only: inactivity deadline and whether it has passed. */abortableAt?:string|null;stale?:boolean;/** Export only: bytes of the parts built so far. */bytes?:number;contentHash:string|null;requiredConfiguration?:string[];bridged?:Bridge;/** Platform bookkeeping ignored in an older archive. */skippedTables?:string[];/** Durable summary of bounded import normalization. */safetyChanges?:SafetyChange[];/** Import only: restored operators that need a new invite before they can sign in. */heldStaff?:number;leftOut?:LeftOut;laterStops?:LaterStops;/** Restored rows by table, when a later archive's rows were compared. */restoredRows?:Record<string,number>;/** No source or destination column inventory was available for the transferred rows. */installationKeyInventoryUnknown?:true;/** Rows with an unrecognized or different key tag, or all restored values when the destination has no verified key ID. */installationKeyReopen?:InstallationKeyReopen[]}
 export interface InstallationKeyReopen {table:string;column:string;verifiedKeyId:string|null;rows:number;untagged:number;keyIds:Record<string,number>}
 /** Later additive migrations an older archive was restored across. */
 export interface Bridge {fromSchema:string;toSchema:string;migrations:string[];tables:string[];columns:Record<string,string[]>;/** Later backfills of tables the archive lacks, replayed at finalize in this order; rows is null until the apply commits. */replayed?:{migration:string;statement:number;table:string;rows:number|null}[]}
@@ -75,7 +80,10 @@ export interface Portability {
   /** Read once and passed to every `erasureStatements` of one batch. */
   sourceIdentity():Promise<string>;
   erasureStatements(table:string,primaryKey:Record<string,Cell>,source?:string):Promise<D1PreparedStatement[]>;
+  /** For a batch that blanks or deletes personal data without naming each row in `erasureStatements`. */
   redactionStatements():Promise<D1PreparedStatement[]>;
+  /** For a batch that ends access or a permission and erases nobody: no archive made before it is restored by itself. */
+  checkpointStatements():Promise<D1PreparedStatement[]>;
   invalidateTransfersStatements():Promise<D1PreparedStatement[]>;
 }
 export function createPortability(options:PortabilityOptions):Promise<Portability>;

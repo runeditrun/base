@@ -275,6 +275,9 @@ then atomically moves that unchanged provenance into `ik_d1_history` while
 publishing the successor and its full before-image. The active-target unique
 index remains enforced. Changed content under the SAME source identity still
 fails; products must use stable identities that distinguish distinct exports.
+Applying a source again after a successor replaced one of its targets fails with
+`IMPORT_SUPERSEDED`: the newer import holds that record. `NATIVE_EDIT_CONFLICT`
+means the native record itself differs from what its import wrote.
 
 The additive `ik_d1_history` table and index are included in `d1Schema`; apply
 these CREATE IF NOT EXISTS statements in the next product-owned migration for
@@ -902,7 +905,10 @@ closure before returning. Each disposition identifies job/effect, native entity,
 field/target where supplied, edited/dependency reason, original and observed
 revision/value/attachment/owned-content hashes and values, domain evidence and
 protecting causes. The original mapping plan remains retained and unchanged.
-Report rows are bounded by the ordinary D1 statement/value limits; the engine
+A report row holds a record twice, as imported and as observed. Where both do not
+fit one stored value (1,900,000 bytes), the row keeps the imported copy whole and
+of the observed one its revision, value and attachment hashes; its `ownedHash`
+and `ownedValue` are then null while `revision` is not. The engine
 counts all snapshot reads and guards against the request's remaining budget.
 Accumulated dispositions use byte-bounded JSON set comparisons for their exact
 provenance IDs, owner IDs and reversal flags, including SQL storage types. Exact
@@ -918,9 +924,27 @@ preconditions larger than 2 MiB in bounded SELECT batches under monotonic
 custody revisions, then fences those same revisions before any mutation.
 Report reads use the same kit-only checks and final revision fence.
 The existing custody-state schema is required for that large-snapshot path.
+A single precondition over 2 MiB, such as the report row of one very large
+record, is read in a call of its own within D1's 32 MiB.
 Native observations, indivisible reversal groups, report postconditions and
 all native, attribution, disposition and progress writes remain together in
 one atomic batch. No native mutation is split across RPCs.
+Without an explicit transport policy, strict and preserved reversal alike end a
+batch before its effects pass `REVERSAL_BATCH_BYTES` (16 MiB on the wire), so
+large records take more batches than `batchSize` alone would; one effect or
+indivisible unit larger than that goes by itself. A batch compares the
+report rows and dispositions it wrote, and the exact report count and hash; its
+preconditions already compared or fenced every earlier row. While the pending
+observations together fit those 16 MiB, every batch guards all of them. Beyond
+that, it guards the adapter's complete snapshot predicates and the observations
+its own effects are connected to by dependencies and atomic units. The other
+observations are read, classified and guarded by their own batch, so the
+adapter's predicates must fence the whole dependency set, as required above.
+Before the first effect of an import that selected preserved undo, apply sizes
+the undo: every record's report row, and an adapter's `nativeRows` predicates
+over the current set together with the whole plan. What could never be undone
+is refused then (`IMPORT_D1_VALUE_LIMIT` or `IMPORT_D1_TRANSPORT_LIMIT`, the
+door's 413 `import_door_too_large`), with nothing applied.
 For large native sets, a snapshot can supply `nativeRows`, the complete
 destination set returned by `targets.list`. Kit requires `targets.matchesMany`,
 rejects duplicate or differently bound rows, and compares each observation's

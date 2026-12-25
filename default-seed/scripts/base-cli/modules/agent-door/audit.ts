@@ -94,12 +94,12 @@ interface MutationReplay { request: AuditRow; original: AuditRow; result: CallRe
 async function receiptCharge(rt: Runtime, principal: Principal, { request, original, result }: MutationReplay) {
   const decision = result.decision
   const approval = original.approval?.id
-  // A person can approve under a later policy and the answer can be collected by a later bearer, with a consent of its own.
+  // A person can approve under a later policy and the answer can be collected by a later bearer, with a client and a consent of its own.
   if (result.outcome !== 'done' || !request.idempotency_key || original.tombstone || decision?.id !== original.id ||
-      !approval && (decision.revision !== original.revision || original.revision !== request.revision || original.consent !== request.consent) ||
+      !approval && (decision.revision !== original.revision || original.revision !== request.revision || original.consent !== request.consent || original.client_id !== request.client_id) ||
       original.tool !== request.tool || original.door !== request.door || original.idempotency_key !== request.idempotency_key ||
       original.agent.id !== principal.agent.id || original.agent.specialist !== request.agent.specialist ||
-      original.sponsor.id !== principal.person.id || original.client_id !== request.client_id ||
+      original.sponsor.id !== principal.person.id ||
       !original.scopes?.every(scope => principal.scopes.includes(scope))) return null
 
   if (approval) {
@@ -114,7 +114,8 @@ async function receiptCharge(rt: Runtime, principal: Principal, { request, origi
     .bind(id, rt.options.seed, principal.agent.id, principal.agent.specialist ?? null).first<{ row: string; classes: string }>()
   if (!charge) return null
   const execution: AuditRow = JSON.parse(charge.row)
-  const facts = canonical(original.classes)
+  // An approved call ran on the facts of that moment. They can differ a little from those it was asked on (request-reads.ts).
+  const facts = canonical(approval ? execution.classes : original.classes)
   if (execution.tombstone || execution.id !== id || execution.operation_id !== original.operation_id ||
       execution.decision_id !== (approval ? original.id : null) || execution.approval?.id !== approval ||
       execution.revision !== decision.revision || execution.tool !== original.tool ||
@@ -128,7 +129,7 @@ async function receiptCharge(rt: Runtime, principal: Principal, { request, origi
 /** Audit records the day's usage for every rule and declared class, even when the
  * current decision needs no daily cap. Return sums from D1, independent of the
  * number of reservations made today. Scope is matched against each counted call. */
-export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay | { fixedRead: string }) {
+export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay | { fixedRead: string } | { counted: string }) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const classes = new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])
   const sums: Record<string, number> = {}
@@ -136,7 +137,8 @@ export async function usage(rt: Runtime, document: PolicyDocument, principal: Pr
   if (!classes.size || !document.rules.length) return sums
   // decide adds the full effect facts to these sums. Count a matching charge
   // once, preserving every other reservation and the ledger itself.
-  const charged = replay && 'fixedRead' in replay ? replay.fixedRead
+  const charged = replay && 'counted' in replay ? replay.counted
+    : replay && 'fixedRead' in replay ? replay.fixedRead
     : replay && document.rules.some(rule => rule.max_per_day !== undefined) ? await receiptCharge(rt, principal, replay) : null
   const totals = await rt.options.db.prepare(`WITH rules AS MATERIALIZED (
       SELECT json_extract(value,'$.id') AS id, json_extract(value,'$.seed') AS seed,

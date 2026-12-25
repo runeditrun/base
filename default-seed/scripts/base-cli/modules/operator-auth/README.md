@@ -117,7 +117,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/confirm?token=…` | GET/HEAD | 200 confirmation form, or 400 expired/invalid; **no writes, no session cookie** |
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
 | `/auth/session` | GET | session and operator, or 401 |
-| `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 |
+| `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 (a form post gets 303 to the sign-in page) |
 | `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. When the inviting session does not show its owner (`provesPerson`), the returned link has another token than the undelivered mail and signs in without showing its person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
@@ -139,7 +139,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
 | `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 202 `confirm_sent` once a link went to the new address, 403 `owner_decides_email` where no mail reaches it |
 | `/auth/operator/email` | POST | operatorId, email; owner only, fresh step-up proof, only where no mail reaches the address (409 `confirm_by_mail` otherwise) |
-| `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
+| `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up; 409 `display_name_taken` when anyone but an owner picks the name of an owner |
 
 Unknown `/auth/*` paths return 404. Unsupported methods return 405. Except for invalid/expired confirmation GET/HEAD documents, known public
 errors are JSON `{error:code}`: invalid input 400, unauthenticated 401, policy/host/
@@ -272,10 +272,20 @@ sessions after status/role changes, including after reactivation. Mutation SQL
 rechecks the actor's active session and authority snapshot. Last active owner
 removal/demotion is rejected by SQL triggers, including competing mutations.
 Reactivate never bypasses invitation acceptance. Retrying an invitation with the
-same email/role resends it and revokes older links; an existing active or
-ordinarily inactive operator conflicts. An inactive operator with a durable
-cancellation marker can be reinvited as described below. Unknown addresses never
-become operators through sign-in.
+same email/role resends it and revokes older links. An active operator, or a
+pending invitation for another role, answers 409 `invitation_conflict`. Unknown
+addresses never become operators through sign-in.
+
+Somebody without access, removed or with a cancelled invitation, is brought back
+by inviting the same email. They keep their operator ID and history and get only
+what the new invitation gives: its role and its name. Earlier sessions, links,
+credentials and agent keys stay ended, and earlier provider bindings are deleted,
+so a provider account is bound again only by proving the invited address. Inviting
+them in another role than the one on record also needs what `setRole` needs: the
+`operators:role` policy, and the fresh proof when they were an owner. An agent
+cannot bring back a former owner (403 `delegated_owner_change`). The Business
+still decides about the people on its roster: its next document switches off
+again somebody it has removed.
 
 What an owner took away, only an owner gives back. Each removal, and each
 cancelled invitation, records the operator and the remover's role in
@@ -283,8 +293,8 @@ cancelled invitation, records the operator and the remover's role in
 admin switched off. For a person whom an owner, an owner's scheduled policy or
 the Business removed, an admin's reactivation and new invitation answer 403
 `owner_restores_access`. A removal made before this record existed has none, so
-its reactivation is the owner's too. The Business restores its own members by
-listing them again.
+bringing that person back is the owner's too. The Business restores its own
+members by listing them again.
 
 `cancelInvitation(request, operatorId)` uses the existing `operators:deactivate`
 policy with the pending operator as target. It changes only an `invited` operator
@@ -293,15 +303,15 @@ write fences the actor's session and authority version and the target's status
 and version. Its existing version trigger invalidates every outstanding link;
 GET/HEAD preview and POST confirmation then fail. A durable cancellation ledger
 and SQL trigger reject ordinary activation with `invitation_required`, even after
-credentials are pruned. A cancelled identity can receive a fresh invitation only
-when the requested role matches its recorded role. Reissue changes that same row
-back to `invited`, updates its display name, and leaves its ID and creation/history
-intact. Its status trigger advances the version; the fenced D1 batch inserts a new
-link and revokes older unconsumed links. The cancellation ledger remains present
+credentials are pruned. A cancelled or removed identity can receive a fresh
+invitation. Reissue changes that same row back to `invited`, sets its role and
+display name, and leaves its ID and creation/history intact. Its status trigger
+advances the version; the fenced D1 batch inserts a new link and revokes older
+unconsumed links. The cancellation ledger remains present
 while the replacement is pending. Cancelling that pending invitation again is
 allowed and refreshes the durable marker, so repeated cancel/reissue cycles retain
-the same guard. Existing active and ordinarily deactivated operators still conflict,
-as do role mismatches; a same-role pending invitation can still be resent with
+the same guard. Active operators still conflict, as do pending invitations for
+another role; a same-role pending invitation can still be resent with
 status 202. A completed invitation cannot be cancelled.
 
 The cancellation ledger is removed only inside the successful token-consume batch,
@@ -665,6 +675,34 @@ these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
 characters is refused, because a browser would drop the cookie. It needs no
 migration. Keep request and response cookies out of logs, as for the session.
 
+### An Open that lands on a waiting request
+
+The owner who presses a waiting request in the Business can land on it here. A
+tool whose `/agents` and `/agents/approvals/<id>` are the agent door's pages gets
+this with one more option, `approvalWaits`:
+
+```js
+businessOpenProof({ db, trust, doorKey, approvalWaits: ask => door.approvalWaits(ask) })
+```
+
+The HEAD answer then carries `RER-Business-Open-Approval: 1` beside
+`RER-Business-Open-Signed`, and the first POST takes one more plain form field,
+`approval`, beside `token` and `signed`: the request's id, a lowercase UUID.
+The signed statement stays as it is. The owner lands on the request while it
+waits for that person, and otherwise on `/agents`: an unknown, finished, foreign
+or badly formed value is no error, and the owner is signed in either way. The
+field gives no authority. Without it an Open works as before, and a tool without
+the option shows no header and refuses the field.
+
+The second form carries a UUID or nothing, never the value as it came, and the
+proof cookie of the first POST seals it. Any other value there leads to the list.
+An application that calls `businessOpen.complete` from routes of its own passes
+it every field of the second form and redirects to the `returnTo` it returns. A
+tool with its own `complete()` follows
+[ADOPTING.md](../agent-door/ADOPTING.md#land-the-owner-on-the-waiting-request).
+
+### Which sessions show their person
+
 `provenWhereMailReaches(request)` is the one question before a session takes the
 whole backup or makes something that outlives it. It answers yes to a fresh
 proof, to a sign-in within the last 10 minutes for which `provesPerson` answers
@@ -752,7 +790,10 @@ development and demo mail reaches no one. `STEP_UP_ACTIONS` has `email:change`.
 
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field
-that saves through it. Native accounts do not mount this route.
+that saves through it. Pages and mail name people by it, so only an owner may
+take a name an owner here already has: anyone else is answered
+`display_name_taken`. Letter case, spacing and invisible characters do not make
+it another name. A name somebody already has stays. Native accounts do not mount this route.
 
 ## The owner key (sign-in without mail or rer)
 
@@ -789,10 +830,19 @@ new table. The key admits only while its operator is an active owner in
 `oa_operators` (it sleeps while the owner is demoted or deactivated). The table
 is transient in archives: after a move the owner makes a new key.
 
+While an active owner holds a key, the sign-in page shows it as a button beside
+the mailed link, so an owner whose mail does not arrive sees the other way at
+once. Without a key the small link below stays. A seed's own password page gets
+the same place with `beside: true` on its entry in `links`. `?returnTo=` on
+`/auth/owner-key/signin` brings the owner back to a page of this app.
+`provenWithoutMail(request, returnTo)` returns that link for a signed-in owner
+whose key was made with a fresh proof, and null otherwise: a page that asks for a
+fresh proof can offer it beside "Mail me a link".
+
 Base's composition serves both routes and puts the link on the sign-in page. A
 seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn})`
 ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
-id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
+id, and `signIn(request, token, returnTo)` passes `ownerSigninRequest(request, token)` to the
 seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
 confirmation page). It also passes `freshProof(request)` (its own
 `requireStepUp(request, 'owner-key:replace')` as true or false), `mailedProof`,
@@ -972,18 +1022,15 @@ inactive rows, or apply both schema files to a fresh store. The complete fresh
 schema already includes the ledger. This update adds no schema objects beyond
 that existing cancellation-capable schema.
 
-The updated invite behavior permits same-role reissue of an inactive identity only
-when it carries the durable cancellation marker. Same-role invitations that remain
+An invitation reissues any inactive identity. Same-role invitations that remain
 pending, including expired pending invitations, retain the existing resend path.
-Cancelled reissue preserves the identity row and history, creates a fresh invitation
-link, invalidates older links and retains the marker until a successful confirmation
-creates a session. Repeated cancellation/reissue is supported. Existing active or
-ordinarily inactive identities and role mismatches still conflict; an ordinary
+Reissue preserves the identity row and history, creates a fresh invitation
+link, invalidates older links and retains a cancellation marker until a successful
+confirmation creates a session. Repeated cancellation/reissue is supported. Active
+identities and pending invitations for another role still conflict; an ordinary
 status change cannot accept a pending invitation.
-Pre-ledger cancelled identities have no cancellation record and remain refused
-for reinvitation until the owner deliberately removes the identity and reinvites
-the same email; the current status API cannot distinguish them from ordinary
-inactive identities.
+Pre-ledger cancelled identities have no cancellation record, so they count as
+removed by the owner: an owner invites them again. This update adds no migration.
 
 **Dev sessions.** The fresh schema admits session kind `dev` and includes
 `oa_dev_credentials`. An existing store needs `accounts/schema/dev-sessions.sql` as a

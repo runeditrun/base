@@ -164,14 +164,20 @@ notice; remove them from the declaration when next editing it.
 ### Removing a hosted demo
 
 ```sh
+rer deploy --demo --remove --dry-run
 rer deploy --demo --remove
 rer deploy --demo --remove --environment demo-test
 ```
 
+With `--dry-run` it lists what would be deleted and deletes nothing. It asks
+Cloudflare when the account id and token are set; without them it lists the names
+the declaration gives and says that Cloudflare was not asked.
+
 For the test command, set the declaration's domain to `test.<domain>`, as the
 workflow does. Removal needs only the Cloudflare account id and deploy token.
 It deletes the exact Custom Domains and Worker covered by the deployment's
-ownership record; the Worker's namespaces and visitor storage go with it. It
+ownership record; the Worker's namespaces and visitor storage go with it. That is
+invented data, so no copy is saved first. It
 reads back their absence and a repeat is a no-op. An existing legacy Container
 application is also removed when its namespace proves ownership. Unrelated
 resources and host attachments are refused before any deletion.

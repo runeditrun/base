@@ -57,6 +57,15 @@ question.
   The full name is also its accessible name and title. The host keeps ownership
   of its responsive layout.
 
+## Uploads nobody read
+
+`withDemo` finishes the upload of every answer, demo or not (`finished-upload.mjs`). An answer that leaves while its
+request body is unread, such as a 401 before the body is parsed, makes local workerd close the connection, and under
+`rer dev` that call or the next one can read a plain-text 500. A seed adds nothing. Status, headers and body stay as the
+seed gave them. At most 8 MB and two seconds are spent on a body, so a larger or slower upload is cut off. A seed that
+passes `new Request(request, …)` on answers with a body this wrapper cannot see any more: finish that copy with
+`rejectedResponse(copy, response)`.
+
 ## Owner-claim-status door
 
 `withDemo` also mounts Base's owner-claim-status door (`owner-claim-status.mjs`) on every seed, demo or not: the
@@ -64,13 +73,15 @@ optional stronger binding of one installation to one Business. When the deploy s
 `POST /api/rer/owner-claim-status` answers Run Edit Run's signed grant (ES256 under `RER_OWNER_CLAIM_PUBLIC_KEYS`, bound
 to the issuer, installation, app origin and `OWNER_EMAIL`, at most 300 seconds) with the installation's active native
 owner, its import switch and the deployment. Without those settings it answers 404. It writes nothing. While the signed
-Business link is in force the switch reads open, also in a seed without import-kit tables, until the owner turns
+Business link is in force the switch reads open until the owner turns
 [imports](../agent-door/ADOPTING.md#imports-in-an-app-linked-to-a-business) off, agents are paused or the link ends.
 The answer's `rer-import-switch` header names what the switch says: `open`, `off`, `paused`, `ended`, `deployment` or
 `unlinked`. A release without the switch sends no such header.
-Without a link a seed without import-kit tables reports nothing revoked and the import door closed. Pass
+A seed without import-kit tables has no import door: linked or not, it reports `enabled: false` and nothing revoked. The
+header then still says `off`, `paused`, `ended`, `deployment` or `unlinked` where that holds, and is absent otherwise. Pass
 `importDoor: env => ({ key, enabled })` to report one door's revoked keys, and its switch while there is no link;
-otherwise every door's revoked keys count and an unlinked seed reads open only where a door row is enabled.
+`enabled` also names a door that is not import-kit's. Without it every door's revoked keys count and an unlinked seed
+reads open only where a door row is enabled.
 
 A seed that carries its own door keeps it: an answer marked `rer-owner-claim-door: seed` (every answer of
 `foundation/runtime/owner-claim-status.ts`) stands, and the path is never answered twice. A seed's 503 also stands:
