@@ -2,6 +2,7 @@ import { BUSINESS_ACCESS, BUSINESS_ASK, accessSecret, askSetting, businessAccess
 import { query } from './migrations.mjs';
 import { literal } from './migration-ledger.mjs';
 import { installerKeys, readOwnerState, withScopeHints, workerSettings } from './owner.mjs';
+import { activeWorker } from './worker.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { boundDatabases, recordedOwner } from './owner-signin.mjs';
 import { pairingEnd } from './pairing-end.mjs';
@@ -20,8 +21,9 @@ const wholeLink = rows => { const link = Object.fromEntries(pairedBindings.map(n
 export const asksOnly = rows => rows.some(row => row.name === BUSINESS_ASK);
 const locked = rows => rows.some(row => row.name === BUSINESS_ACCESS);
 
-/** What the Worker's bindings must become, as plain changes: the five settings of the link and the one that stands in for them. */
-export function businessAccessChanges(rows, access, now) {
+/** What the Worker's bindings must become, as plain changes: the five settings of the link and the one that stands in for them.
+ * `since`: when the owner first let the Business only ask. */
+export function businessAccessChanges(rows, access, since) {
   const enter = access === 'enter', opens = enter && locked(rows) ? [{binding:BUSINESS_ACCESS, plain:true}] : [];
   const ask = readAsk(textOf(rows, BUSINESS_ASK)), given = Object.fromEntries(pairedBindings.map(name => [name, textOf(rows, name)]));
   if (!ask && !rows.some(row => pairedBindings.includes(row.name))) {
@@ -32,15 +34,17 @@ export function businessAccessChanges(rows, access, now) {
   const link = ask ? ask.link : given;
   if (!link || pairedBindings.some(name => !link[name]?.trim())) throw refused('business-access-unreadable-link');
   return [...opens, ...pairedBindings.map(binding => ({binding, value:enter ? link[binding] : undefined, plain:true})),
-    {binding:BUSINESS_ASK, value:enter ? undefined : askSetting(link, {carriesWords:access === 'ask-with-words', since:ask?.since ?? now}), plain:true}];
+    {binding:BUSINESS_ASK, value:enter ? undefined : askSetting(link, {carriesWords:access === 'ask-with-words', since}), plain:true}];
 }
+
+/** What the version that serves says of itself, in words it shows to anybody. */
+const answered = (address, fetch, signal) => fetch(new URL('/.well-known/oauth-protected-resource', address), {redirect:'error', signal})
+  .then(response => response.ok ? response.json() : null).catch(() => null);
 
 /** Everything that would shut the owner out or stop the tool's mail, read before anything is written. */
 async function checkWayIn({api, state, live, origin, fetch, signal}) {
   const rows = live.version.resources.bindings, held = name => rows.find(row => row.name === name);
-  const known = await fetch(new URL('/.well-known/oauth-protected-resource', state.receipt.origin ?? origin), {redirect:'error', signal})
-    .then(response => response.ok ? response.json() : null).catch(() => null);
-  if (!known?.rer_business_access) throw refused('business-access-unsupported');
+  if (!(await answered(state.receipt.origin ?? origin, fetch, signal))?.rer_business_access) throw refused('business-access-unsupported');
   // A mailbox of ours takes the customers' mail in and sends the answers: without the relay, both would stop.
   const mailbox = held('RER_MAILBOX_ID');
   if (mailbox && (mailbox.type !== 'plain_text' || mailbox.text.trim())) throw refused('business-access-our-mailbox');
@@ -61,14 +65,31 @@ async function hasPassword(api, state, live, owner) {
   return false;
 }
 
+async function askingDatabases(api, state, live) {
+  const found = [];
+  for (const {id} of boundDatabases(state, live)) if ((await query(api, id, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_door_business_asks'"))[0].results.length) found.push(id);
+  return found;
+}
+
+/** Where the choice stands by its secret alone (an older rer dropped the variable, or the tool's own command made it), Cloudflare does
+ * not give it back: the tool says whether it holds, and its database since when. Undefined where the Business may enter. */
+async function standingSince({api, state, worker, origin, fetch, signal}) {
+  const says = (await answered(state.receipt?.origin ?? origin, fetch, signal))?.rer_business_access;
+  if (!says || says === 'enter') return;
+  for (const id of await askingDatabases(api, state, await activeWorker(api, worker))) {
+    const since = (await query(api, id, 'SELECT since FROM agent_door_business_asks WHERE id=1'))[0].results[0]?.since;
+    if (since > 1) return since;
+  }
+}
+
+/** How long the tool still looks whether it has to end everything once more (business-access/begin.ts). */
+const spreadsFor = 15 * 60_000;
+const spreads = since => Date.now() - since <= spreadsFor;
 /** While the new version spread, one that still trusted the Business could let somebody in once more. The tool ends all that was
  * given out at the first request after `since` changes, so it is changed here, now that the new version answers. */
 async function endAgain(api, state, live, since) {
-  if (Date.now() - since > 15 * 60_000) return;
-  for (const {id} of boundDatabases(state, live)) {
-    if (!(await query(api, id, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_door_business_asks'"))[0].results.length) continue;
-    await query(api, id, `UPDATE agent_door_business_asks SET since=0 WHERE id=1 AND since=${since}`);
-  }
+  if (!spreads(since)) return;
+  for (const id of await askingDatabases(api, state, live)) await query(api, id, `UPDATE agent_door_business_asks SET since=0 WHERE id=1 AND since=${since}`);
 }
 
 /** One change, also after a run that was cut off: that one's version is finished first, and then this one is made from what serves. */
@@ -76,33 +97,49 @@ export async function ownerBusinessAccess(options) {
   const {pendingSecret, receipt} = await readOwnerState(options.statePath, options.target), cutOff = pendingSecret || receipt?.health?.ok === false;
   const result = await changeAccess({...options, resumes:Boolean(pendingSecret)}).catch(error => {
     if (!pendingSecret || error.message !== 'business-access-moved') throw error;
-    return changeAccess(options);
+    return changeAccess({...options, entered:error.entered});
   });
   // The owner has not yet read what a cut-off run did.
-  return cutOff ? {...result, unchanged:false} : result;
+  return cutOff || result.ended ? {...result, unchanged:false} : result;
 }
 
-async function changeAccess({api: provider, target, statePath, access, declaration, resumes = false, fetch = globalThis.fetch, notice, ...rest}) {
+/** `entered`: the Business could still enter when this command began, and the version of a cut-off run has just taken over. */
+async function changeAccess({api: provider, target, statePath, access, declaration, resumes = false, entered = false, fetch = globalThis.fetch, notice, ...rest}) {
   if (!businessAccessValues.includes(access)) throw refused('usage');
   // A page Worker of its own holds the link as well, and this changes the app's Worker only.
   if (declaration.publicWorker) throw refused('business-access-page-worker');
   const api = withScopeHints(provider), enter = access === 'enter';
   const settings = await workerSettings(api, target.worker), rows = settings?.bindings ?? [];
   if (enter && !resumes && !asksOnly(rows) && !locked(rows) && rows.some(row => row.name === pairedBindings[0])) return {access, worker:target.worker, unchanged:true, link:wholeLink(rows)};
-  const changes = businessAccessChanges(rows, access, Date.now()), seen = JSON.stringify(linkRows(rows));
-  const end = pairingEnd({origin:target.origin, notice}), {since} = readAsk(changes.find(change => change.binding === BUSINESS_ASK).value) ?? {};
-  let owner;
+  const bySecret = !enter && !asksOnly(rows) && locked(rows) ? await standingSince({api, state:await readOwnerState(statePath, target), worker:target.worker, origin:target.origin, fetch, signal:rest.signal}) : undefined;
+  // A change that keeps the Business out keeps its time, so nothing the owner made under it ends. One that waited too long to be
+  // finished gets a new time: the tool no longer looks at the old one.
+  const stood = readAsk(textOf(rows, BUSINESS_ASK))?.since ?? bySecret, since = stood && !(entered && !spreads(stood)) ? stood : Date.now();
+  const changes = businessAccessChanges(rows, access, since), seen = JSON.stringify(linkRows(rows));
+  const end = pairingEnd({origin:target.origin, notice}), keptOut = held => asksOnly(held) || bySecret !== undefined;
+  let owner, before = entered;
   const pairing = {
     others:() => [], finishing:() => false, keepsProof:true, ...(enter ? {} : {locks:accessSecret(access, since)}),
     adopt:end.adopt,
     async check(_api, state, live) {
+      const held = live.version.resources.bindings;
       // An interrupted run of this command is finished first; then what it changes is read again.
-      if (!state.pendingSecret && JSON.stringify(linkRows(live.version.resources.bindings)) !== seen) throw refused('business-access-moved');
-      if (!enter && !asksOnly(live.version.resources.bindings)) owner = await checkWayIn({api, state, live, origin:target.origin, fetch, signal:rest.signal});
+      if (state.pendingSecret) before = !keptOut(held);
+      else {
+        if (JSON.stringify(linkRows(held)) !== seen || before && !spreads(since)) throw refused('business-access-moved', {entered:before});
+        // Recorded with the change and until it is finished: a run cut off at any point still has to end what was given out.
+        if (!enter && (entered || !keptOut(held))) state.endsBusinessAccess = since;
+      }
+      if (!enter && !asksOnly(held)) owner = await checkWayIn({api, state, live, origin:target.origin, fetch, signal:rest.signal});
       return [];
     },
     endsInstallerKey:(key, live) => !enter && end.endsInstallerKey(key, live),
-    async finish(_api, state, live) { if (!enter) await endAgain(api, state, live, since); return {owner:owner?.email}; },
+    async finish(_api, state, live) {
+      const ended = !enter && state.endsBusinessAccess === since;
+      if (ended) await endAgain(api, state, live, since);
+      delete state.endsBusinessAccess;
+      return {owner:owner?.email, ended};
+    },
   };
   const result = await ownerSecret({api:provider, target, statePath, changes, pairing, fetch, notice, ...rest});
   return {...result, access, link:enter ? Object.fromEntries(changes.filter(change => change.value).map(({binding, value}) => [binding, value])) : undefined};

@@ -302,6 +302,8 @@ export async function readOwnerState(path, target) {
   assert(pending?.mailOff === undefined || typeof pending.mailOff === 'boolean', 'invalid-owner-state');
   assert(state.ownerClaim === undefined || ['claimed','kept'].includes(state.ownerClaim?.outcome), 'invalid-owner-state');
   assert(state.unpaired === undefined || state.unpaired === true, 'invalid-owner-state');
+  // An unfinished change that shuts the Business out (business-access.mjs): since when it may only ask.
+  assert(state.endsBusinessAccess === undefined || Number.isSafeInteger(state.endsBusinessAccess), 'invalid-owner-state');
   assert(state.retiredSecrets === undefined || Array.isArray(state.retiredSecrets) && state.retiredSecrets.every(identifier), 'invalid-owner-state');
   assert(state.owned.publicWorker === undefined || resourceName(state.owned.publicWorker?.name) && ['pending','created'].includes(state.owned.publicWorker.status), 'invalid-owner-state');
   if (state.accountId !== target.accountId || state.project !== target.project || state.environment !== target.environment || state.worker !== target.worker) {
