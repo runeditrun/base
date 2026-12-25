@@ -6,6 +6,7 @@ import { ownerStateTarget, withScopeHints, workerSettings } from '../modules/dep
 import { refuseOtherPairing } from '../modules/deploy-kit/retained-pairing.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
+import { BUSINESS_ASK, readAsk } from '../modules/business-access/setting.mjs';
 import { hasPairingTrust, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { holdsProof, pairingProof, proofInput } from '../modules/deploy-kit/pairing-proof.mjs';
 
@@ -33,13 +34,14 @@ async function servingPairing({ root, declaration, environment, state, env, sign
  const api = withScopeHints(cloudflare({ accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN, requestSignal: () => signal }));
  const { worker } = await ownerStateTarget(api, { project: declaration.project, environment, statePath: join(root, state ?? join('.rer', 'deploy', `${environment}.json`)) });
  const settings = await workerSettings(api, worker), rows = settings?.bindings ?? [];
- return { trust: pairingTrust(Object.fromEntries(rows.filter(row => row.type === 'plain_text' && pairedBindings.includes(row.name)).map(row => [row.name, row.text]))), proof: holdsProof({ settings }) };
+ return { trust: pairingTrust(Object.fromEntries(rows.filter(row => row.type === 'plain_text' && pairedBindings.includes(row.name)).map(row => [row.name, row.text]))), proof: holdsProof({ settings }), ask: rows.find(row => row.name === BUSINESS_ASK && row.type === 'plain_text')?.text };
 }
 
 /** Hand a custom hook the pairing its live Worker holds, unless the caller supplies one. The returned check runs after the
  * hook: a hook that binds no pairing took the tool off its business, and its deploy must not pass as complete. */
 export async function keepHookPairing(context, { again }) {
- const { trust: held, proof } = await servingPairing(context), given = proofInput(context.env) !== undefined;
+ const { trust: held, proof, ask } = await servingPairing(context), given = proofInput(context.env) !== undefined;
+ if (ask) return keepHookAsk(context, ask, again);
  if (!hasPairingTrust(held)) return async () => {};
  if (!hasPairingTrust(context.env)) Object.assign(context.env, held);
  else refuseOtherPairing(held, pairingTrust(context.env), context.environment, publicOrigin(context.declaration, context.env), proof && !given);
@@ -47,5 +49,14 @@ export async function keepHookPairing(context, { again }) {
   const serving = await servingPairing({ ...context, state });
   const lost = [...Object.keys(held).filter(name => !Object.hasOwn(serving.trust, name)), ...(proof && !given && !serving.proof ? [pairingProof] : [])];
   if (lost.length) throw refuse(`The new version is live, but this deploy hook left out the Business pairing the Worker held (${lost.join(', ')}), so the tool is off its business. Put it back without another build: ${again} --pair, with the trust_env_file app.pair gives as its --env-file.`);
+ };
+}
+
+/** The same for a tool whose Business may ask and not enter: the hook gets that setting and no pairing line it could bind beside it. */
+async function keepHookAsk(context, ask, again) {
+ for (const name of pairedBindings) context.env[name] = '';
+ context.env[BUSINESS_ASK] = ask;
+ return async state => {
+  if ((await servingPairing({ ...context, state })).ask !== ask) throw refuse(`The new version is live, but this deploy hook did not bind ${BUSINESS_ASK}, so the tool no longer knows its Business at all: it cannot enter, and it cannot ask or stop your agents either. To link it again, run ${again} --pair with the trust_env_file app.pair gives as its --env-file, then ${again} --business ${readAsk(ask).mode}.`);
  };
 }

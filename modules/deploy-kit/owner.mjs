@@ -32,7 +32,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
 import { pairingProof, plannedProof, proofInput, proofMark, recordProof, validProofMark } from './pairing-proof.mjs';
-import { BUSINESS_ASK, changedAccess } from '../business-access/setting.mjs';
+import { BUSINESS_ACCESS, BUSINESS_ASK, changedAccess } from '../business-access/setting.mjs';
 import { deletedTrust, forgetPairing, redeployedNote, redeployedVersion, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote, wentBack } from './owner-settings.mjs';
 import { freePlanNotice, limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -291,6 +291,7 @@ export async function readOwnerState(path, target) {
     && (pending.repeatVersionId === undefined || uuid(pending.repeatVersionId))
     && (pending.copy === undefined || /^[0-9a-f]{32}$/.test(pending.copy))
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name)))
+    && (pending.locks === undefined || pending.locks === true && pending.vars !== undefined && pending.bindings.includes(BUSINESS_ACCESS))
     && (pending.ownerProof === undefined || pending.vars !== undefined && pending.bindings.includes(pairingProof) && validProofMark(pending.ownerProof))
     && (pending.vars === undefined || pending.present === true && pending.copy !== undefined && plainChange(pending.vars, plainNames(pending))), 'invalid-owner-state');
   assert([undefined,null].includes(state.pendingUpload?.ownerProof) || validProofMark(state.pendingUpload.ownerProof), 'invalid-owner-state');
@@ -373,13 +374,15 @@ export async function workerSettings(api, worker) {
 // its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets. The names
 // it can leave out are those of a pairing that ends, its trust and the installer key of its Business: they are taken off.
 // So is the proof secret of a pairing that had one; a pairing that brings one binds it as a secret on the same copy, and the
-// change names it by its mark (`ownerProof`, pairing-proof.mjs), never by its value.
+// change names it by its mark (`ownerProof`, pairing-proof.mjs), never by its value. `locks`: the change also sets the secret that
+// holds the owner's choice about the Business (business-access.mjs).
 export const installerKeys = 'RER_AGENT_INSTALLER_KEYS';
-const plainNames = ({bindings, ownerProof}) => ownerProof === undefined ? bindings : bindings.filter(name => name !== pairingProof);
+const secretsSet = ({ownerProof, locks}) => [...(ownerProof === undefined ? [] : [pairingProof]), ...(locks ? [BUSINESS_ACCESS] : [])];
+const plainNames = change => change.bindings.filter(name => !secretsSet(change).includes(name));
 const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
-  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => ([installerKeys, pairingProof, BUSINESS_ASK].includes(name) || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
-// A change that takes the whole trust off ends the pairing.
-const endsPairing = ({vars, bindings}) => Boolean(vars) && pairedBindings.every(name => bindings.includes(name) && !Object.hasOwn(vars, name));
+  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => ([installerKeys, pairingProof, BUSINESS_ASK, BUSINESS_ACCESS].includes(name) || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
+// A change that takes the whole trust off ends the pairing, unless it stays under the owner's setting (business-access.mjs).
+const endsPairing = ({vars, bindings}) => Boolean(vars) && !Object.hasOwn(vars, BUSINESS_ASK) && pairedBindings.every(name => bindings.includes(name) && !Object.hasOwn(vars, name));
 const plainBound = (version, vars, bindings) => bindings.every(name => {
   const rows = version?.resources?.bindings?.filter?.(row => row?.name === name);
   return Object.hasOwn(vars, name) ? rows?.length === 1 && rows[0].type === 'plain_text' && rows[0].text === vars[name] : rows?.length === 0;
@@ -396,7 +399,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
     state.receipt.configSha256 = hash(config);
   }
   if (vars && bindings.includes(installerKeys)) delete state.installerKey;
-  if (vars && Object.keys(vars).some(name => pairedBindings.includes(name))) delete state.unpaired;
+  if (vars && Object.keys(vars).some(name => name === BUSINESS_ASK || pairedBindings.includes(name))) delete state.unpaired;
   if (endsPairing({vars, bindings})) forgetPairing(state);
   if (bindings.includes(pairingProof)) recordProof(state, ownerProof);
   if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !bindings.includes(name));
@@ -500,8 +503,8 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (await pendingSuccessor(api, worker, state, preflight) !== live.versionId) return false;
   if (copy && (live.version?.annotations?.['workers/message'] !== copyMessage(copy) || !await sameScript(api, worker, state.receipt.provider, live))) return false;
   const rows = await api.request(`/workers/scripts/${worker}/secrets`);
-  const names = secretNames(rows), {bindings, present, vars, ownerProof} = state.pendingSecret;
-  const secret = binding => binding === pairingProof ? ownerProof !== undefined : present && !vars;
+  const names = secretNames(rows), {bindings, present, vars} = state.pendingSecret, set = secretsSet(state.pendingSecret);
+  const secret = binding => set.includes(binding) || present && !vars;
   if (!names || bindings.some(binding => names.includes(binding) !== secret(binding)) || vars && !plainBound(live.version, vars, plainNames(state.pendingSecret))) return false;
   const priorNames = await pendingSecretNames(api, worker, state);
   const otherNames = names.filter(name => !bindings.includes(name));

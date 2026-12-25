@@ -2,12 +2,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac } from 'node:crypto';
 import { OWNER_PROOF_SECRET, validOwnerProofSecret } from '../owner-claim/owner-proof.mjs';
 import { refuse } from '../../cli/errors.mjs';
+import { BUSINESS_ASK } from '../business-access/setting.mjs';
 import { hasPairingTrust } from './pairing-inputs.mjs';
 
 // The sixth line of a pairing whose company keeps its Cloudflare key to itself: the secret the tool proves its answer to
 // the Business with. It belongs to the five trust settings and goes on, moves and comes off with them, but it is the only
 // one that is not public, so it is bound as a Worker secret. Cloudflare gives back its name and never its value. The
 // deployment record keeps a one-way mark of it, so the same line given again needs no new version; nothing else keeps it.
+// It lets nobody in, so it stays where it is while the Business may ask and not enter (business-access.mjs).
 export const pairingProof = OWNER_PROOF_SECRET;
 
 // The value given to this command lives here and in the environment object a deploy builds, never in process.env, so a
@@ -53,7 +55,7 @@ export const provenHeld = (value, live, state) => holdsProof(live) && state.owne
  * undefined changes nothing, because an upload keeps the secrets a Worker holds. */
 export function plannedProof({env, live, state}) {
   const value = proofInput(env);
-  if (value === undefined) return holdsProof(live) && !bound(live).some(row => row.name === 'RER_OWNER_CLAIM_INSTALLATION_ID') ? {} : undefined;
+  if (value === undefined) return holdsProof(live) && !bound(live).some(row => ['RER_OWNER_CLAIM_INSTALLATION_ID', BUSINESS_ASK].includes(row.name)) ? {} : undefined;
   return provenHeld(value, live, state) ? undefined : {value};
 }
 /** Whether a deployed Worker shows what `plannedProof` asked for. */

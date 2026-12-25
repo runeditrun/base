@@ -38,7 +38,7 @@ import { ownerEndPolicy } from './pairing-policy.mjs';
 import { pairingEnd } from './pairing-end.mjs';
 import { pairingProof, proofInput } from './pairing-proof.mjs';
 import { asksOnly, ownerBusinessAccess } from './business-access.mjs';
-import { BUSINESS_ASK, businessAccessValues } from '../business-access/setting.mjs';
+import { BUSINESS_ACCESS, BUSINESS_ASK, businessAccessValues } from '../business-access/setting.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
@@ -254,7 +254,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // What the owner lets the Business do here (business-access.mjs): the link stays, under another name.
   if (command === 'business') return {ok:true,...await ownerBusinessAccess({api,target,statePath,access:values.access,declaration,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   if (command === 'pair') {
-    // Trust beside the setting would let the Business in again: the owner changes that by its name.
+    // Trust beside the variable would be two links at once: the owner changes that by its name. Beside the secret alone it stays shut.
     if (asksOnly((await workerSettings(api,target.worker))?.bindings ?? [])) throw new Error('business-only-asks');
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
     // live version, with the proof secret of a pairing that has one (pairing-proof.mjs), as a full deploy would bind them:
@@ -271,7 +271,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     })};
   }
   // The five trust settings, and the installer key they brought, taken off a copy of the live version. The import door stays.
-  if (command === 'unpair') return {ok:true,...await ownerSecret({api,target,statePath,changes:[...pairedBindings, ...(asksOnly((await workerSettings(api,target.worker))?.bindings ?? []) ? [BUSINESS_ASK] : [])].map(binding => ({binding, plain:true})),
+  if (command === 'unpair') return {ok:true,...await ownerSecret({api,target,statePath,changes:[...pairedBindings, ...((await workerSettings(api,target.worker))?.bindings ?? []).map(row => row.name).filter(name => [BUSINESS_ASK,BUSINESS_ACCESS].includes(name))].map(binding => ({binding, plain:true})),
     pairing:pairingEnd({origin:target.origin,notice}),expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => { throw api.annotateFailure(error,'secrets'); })};
   if (command === 'secret') {
     // Every named secret is changed in one Worker version, or none is.
@@ -403,7 +403,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   // The deploy is live by now, so a failed read says so and fails nothing.
   const unfinished = !hasPairingTrust(pairing) ? [] : await unfinishedPairing(withScopeHints(api), await readOwnerState(statePath,target), await activeWorker(api,target.worker))
     .catch(() => { signal?.throwIfAborted(); notice('Could not read which Business the tool is bound to. rer deploy --pair, with the pairing lines, reads it again and says so.'); return []; });
-  Object.defineProperties(result, {pairing:{value:pairing}, onlyAsks:{value:Boolean(receipt.config.vars?.[BUSINESS_ASK])}, unfinishedPairing:{value:unfinished},
+  // The choice can stand as the secret alone, after a deploy by an older rer. That a tool declares it says nothing: only the Worker does.
+  const onlyAsks = Boolean(receipt.config.vars?.[BUSINESS_ASK]) || hasPairingTrust(pairing)
+    && await workerSettings(api,target.worker).then(live => live?.bindings?.some(row => row.name === BUSINESS_ACCESS) === true, () => { signal?.throwIfAborted(); return false; });
+  Object.defineProperties(result, {pairing:{value:pairing}, onlyAsks:{value:onlyAsks}, unfinishedPairing:{value:unfinished},
     newlyPaired:{value:receipt.changed && hasPairingTrust(pairing) && !hasPairingTrust(receipt.previous?.config?.vars)}});
   Object.defineProperty(result, 'propagation', {value: {window,uploaded:receipt.changed,freshUpload,newAddress,sentSecrets,versionId:receipt.provider.versionId,
     defaults, ...deploymentInspection(receipt, plan, {unsetSecrets, retiredSecrets, defaults}),

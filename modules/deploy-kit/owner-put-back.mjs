@@ -5,6 +5,7 @@ import { deploymentIdentity, ownerResourceName, readOwnerState, sameDeployment, 
 import { laterDeployment } from './owner-settings.mjs';
 import { definiteProviderRefusal } from './provider.mjs';
 import { ownerPairingSettings } from './pairing-inputs.mjs';
+import { BUSINESS_ASK } from '../business-access/setting.mjs';
 import { workerConsumerScript } from './queue-consumer.mjs';
 import { assert, hexId, stable, uuid } from './validation.mjs';
 import { writeWithReadback } from './write-readback.mjs';
@@ -27,7 +28,7 @@ function addedConsumers(state, prior, current) {
   assert(unchanged(prior.durableObjects, current.durableObjects), 'put-back-migrations-changed');
   addedMigrations(prior.migrations, current.migrations);
   assert(prior.origin === current.origin && prior.importDoor === current.importDoor, 'put-back-origin-or-import-changed');
-  for (const key of [...ownerPairingSettings, 'RER_AGENT_INSTALLER_KEYS', 'MAIL_PROVIDER']) {
+  for (const key of [...ownerPairingSettings, BUSINESS_ASK, 'RER_AGENT_INSTALLER_KEYS', 'MAIL_PROVIDER']) {
     assert(prior.config.vars[key] === current.config.vars[key], 'put-back-trust-or-mail-changed');
   }
 
