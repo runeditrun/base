@@ -26,7 +26,7 @@ export function businessAccessOutcome({ access, unchanged, owner }, { environmen
  return [unchanged ? 'The Business may already ask here and not enter, and nothing else: no new version was made.'
   : `The Business may now ask in this tool and not enter. One new version of the running code serves the ${environment} environment; nothing was built, and every other setting was kept.`,
  ...(unchanged ? [] : [
-  'Everybody is signed out, and every pass, agent key, connected app, open request and lasting yes given before has ended. Sign-in mail through Run Edit Run is off here.',
+  'Everybody is signed out, and every pass, agent key, connected app, open request, lasting yes and rule for agents given before has ended. Sign-in mail through Run Edit Run is off here.',
   `Sign in ${owner ? `as ${owner} ` : ''}with your password or your own mail provider's link. ${signin} opens the tool too, but may not be enough to answer a request. Then set your rules for agents and make your own agent's key at /agents, and look through the people, API keys and webhooks: those stay as they were.`]),
  access === 'ask-with-words' ? 'The words of a waiting request, which can quote a customer, go to your Business through the helper on your computer. Your answer comes back the same way. For that, make a key at /agents that may look, work and ask, and save it in your company folder with pack/own-key.'
   : 'No words of a waiting request leave the tool. Your Business shows how many wait, and you answer them here.',

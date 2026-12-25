@@ -8,7 +8,8 @@ import { unproven } from './person-proof.ts'
 import type { AgentDoorOptions, Person, Principal, Runtime } from './types.ts'
 
 /** The scopes an owner's own agent gets: `look` for "Look only", and `work` on top of it for "Look and work". `ask`, on top of both, is
- * what an agent may only ask for: each such call waits for the owner's own yes, whatever the policy says (modules/business-access).
+ * what an agent asks for: each such call waits for the owner's own yes, unless a rule the owner saved in the app lets what leaves the
+ * company go (modules/business-access).
  * `words` is the tool's own sentence under each choice, as plain text. */
 export interface OwnKeyOptions { look: string[]; work?: string[]; ask?: string[]; words?: { look?: string; work?: string; ask?: string } }
 

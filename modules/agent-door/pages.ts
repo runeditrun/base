@@ -92,8 +92,11 @@ function offeredAnswers(rt: Runtime, cls: ClassId, current?: FormAnswer): [FormA
     : [[current === 'autonomous' ? 'autonomous' : 'unnamed', autonomous], ['review', review], ...rest]
 }
 /** `now` is said where the saved policy does more than the answer alone tells. */
-const choice = (cls: ClassId, offered: [FormAnswer, string][], current?: FormAnswer, now?: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p>${now ? `<p class="meta" data-policy-now>Now: ${escape(now)}</p>` : ''}<select id="choice-${cls}" data-policy-class="${cls}" data-policy-was="${current ?? ''}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${offered.map(([value, label]) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
+const choice = (cls: ClassId, offered: [FormAnswer, string][], current?: FormAnswer, now?: string, warned = '') => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p>${now ? `<p class="meta" data-policy-now>Now: ${escape(now)}</p>` : ''}${warned}<select id="choice-${cls}" data-policy-class="${cls}" data-policy-was="${current ?? ''}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${offered.map(([value, label]) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
+
+/** Said where such a rule is saved, if the owner's own keys can write to customers. */
+const sendsUnasked = (rule: string) => `<p class="meta" data-sends-unasked>${rule}, your own agent answers your customers by itself, and nobody reads the answer first. Only a rule that you save here can let answers go. Your Business cannot.</p>`
 
 /** What the policy lets agents do in each class, with the cases it answers otherwise and where the door still asks. */
 async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId, string>> {
@@ -112,6 +115,7 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
 function setup(rt: Runtime, state: PolicyState, owner: boolean, asks: boolean, lines: ReadonlyMap<ClassId, string>): string {
   const missing = unanswered(rt, state), current = publicState(rt, state), classes = declaredClasses(rt)
   const defaults = state.revision === 0, quick = owner && !asks && !rt.options.trust && !!state.document && (defaults || formShows(state.document))
+  const sends = !!rt.options.ownKeys?.ask?.length
   let content = '<h2 id="policy-title">Agent policy</h2>'
   if (quick) content += `<p>${defaults ? 'Your agent uses these defaults. Change any action your company wants to review.' : 'These are your company’s answers. Change any of them and save.'}</p>`
   else content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(lines.get(cls) ?? 'Not answered')}</dd></div>`).join('')}</dl>`
@@ -127,9 +131,10 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean, asks: boolean, l
     if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" data-policy-unnamed="${escape(JSON.stringify(own ? restRules(draft, classes) : unnamedRules(classes)))}"${own ? ` data-policy-document="${escape(JSON.stringify(draft))}"` : ''} novalidate>${classes.map(cls => {
       const answer = formAnswer(draft, cls), line = lines.get(cls), terms = own ? askTerms(draft.rules.find(rule => rule.class === cls) ?? draft.rules.find(rule => rule.class === '*')) : ''
       const more = answer && line !== answers[answer === 'unnamed' ? 'autonomous' : answer] ? line : undefined
-      return choice(cls, offeredAnswers(rt, cls, answer), answer, [more ?? (terms && line), terms].filter(Boolean).map(text => text!.replace(/\.$/, '')).join('. ') || undefined)
+      return choice(cls, offeredAnswers(rt, cls, answer), answer, [more ?? (terms && line), terms].filter(Boolean).map(text => text!.replace(/\.$/, '')).join('. ') || undefined,
+        sends && cls === 'external' ? sendsUnasked('If you let answers go') : '')
     }).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
-    content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P30D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
+    content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P30D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p>${sends ? sendsUnasked('With a rule for the class external that says autonomous or review') : ''}<textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },
       { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
       { id: 'no-deletion', class: 'destructive', do: 'blocked' },

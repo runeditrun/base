@@ -43,9 +43,11 @@ function activeWords(rt: Runtime, state: PolicyState, key: OwnKey): string {
 async function opens(rt: Runtime, state: PolicyState, access: KeyAccess): Promise<string> {
   const scopes = offeredScopes(rt.options.ownKeys!, access)
   const tools = rt.tools.filter(tool => tool.exposure !== 'invoke' && scopes.includes(tool.scope))
-  const asked = (tool: ToolDefinition) => rt.options.ownKeys!.ask?.includes(tool.scope)
   // A key is a new agent, so a rule for one agent says nothing about it.
   const document = state.document && { ...state.document, rules: state.document.rules.filter(rule => rule.agent === undefined) }
+  // What only `ask` opens is there to ask for, until a rule of the owner's names what leaves the company and lets it go.
+  const lets = !!document?.rules.some(rule => rule.class === 'external') && policyAnswer(document, 'external', rt.options.seed, new Map(), answersOf(rt)).startsWith('Allow')
+  const asked = (tool: ToolDefinition) => !lets && rt.options.ownKeys!.ask?.includes(tool.scope)
   const said = (tool: ToolDefinition) => tool.classes.map(cls => ({ cls, text: document ? policyAnswer(document, cls, rt.options.seed, new Map(), answersOf(rt)) : 'Not answered' }))
   // One answer stands alone. Where a tool does several kinds of action with different answers, each is named with its kind.
   const answer = (said: { cls: ClassId; text: string }[]) => said.every(({ text }) => text === said[0]!.text) ? said[0]!.text
@@ -64,7 +66,7 @@ async function makeForm(rt: Runtime, state: PolicyState): Promise<string> {
   const choice = (access: KeyAccess, help: string) => `<label class="choice"><input type="radio" name="access" value="${access}"${access === 'look' ? ' checked' : ''} aria-describedby="access-${access}"> ${accessWords[access]}</label><div id="access-${access}"><p class="meta">${help}</p>${own(access)}</div>${opened[access]}`
   return `<section aria-labelledby="make-title" data-own-key-make><h2 id="make-title">Make a key</h2><form action="${OWN_KEYS_API}" method="post" data-own-key-form>
 <div class="field"><label for="key-name">Name of the agent</label><p id="key-name-help" class="meta">You see this name beside everything it does.</p><input id="key-name" name="name" required maxlength="${KEY_NAME_LENGTH}" autocomplete="off" aria-describedby="key-name-help"></div>
-<fieldset class="field"><legend>What may it do?</legend>${choice('look', 'It reads. It cannot change anything.')}${offeredScopes(rt.options.ownKeys!, 'work').length ? choice('work', 'It also makes changes. Your <a href="/agents#policy-title">agent policy</a> decides which of them wait for your yes. A key never gives that yes.') : ''}${offeredScopes(rt.options.ownKeys!, 'ask').length ? choice('ask', 'It also writes answers to customers. Each one waits for your own yes, whatever your agent policy says.') : ''}</fieldset>
+<fieldset class="field"><legend>What may it do?</legend>${choice('look', 'It reads. It cannot change anything.')}${offeredScopes(rt.options.ownKeys!, 'work').length ? choice('work', 'It also makes changes. Your <a href="/agents#policy-title">agent policy</a> decides which of them wait for your yes. A key never gives that yes.') : ''}${offeredScopes(rt.options.ownKeys!, 'ask').length ? choice('ask', 'It also writes answers to customers. Each one waits for your own yes, unless your <a href="/agents#policy-title">agent policy</a> has a rule that lets answers go.') : ''}</fieldset>
 <div class="field"><label for="key-days">How long does it work?</label><select id="key-days" name="days">${KEY_DAYS.map(days => `<option value="${days}"${days === 30 ? ' selected' : ''}>${days} days</option>`).join('')}</select></div>
 <p class="field"><button type="submit">Make key</button></p></form></section>`
 }
