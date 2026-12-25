@@ -37,7 +37,8 @@ async function checkWayIn({api, state, live, origin, fetch, signal}) {
   if (mailbox && (mailbox.type !== 'plain_text' || mailbox.text.trim())) throw refused('business-access-our-mailbox');
   const owner = await recordedOwner(api, state, live, origin);
   const provider = held('MAIL_PROVIDER')?.text?.trim();
-  if (['resend', 'sendgrid', 'cloudflare'].includes(provider) || await hasPassword(api, state, live, owner.id)) return owner;
+  const mails = ['resend', 'sendgrid', 'cloudflare', 'mailgun'].includes(provider) && held('MAIL_MODE')?.text?.trim() !== 'off';
+  if (mails || await hasPassword(api, state, live, owner.id)) return owner;
   throw refused('business-access-no-way-in');
 }
 
