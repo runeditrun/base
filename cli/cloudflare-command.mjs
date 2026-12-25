@@ -32,7 +32,7 @@ export async function cloudflareCommand(project, options, out) {
  const accounts = await loginAccounts(login.token);
  say(`Signed in to Cloudflare on this computer. This login can use:\n${accounts.map(item => `  ${accountLine(item)}`).join('\n') || '  no account'}`);
  const pinned = join(root, 'node_modules/@runeditrun/rer');
- if (existsSync(pinned) && !existsSync(join(pinned, 'modules/deploy-kit/cloudflare-login.mjs'))) say('The rer version this checkout pins cannot deploy with this login yet. Update the tool, or its @runeditrun/rer pin, first.');
+ if (existsSync(pinned) && !existsSync(join(pinned, 'modules/deploy-kit/cloudflare-login.mjs'))) say(`This checkout pins an older rer, which does not know this login by itself. Deploy with ${rerInvocation()} deploy, not with the pinned one (pnpm exec rer).`);
  let account;
  try { account = await chooseAccount(root, environment, accounts); }
  catch (error) { if (!(error instanceof RerError)) throw error; say(error.message); return { signedIn: true, accounts }; }
