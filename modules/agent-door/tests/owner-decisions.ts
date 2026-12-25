@@ -179,5 +179,10 @@ export async function checkOwnerDecisions() {
   assert.match(activity, /Reading by agents: 25 times/)
   assert.equal(activity.split('Find pages').length, 2)
   assert.match(activity.split('<details')[0]!, /Send a reply: /)
+  // Every call stands on its own page, each reading a line of its own, and the pages reach the first one.
+  let calls = '', at: string | undefined = /href="(\/agents\/activity)"/.exec(activity)?.[1]
+  while (at) { const html = await page(at); calls += html; at = /href="([^"]+)" data-older-activity/.exec(html)?.[1] }
+  assert.equal(calls.split('Find pages').length - 1, 25)
+  assert.equal(calls.split('<li>').length - 1, (await r.db.prepare('SELECT count(*) AS n FROM agent_door_audit').first()).n)
  } finally { await r.close() }
 }

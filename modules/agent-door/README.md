@@ -30,6 +30,7 @@ With `ownKeys`, the owner of a tool lets their own agent in without a Business. 
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
 | `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
+| `GET /agents/activity[?before=:sequence]` | Owner or editor: every call, the newest first, the agents' own reading included. |
 | `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner, and `person_proof_required` to make one from a session that [only reads](ADOPTING.md#let-the-owner-answer-without-mail). |
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
 | `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. What it left waiting closes with `agent_revoked`, and the history names who stopped it. |

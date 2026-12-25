@@ -1,7 +1,6 @@
 import type { waitingNotice } from './request-reads.ts'
 import { pendingRetirement } from './retired-refs.ts'
 import { retirementNotice } from './page-words.ts'
-import type { AuditRow } from './audit.ts'
 import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, undecidedBy, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
@@ -16,8 +15,9 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, activityOutcome, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
-import { recentActivity, workStatus, type Asked, type Reading, type Work } from './activity.ts'
+import { actionName, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
+import { recentActivity } from './activity.ts'
+import { activity, ACTIVITY_PAGE, activityPage } from './activity-page.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
@@ -207,26 +207,6 @@ function itemName(rt: Runtime, item: Approval): string {
   return actionName(rt, item.tool, uriOf(item.summary)) + (about ? `: ${about}` : '')
 }
 
-/** Pause and Resume are the owner's alone, for every agent. */
-const caller = (row: AuditRow) => row.tombstone ? 'Erased record' : row.agent.id ? `${row.agent.name} for ${row.sponsor.name}` : row.sponsor.name
-/** The agents' own reading, folded: it repeats every few minutes and nobody has to act on it. */
-function readingList(rt: Runtime, reading: Reading[]): string {
-  if (!reading.length) return ''
-  const total = reading.reduce((sum, entry) => sum + entry.count, 0)
-  return `<details data-agents-reading><summary>Reading by agents: ${total.toLocaleString('en')} ${total === 1 ? 'time' : 'times'}</summary><ul class="stack">${reading.map(({ row: saved, count }) => {
-    const row: AuditRow = JSON.parse(saved)
-    const status = row.outcome === 'done' || row.outcome === 'replayed' && !row.code ? 'Read' : activityOutcome(row.decision, row.outcome, row.code)
-    return `<li><p class="row-title">${escape(actionName(rt, row.tool, row.resource))}</p><p class="meta">${escape(caller(row))} · ${escape(status)} · ${count.toLocaleString('en')} ${count === 1 ? 'time' : 'times'}, last ${time(row.at)}</p></li>`
-  }).join('')}</ul></details>`
-}
-function activity(rt: Runtime, { work, reading }: { work: Array<Work & Asked>; reading: Reading[] }): string {
-  return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${work.length ? `<ul class="stack">${work.map(record => {
-    const row: AuditRow = JSON.parse(record.row)
-    const name = escape(actionName(rt, row.tool, row.resource) + (record.item && !row.tombstone ? `: ${record.item}` : ''))
-    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(caller(row))} · ${escape(workStatus(rt, record, row))} · ${record.state && record.unran ? `asked ${time(row.at)}${record.answered ? `, answered ${time(record.answered)}` : ''}` : time(row.at)}</p></li>`
-  }).join('')}</ul>` : empty(reading.length ? 'Agents have only read so far.' : 'No agent activity yet.')}${readingList(rt, reading)}</section>`
-}
-
 function countTable(counts: Count[], since: number): string {
   const rows = counts.filter(row => row.count > 0)
   if (!rows.length) return ''
@@ -411,6 +391,7 @@ export async function agentPage(rt: Runtime, request: Request, person: Person | 
   const read = request.method === 'HEAD' ? new Request(request.url, { method: 'GET', headers: request.headers }) : request
   let response: Response
   if (path === '/agents' || path === '/agents/') response = await dashboard(rt, read, person)
+  else if (path === ACTIVITY_PAGE) response = await activityPage(rt, read, person)
   else if (path === OWN_KEYS_PAGE && rt.options.ownKeys) response = await ownKeysPage(rt, read, person)
   else {
     const match = /^\/agents\/(approvals|standing)\/([^/]+)\/?$/.exec(path)

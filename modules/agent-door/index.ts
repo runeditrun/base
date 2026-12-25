@@ -24,6 +24,7 @@ import { INSTALLER_GRANT_PATH, issueInstallerGrant, validateInstaller } from './
 import { expireReplayCalls as expireCalls } from './erasure.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 import { BEARER_MAX_LIFETIME_SECONDS } from './bearer-lifetime.ts'
+import { ACTIVITY_PAGE } from './activity-page.ts'
 import { OWN_KEYS_PAGE, validateOwnKeys, withOwnKeys } from './own-keys.ts'
 
 export { REPLAY_WINDOW_MS, agentErasureStatements, checkAgentArtifacts, relatedDecisions } from './erasure.ts'
@@ -85,7 +86,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
       if (path === '/api/rer/agent-policy') return adoptPolicy(rt, request)
       if (path === '/mcp' || options.paths?.includes(path)) return mcp(rt, request)
       if (path.startsWith('/agents/api/')) return personDoor(rt, request)
-      if (path === '/agents' || path === OWN_KEYS_PAGE && options.ownKeys || /^\/agents\/(?:approvals|standing)\/[^/]+$/.test(path)) {
+      if (path === '/agents' || path === ACTIVITY_PAGE || path === OWN_KEYS_PAGE && options.ownKeys || /^\/agents\/(?:approvals|standing)\/[^/]+$/.test(path)) {
         if (request.method !== 'GET') return new Response(null, { status: 405 })
         const person = request.headers.has('authorization') ? null : await options.people.session(request)
         return agentPage(rt, request, person?.active ? person : null)
