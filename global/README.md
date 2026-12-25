@@ -860,6 +860,13 @@ such as Claude Code rules in `~/.claude` from inside an agent sandbox, is named
 with its cause and tried again at the next check-in. The first
 device-authenticated request happens after both the credential and local
 pairing state are stored, so a storage failure cannot activate the computer.
+Where the owner chose `ask-with-words` for a tool (`rer deploy --business`), the
+helper itself brings that tool's waiting requests to the owner's Today every 30
+seconds and takes the owner's signed answer back. It uses the key the owner keeps
+in `creds/own-keys/` of the company folder, sends it only to the address saved with
+it, and writes neither the words nor the answer to a file or a log. No agent takes
+part.
+
 On a computer with the desktop helper, running the Connect command again with a
 newer rer updates the helper and its manager harness and starts it again. A
 session that was running is stopped and its work goes on in a new one. The

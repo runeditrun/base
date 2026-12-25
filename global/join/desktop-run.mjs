@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ownRoot } from '../package-info.mjs';
+import { carryAsks } from './carry-asks.mjs';
 import { starterConfig } from './verified-starter.mjs';
 import { paired, revokedByServer } from '../../cli/business/local-commands.mjs';
 import { applyChoices } from '../../cli/business/choices.mjs';
@@ -21,11 +22,11 @@ function child(args, cwd, env, keepWithHelper = false) {
 const processExec = process.execPath;
 
 async function serve(file, revision) {
- const { state, api } = await paired();
+ const { state, credential, api } = await paired();
  if (!state.desktopService || file !== join(stateDirectory(), 'starter.json')) throw Error('The helper needs its paired desktop configuration.');
  const config = await starterConfig(file);
  if (config.folder !== state.workingFolder || !config.desktop || config.origin !== state.origin || config.rer !== join(ownRoot, 'global', 'rer.mjs')) throw Error('The helper configuration differs from its pairing.');
- const stop = new AbortController();
+ const stop = new AbortController(), carrying = new AbortController();
  const finish = () => stop.abort();
  process.once('SIGTERM', finish); process.once('SIGINT', finish);
  let starter, scan, ended = false, remove = false;
@@ -36,6 +37,7 @@ async function serve(file, revision) {
   for (const worker of old) worker.stop();
   await Promise.allSettled(old.map(worker => worker.done));
  }
+ void carryAsks({ state, credential, signal: carrying.signal });
  try {
   let waiting = false;
   for (let wait = 0; !stop.signal.aborted; wait = 25_000) {
@@ -87,6 +89,7 @@ async function serve(file, revision) {
   try { await removeFiles(); } finally { await revokedByServer(state); }
   remove = true;
  } finally {
+  carrying.abort();
   await stopChildren();
   process.off('SIGTERM', finish); process.off('SIGINT', finish);
  }
