@@ -67,9 +67,9 @@ export function ownerResourceName(worker, binding) {
 /* A 401 or 403 on a known path gets a scope hint. Only fixed Workers operations
  * and phases travel with the hint so a renderer need not inspect the request.
  * Cloudflare also answers 403 to a new Worker once the account is at its Worker
- * limit (10037), and to every R2 call while the account has R2 switched off (10042):
+ * limit (10037), to every R2 call while the account has R2 switched off (10042), and names a used-up free limit of Queues (10253):
  * the token is fine, so its own code and message stand. So does a reason the Business gives: the token is its own, and no permission is missing. */
-const accountRefusal = error => error.providerRefusal?.errors?.some(item => [10037, 10042].includes(item.code)) === true;
+const accountRefusal = error => error.providerRefusal?.errors?.some(item => [10037, 10042, 10253].includes(item.code)) === true;
 const SCOPES = [[/^\/d1\//,'d1'],[/^\/r2\//,'r2'],[/^\/storage\/kv\//,'kv'],[/^\/queues(?:[/?]|$)/,'queues'],[/^\/workers\//,'workers']];
 const WORKERS_OPERATIONS = [
   ['GET', /^\/workers\/scripts\/[^/?]+\/secrets$/, 'secret-list', 'secret-bindings'],
