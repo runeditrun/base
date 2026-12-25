@@ -13,6 +13,7 @@ import { proveAccessRevocation } from './access-revocation.mjs'
 import { proveFixedRead, proveReadAuthority } from './read-authority.mjs'
 import { provePairedDelivery } from './paired-delivery.mjs'
 import { proveIndependentItems } from './independent-items.mjs'
+import { proveOwnAi } from './own-ai.mjs'
 import { decide } from '../policy/decide.ts'
 
 test('a Business token is refused before a policy envelope binds the Business, and a missing settings row stops Business authority', async t => {
@@ -137,6 +138,7 @@ test('a Business token is refused before a policy envelope binds the Business, a
  await proveLongApproval()
  await proveHeldPayload()
  await proveStages()
+ await proveOwnAi()
  await proveGrantDiscovery(t)
  const businessReader = await r.token({ scope: 'records:read' })
  const templates = await r.mcp('resources/templates/list', {}, { token: businessReader })

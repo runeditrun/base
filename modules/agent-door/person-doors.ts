@@ -14,7 +14,8 @@ import { installerGrants, revokeInstallerGrants } from './installer-grants.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 import { endStopped } from './lapsed-requests.ts'
 import { isOwnKeyAgent, OWN_KEYS_API, ownKeyDoor } from './own-keys.ts'
-import { pauseRecord, stopRecord } from './owner-record.ts'
+import { goingOn } from './own-ai.ts'
+import { ownAiRecord, pauseRecord, stopRecord } from './owner-record.ts'
 import { unproven } from './person-proof.ts'
 
 export async function personDoor(rt: Runtime, request: Request): Promise<Response> {
@@ -45,6 +46,19 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     ])
     const state = await policyState(rt)
     return json({ paused: { business: state.paused, local: state.localPaused } })
+  }
+  if (path === '/agents/api/own-ai' && rt.options.ownAi) {
+    if (role !== 'owner') return error('forbidden', 403)
+    if (request.method !== 'POST') return error('method_not_allowed', 405)
+    let body: { stop?: unknown }
+    try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) } catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
+    if (typeof body?.stop !== 'string') return error('invalid_arguments')
+    const refused = await unproven(rt, request)
+    if (refused) return refused
+    // The button names the Stop its page showed. One that came since stays in force.
+    const { guard, write } = await goingOn(rt.options.db, rt.options.trust, person.id, body.stop)
+    const results = await rt.options.db.batch([await ownAiRecord(rt, person, guard), write])
+    return results[1]!.meta.changes ? json({ own_ai: 'resumed' }) : error('own_ai_not_stopped', 409)
   }
   if (path.startsWith('/agents/api/imports/')) return role === 'owner' ? importsDoor(rt, request, path.slice(20)) : error('forbidden', 403)
   if (path === '/agents/api/audit') return role && request.method === 'GET' ? json(await auditPage(rt, new URL(request.url))) : error('forbidden', 403)

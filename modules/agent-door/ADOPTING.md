@@ -653,6 +653,46 @@ not read as a choice. A later link, a new policy or an update changes neither.
 To undo, restore the earlier files. The rows stay without effect, except that an
 “on” saved on Agents has set `ik_door_settings` to 1.
 
+## Hold the app's own AI while agents are paused or stopped
+
+Some apps run AI by themselves: they draft, file or check things without an agent calling the door. The door cannot see
+that work. Whoever presses Pause or Stop expects it to stand still too, so the app asks before each step that calls a
+model or acts on its answer:
+
+```ts
+import { ownAiHeld, ownAiHeldSql } from './modules/agent-door/index.ts'
+
+const held = await ownAiHeld(env.DB, trust(env))   // null, or { by: 'here' | 'business' | 'both' | 'stopped' }
+const guard = await ownAiHeldSql(env.DB, trust(env))
+await env.DB.prepare(`UPDATE jobs SET state='running' WHERE id=? AND state='due' AND NOT ${guard.sql}`)
+  .bind(id, ...guard.bindings).run()                // a Pause that lands first refuses the claim
+```
+
+`trust` is what `createAgentDoor` gets, or null. Carry the expression in the write that starts a call **and** in the one
+that lands its answer. Its placeholders are plain `?`, so do not mix it with numbered ones.
+
+Pause on Agents, the signed pause of the app's own Business, and a Stop hold it. A policy that ran out or never came, the
+policy of another installation, and a database without these tables do not. No migration is needed.
+
+Tell the owner on Agents, in one plain sentence for each case. Return null where no AI is set up:
+
+```ts
+createAgentDoor({ /* … */ ownAi: held => !aiIsSetUp ? null
+  : held?.by === 'stopped' ? 'The link to your Business ended, so Shop’s own AI stands still too. You can let it go on here.'
+  : held ? 'Shop’s own AI stands still too. It goes on when agents are resumed.'
+  : 'Pause also stops Shop’s own AI: drafts and daily checks.' })
+```
+
+An app that put such a line into the finished page by itself removes that rewrite. No Resume can be counted on after a
+Stop, so the owner then finds a button beside the sentence that lets the AI go on. It counts for that Stop and the pause
+it came with. A later Stop, a pause signed later and Pause on Agents hold again. An app that wants the button on a page
+of its own calls `letOwnAiGoOn(db, trust, ownerId, held.stop)` after its own owner check. Take `held.stop` from what
+that page showed, not from a new reading. The word is an `own_ai_resumed` row in `bs_audit`.
+
+Where the Business may only ask (`modules/business-access`), its Stop is a pause that the owner ends with Resume. When
+the owner lets the Business enter again, that pause ends before the first policy arrives, and this question does not
+hold in between. An app for which that matters keeps its own hold until then, as HappyToHelp does.
+
 ## Show waiting requests in the Business
 
 A copy paired with a Business can put a request that waits for the owner on

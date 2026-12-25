@@ -54,7 +54,8 @@ const messages = {
   approval_effect_changed: 'What a yes does here changed since you opened this page. Nothing was approved. Reload and read it again.',
   approval_conflict: 'This request was just decided. Reload to see the result.',
   decision_busy: 'The app was busy with another decision. The request is still waiting. Try again.',
-  standing_conflict: 'This changed just now. Reload to see what stands.'
+  standing_conflict: 'This changed just now. Reload to see what stands.',
+  own_ai_not_stopped: 'This changed just now, so nothing was done. Reload to see what stands.'
 };
 function fieldError(control, error, message) {
   if (!control || !error) return;
@@ -147,6 +148,7 @@ document.addEventListener('submit', async event => {
     const reason = form.elements.namedItem('reason');
     if (reason && reason.value.trim()) body.reason = reason.value;
     if (event.submitter && event.submitter.name === 'yes') body.yes = event.submitter.value;
+    if (form.elements.namedItem('stop')) body.stop = form.elements.namedItem('stop').value;
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
       const selects = Array.from(form.querySelectorAll('[data-policy-class]')), named = selects.filter(select => select.value !== 'unnamed');

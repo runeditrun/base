@@ -23,6 +23,8 @@ import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.
 import { standingDoor, type standingView } from './standing-wire.ts'
 import { asksForOpen } from './person-proof.ts'
 import { importSection } from './import-switch.ts'
+import { linkEnded } from './pairing.ts'
+import { ownAiHeld } from './own-ai.ts'
 
 type Approval = ReturnType<typeof approvalView> & Partial<Awaited<ReturnType<typeof yesEffect>>> & Awaited<ReturnType<typeof waitingNotice>> & { ran_at?: string; only_closes?: true }
 type Standing = Awaited<ReturnType<typeof standingView>>
@@ -226,6 +228,19 @@ function grantList(grants: GrantView[]): string {
   return `<section aria-labelledby="grants-title"><h2 id="grants-title">Agent grants</h2><p class="meta">Grants the installing agent gave itself under install authority. Revoking an agent ends its grants and refuses new ones.</p><ul class="stack">${grants.map(grant => `<li data-agent-grant="${escape(grant.id)}" data-agent-grant-state="${escape(grant.state)}"><p class="row-title">${escape(grant.agent.name)}</p><p class="meta">${escape(grant.job)}: ${escape(grant.scopes.join(', '))}</p><p class="meta">${escape(grantState[grant.state])} · granted ${time(grant.issued_at)} · ends ${time(grant.expires_at)}</p>${grant.state === 'active' && live.delete(grant.agent.id) ? action(`/agents/api/agents/${encodeURIComponent(grant.agent.id)}/revoke`, 'Revoke', `data-agent-revoke="${escape(grant.agent.id)}"`) : ''}</li>`).join('')}</ul></section>`
 }
 
+const LINK_ENDED = 'The link to your Business ended, so its agents are stopped.'
+/** The state of the agents, and under it what that means for the AI the app runs by itself. Released apps look for `data-agents-state`
+ * and put a line of their own after it, so it stays one paragraph of plain text. */
+async function heading(rt: Runtime, state: PolicyState, owner: boolean): Promise<string> {
+  const { db, trust, ownAi, name } = rt.options
+  const [ended, held] = await Promise.all([!!trust && linkEnded(db), ownAi ? ownAiHeld(db, trust) : null]), line = await ownAi?.(held)
+  // After a Stop a pause still holds the app's own agents, but a Resume from the Business is nothing to wait for.
+  const paused = state.paused || state.localPaused, says = paused ? 'Agents are paused.' : ended ? LINK_ENDED : 'Agents are on.'
+  const more = ended ? paused ? `<p>${LINK_ENDED}</p>` : '' : state.paused ? '<p>Paused in Business.</p>' : ''
+  const buttons = owner ? `<div class="actions">${line && held?.stop ? action('/agents/api/own-ai', `Let ${name}’s own AI go on`, 'class="secondary" data-own-ai-resume', `<input type="hidden" name="stop" value="${escape(held.stop)}">`) : ''}${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''
+  return `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${says}</p>${more}${line ? `<p data-own-ai>${escape(line)}</p>` : ''}</div>${buttons}</div>`
+}
+
 async function dashboard(rt: Runtime, request: Request, person: Person): Promise<Response> {
   const role = businessRole(rt.options.people, person), canAudit = role === 'owner' || role === 'editor'
   const today = Math.floor(rt.now() / 86400000), weekStart = (today - (new Date(rt.now()).getUTCDay() + 6) % 7) * 86400000
@@ -239,10 +254,10 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
       .bind(new Date(weekStart).toISOString(), new Date(rt.now()).toISOString()).all<Count>() : null,
     canAudit ? recentActivity(rt) : null,
   ])
-  const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
+  const complete = publicState(rt, state).policy.complete
   const asks = !!reviewPage.items.length || role === 'owner' && !rt.options.trust ? await asksForOpen(rt, request) : false
   const policy = canAudit ? setup(rt, state, role === 'owner', asks, await policyLines(rt, state)) : ''
-  let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
+  let content = await heading(rt, state, role === 'owner')
   if (canAudit && await pendingRetirement(rt.options.db, state.document)) content += `<p data-policy-retirement>${escape(retirementNotice)} <a href="${escape(rt.options.trust ? setupUrl(rt, state) : '#policy-title')}">${rt.options.trust ? 'Manage policy in Business' : 'Edit policy'}</a></p>`
   if (!complete) content += policy
   if (asks && reviewPage.items.length) content += openFromBusiness(rt)

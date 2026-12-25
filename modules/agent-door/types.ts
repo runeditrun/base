@@ -213,6 +213,9 @@ export interface AgentDoorOptions {
   businessAccess?: 'enter' | 'ask' | 'ask-with-words'
   /** A section of the app's own on Agents, for its owner. */
   ownerSection?(): string | Promise<string>
+  /** For an app that runs AI by itself: one plain sentence on what Pause and Stop mean for it, or null where none is set up. It stands
+   * under the state on Agents. After a Stop, the owner reads a button beside it that lets the AI go on (own-ai.ts). */
+  ownAi?(held: import('./own-ai.ts').OwnAiHeld | null): string | null | Promise<string | null>
   paths?: string[]; limits?: { requestsPerMinute?: number; maxBodyBytes?: number }
   onEvent?(event: AgentEvent): void | Promise<void>; now?(): number
   /** The seed's own refusal codes -> {message, next}; an entry replaces the door's entry for the same code. */

@@ -13,6 +13,9 @@ export const pauseRecord = (rt: Runtime, person: Person, paused: boolean) =>
   ownerRow(rt, person, paused ? 'agent-door.agents.paused' : 'agent-door.agents.resumed', { id: '', name: '' }, {},
     { sql: 'coalesce((SELECT local_paused FROM agent_door_state WHERE id=1),0)<>?', bindings: [paused ? 1 : 0] })
 
+export const ownAiRecord = (rt: Runtime, person: Person, guard: SqlGuard) =>
+  ownerRow(rt, person, 'agent-door.own-ai.resumed', { id: '', name: '' }, {}, guard)
+
 /** `granted`: this app has the table that holds agents which may never have called. */
 export async function stopRecord(rt: Runtime, person: Person, id: string, granted: boolean) {
   const known = `SELECT name FROM agent_door_agents WHERE id=?1${granted ? ' UNION ALL SELECT agent_name FROM agent_door_installer_grants WHERE agent=?1' : ''}`

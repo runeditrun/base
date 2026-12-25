@@ -42,6 +42,7 @@ export { INSTALLER_GRANT_PATH, INSTALLER_GRANT_TYPE } from './installer-grants.t
 export { ToolRefusal } from './errors.ts'
 export { answerFor, doorAnswers, type AnswerEntry, type DoorAnswer } from './answers.ts'
 export { operatorAuthPeople, operatorPolicyRefs } from './operator-people.ts'
+export { ownAiHeld, ownAiHeldSql, letOwnAiGoOn, type OwnAiHeld, type OwnAiLink } from './own-ai.ts'
 export type * from './types.ts'
 export type { DiscoveryPrincipal } from './tool-list.ts'
 export type { OwnKeyOptions } from './own-keys.ts'
