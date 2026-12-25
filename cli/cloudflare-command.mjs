@@ -10,6 +10,8 @@ export async function cloudflareCommand(project, options, out) {
  const { root } = project, environment = options.environment ?? 'production';
  if (options.login && options.logout) throw invalid('Choose one of --login and --logout.');
  if ((options.device || options.useKeyring) && !options.login) throw invalid('--device and --use-keyring go with --login.');
+ // Wrangler's keychain entry is one for the whole computer, and a sealed manager's HOME has no keychain.
+ if (options.useKeyring && process.env.RER_HOME) throw invalid(`--use-keyring is not for a folder with its own rer home: the login is kept in ${process.env.RER_HOME}, in a file only you can read, so that every agent of this folder finds it.`);
  const say = line => { if (!options.json) out.human(line); };
  if (options.logout) {
   await wrangler(root, ['logout']);
@@ -18,8 +20,8 @@ export async function cloudflareCommand(project, options, out) {
  }
  let login = await readLogin(root);
  if (options.login && !login.token) {
-  out.progress('Cloudflare asks in your browser whether Wrangler, its own command-line tool, may act for you. The key stays on this computer.\n');
-  await wrangler(root, ['login', ...(options.device ? ['--device'] : []), ...(options.useKeyring ? ['--use-keyring'] : [])]);
+  out.progress(`${options.device ? 'Open the address below in any browser and type the code. Cloudflare then asks' : 'Cloudflare asks in your browser'} whether Wrangler, its own command-line tool, may act for you. The key stays on this computer${process.env.RER_HOME ? `, in ${process.env.RER_HOME}` : ''}.\n`);
+  await wrangler(root, ['login', ...(options.device ? ['--device', '--browser=false'] : []), ...(options.useKeyring ? ['--use-keyring'] : [])]);
   login = await readLogin(root);
   if (!login.token) throw refuse(`The Cloudflare sign-in did not finish: ${login.reason}. Run ${loginCommand()} again.`);
  }

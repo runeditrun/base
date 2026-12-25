@@ -23,11 +23,17 @@ export async function checkoutWrangler(root) {
  return join(dirname(manifest), JSON.parse(await readFile(manifest, 'utf8')).bin.wrangler);
 }
 
-// Wrangler reads its own login here, never a credential of the environment.
-export const wranglerEnvironment = () => ({
- ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOUDFLARE|CF)_/.test(name))),
- WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false', NO_COLOR: '1',
-});
+// Wrangler reads its own login here, never a credential of the environment. Under a folder home the login is that
+// folder's: <home>/config/.wrangler/config/default.toml, whatever HOME and XDG_CONFIG_HOME the caller has. Wrangler takes
+// a .wrangler in HOME before the one in XDG_CONFIG_HOME, so both name the same folder.
+export const wranglerEnvironment = () => {
+ const config = process.env.RER_HOME && join(process.env.RER_HOME, 'config');
+ return {
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOUDFLARE|CF)_/.test(name))),
+  ...(config ? { HOME: config, XDG_CONFIG_HOME: config } : {}),
+  WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false', NO_COLOR: '1',
+ };
+};
 
 /** `{ token }`, or `{ reason }` in words when this computer has no login rer can use. */
 export async function readLogin(root) {
@@ -39,7 +45,7 @@ export async function readLogin(root) {
  try { answer = JSON.parse(stdout); } catch {}
  // A key a checkout's own .env gives Wrangler is not the owner's login.
  if (answer?.type === 'oauth' && typeof answer.token === 'string' && /^\S+$/.test(answer.token)) return { token: answer.token };
- if (/not logged in/i.test(stderr)) return { reason: 'Nobody is signed in to Cloudflare on this computer' };
+ if (/not logged in/i.test(stderr)) return { reason: `Nobody is signed in to Cloudflare ${process.env.RER_HOME ? `in this folder's own rer home, ${process.env.RER_HOME}` : 'on this computer'}` };
  return { reason: 'This checkout\'s Wrangler gives no Cloudflare login (one from the 4.119 series or later can)' };
 }
 
