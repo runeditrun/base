@@ -243,9 +243,7 @@ jobs:
             : > "$npmrc"
           fi
           # Provenance remains disabled until the release attestation flow is qualified.
-          # This publishes to `latest`, what install.sh and `rer update` take. Trusted publishing can publish but not move a
-          # dist-tag, so the ChargeDesk canary (strategy, 30 Nov 2026) runs before the tag: a mail-off
-          # `rer deploy --dry-run` of its five seeds on the tarball `node scripts/rer-package.mjs` builds.
+          # This publishes to `latest`, what install.sh and `rer update` take.
           NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$TARBALL" --access public --provenance=false --registry=https://registry.npmjs.org
           rm -f -- "$npmrc"
 
