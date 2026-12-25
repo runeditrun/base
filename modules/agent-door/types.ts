@@ -209,6 +209,10 @@ export interface AgentDoorOptions {
   /** Read-only native rule evaluation; may only restrict the class policy. */
   companyPolicy?: { decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision> }
   currentScopes?(principal: Principal): Promise<string[]>
+  /** Whether the Business enters this tool or only asks (modules/business-access). Leave it out in an app without that gate. */
+  businessAccess?: 'enter' | 'ask' | 'ask-with-words'
+  /** A section of the app's own on Agents, for its owner. */
+  ownerSection?(): string | Promise<string>
   paths?: string[]; limits?: { requestsPerMinute?: number; maxBodyBytes?: number }
   onEvent?(event: AgentEvent): void | Promise<void>; now?(): number
   /** The seed's own refusal codes -> {message, next}; an entry replaces the door's entry for the same code. */
