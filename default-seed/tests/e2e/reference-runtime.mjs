@@ -299,7 +299,13 @@ async function main() {
 
     const schedule = await fetch(`${baseUrl}/cdn-cgi/local/scheduled?cron=*+*+*+*+*`)
     assert.equal(schedule.status, 200)
-    const dashboard = withoutReactSeparators(await fetch(`${baseUrl}/app`, { headers: { cookie } }).then((response) => response.text()))
+    // The refused uploads above queued jobs of their own, and the queue hands them over in batches: the newest one completes a little later.
+    let dashboard
+    for (const end = Date.now() + 20_000; ;) {
+      dashboard = withoutReactSeparators(await fetch(`${baseUrl}/app`, { headers: { cookie } }).then((response) => response.text()))
+      if (/Latest job: completed/.test(dashboard) || Date.now() > end) break
+      await new Promise((resolveWait) => setTimeout(resolveWait, 200))
+    }
     assert.match(dashboard, /Latest job: completed/)
     assert.match(dashboard, /Latest cron: \* \* \* \* \*/)
 
