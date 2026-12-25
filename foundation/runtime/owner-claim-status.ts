@@ -1,4 +1,3 @@
-import { ownerAnswer } from '../../modules/owner-claim/owner-proof.mjs'
 import { deploymentHealth } from './deployment-health'
 
 /** The one path Run Edit Run's signed owner-claim-status grant is answered on. Base's door (modules/demo/owner-claim-status.mjs,
@@ -26,11 +25,16 @@ export interface OwnerClaimStatusOptions {
   doorKey: string
   /** Whether the Business import door is open; defaults to the door's stored switch. */
   importDoor?: OwnerClaimStatusSql
-  /** RER_OWNER_PROOF_SECRET as deployed: the Worker secret that proves the answer comes from this tool. */
-  proofSecret?: string
-  /** Whether this owner can get in from the tool's own sign-in page now, without an agent: a password or passkey is set,
-   * or the tool can mail a sign-in link. Leave it out, or answer undefined, when the tool cannot tell. */
-  ownerCanSignIn?: (ownerId: string) => boolean | undefined | Promise<boolean | undefined>
+  /** What proves the answer, and says whether the owner can sign in. Without it neither is sent. */
+  proof?: {
+    /** `ownerAnswer`, from the seed's own copy of modules/owner-claim/owner-proof.mjs. */
+    answer: (request: Request, value: unknown, options: { headers: Record<string, string>, secret?: string, canSignIn?: boolean }) => Promise<Response>
+    /** RER_OWNER_PROOF_SECRET as deployed. A tool without it sends no proof. */
+    secret?: string
+    /** Whether this owner can get in from the tool's own sign-in page now, without an agent: a password or passkey is
+     * set, or the tool can mail a sign-in link. Leave it out, or answer undefined, when the tool cannot tell. */
+    canSignIn?: (ownerId: string) => boolean | undefined | Promise<boolean | undefined>
+  }
   deployment: Parameters<typeof deploymentHealth>[0]
 }
 
@@ -44,7 +48,7 @@ const doorError = (error: unknown): error is { code: string, status: number } =>
  * signed for this exact installation, owner and origin is answered with
  * `{v:1, installationId, appOrigin, email, challenge, owner:{id, role:'owner', status:'active'}, importDoor:{enabled}, deployment}`,
  * where `challenge` is the grant's `jti` and `owner.id` the active owner operator whose email is the configured owner.
- * Its headers say whether that owner can sign in and prove the answer (modules/owner-claim/owner-proof.mjs).
+ * With `proof`, its headers say whether that owner can sign in and prove the answer (modules/owner-claim/owner-proof.mjs).
  * A repeatable read: nothing is written. Refusals carry no owner data: 405 not POST, 404 not paired, 401 unsigned,
  * 403 any other grant or a key the owner revoked, 400 a body other than `{}`, 409 no native owner yet.
  */
@@ -69,10 +73,11 @@ export async function ownerClaimStatusResponse(request: Request, options: OwnerC
       .first<{ revoked: number, owner_id: string | null, enabled: number }>()
     if (!state || state.revoked) return answer({ error: 'invalid_grant' }, 403)
     if (!state.owner_id) return answer({ error: 'native_owner_unavailable' }, 409)
-    return await ownerAnswer(request, { v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
+    const value = { v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
       challenge: grant.jti, owner: { id: state.owner_id, role: 'owner', status: 'active' },
-      importDoor: { enabled: state.enabled === 1 }, deployment: deploymentHealth(options.deployment).deployment },
-      { headers, secret: options.proofSecret, canSignIn: await options.ownerCanSignIn?.(state.owner_id) })
+      importDoor: { enabled: state.enabled === 1 }, deployment: deploymentHealth(options.deployment).deployment }
+    const { proof } = options
+    return proof ? await proof.answer(request, value, { headers, secret: proof.secret, canSignIn: await proof.canSignIn?.(state.owner_id) }) : answer(value, 200)
   } catch (error) {
     if (doorError(error)) return answer({ error: error.code }, error.status)
     // A malformed trust or an unavailable store never exposes its inputs.
