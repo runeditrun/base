@@ -159,8 +159,8 @@ async function usesLauncherDeploy(target, args) {
   if (options.answers && compareVersions(pin.installed, version) < 0) return true;
   // The launcher checks the deployment identity when applying trust. Older pins also need pairing help.
   if (options.pair) return !options.help || launcherProvidesPair(target);
-  // A pin that keeps no pairing has no --unpair to refuse or apply.
-  if (options.unpair && !options.help && compareVersions(pin.installed, version) < 0) return true;
+  // A pin that keeps no pairing has no --unpair or --business to refuse or apply.
+  if ((options.unpair || options.business) && !options.help && compareVersions(pin.installed, version) < 0) return true;
   if (options.help || options.site || options.demo || options.platform === 'container') return false;
   // Removal builds nothing and runs no seed code: it reads the records this checkout's deploys left.
   if (options.remove) return compareVersions(pin.installed.split('-')[0], REMOVE_SAVES_SINCE) < 0;

@@ -1,4 +1,5 @@
 import { refuse } from '../../cli/errors.mjs';
+import { BUSINESS_ASK, askSetting, readAsk } from '../business-access/setting.mjs';
 import { sameDeployment } from './owner.mjs';
 import { hasPairingTrust, importDoorSource, pairedBindings, pairingAddress, pairingTrust, pairingTrustSource } from './pairing-inputs.mjs';
 import { holdsProof, pairingProof } from './pairing-proof.mjs';
@@ -23,6 +24,8 @@ export function refuseOtherPairing(held, given, environment, address, proof = fa
  * business since, so the saved one is left out. A given pairing for the same installation replaces the whole of it.
  * Trust an older deploy bound as secrets stays by itself: an upload keeps the secrets a Worker holds. */
 export function retainPairing(plan, existing, receipt, environment, proofGiven = false) {
+  const asks = [...existing?.settings.bindings ?? [], ...existing?.version?.resources?.bindings ?? []].find(row => row.name === BUSINESS_ASK);
+  if (asks) return retainAsking(plan, asks, environment);
   const serving = [...existing?.settings.bindings ?? [], ...existing?.version?.resources?.bindings ?? []].filter(row => pairedBindings.includes(row.name));
   if (hasPairingTrust(plan.vars) && plan[pairingTrustSource] !== 'saved') {
     refuseOtherPairing(pairingTrust(Object.fromEntries(serving.filter(row => row.type === 'plain_text').map(row => [row.name,row.text]))), pairingTrust(plan.vars), environment, plan[pairingAddress], !proofGiven && holdsProof(existing));
@@ -39,5 +42,20 @@ export function retainPairing(plan, existing, receipt, environment, proofGiven =
   const kept = Object.fromEntries(held.map(({name,text}) => [name,text]));
   const vars = Object.fromEntries(Object.entries(plan.vars).filter(([name]) => !pairedBindings.includes(name)));
   return Object.defineProperty(validatePlan({...plan, vars:{...vars,...kept}, secrets:plan.secrets.filter(({binding}) => !Object.hasOwn(kept,binding))}),
+    importDoorSource, {value:plan[importDoorSource]});
+}
+
+/** The owner lets the Business ask here and not enter (business-access.mjs). A deploy never ends that by the way: lines given
+ * for the same link renew what the setting holds, and lines for another one are refused. */
+function retainAsking(plan, row, environment) {
+  let text = row.type === 'plain_text' ? row.text : '';
+  const {link, carriesWords, since} = readAsk(text) ?? {}, given = pairingTrust(plan.vars);
+  if (!link) throw refuse(`${BUSINESS_ASK} on Worker ${plan.worker} cannot be read, and this deploy would replace it. Nothing was uploaded. Take it and the Business's access off with rer deploy --environment ${environment} --unpair, then pair the tool again.`);
+  if (hasPairingTrust(given) && plan[pairingTrustSource] !== 'saved') {
+    refuseOtherPairing(link, given, environment, plan[pairingAddress]);
+    text = askSetting(given, {carriesWords, since});
+  }
+  const vars = Object.fromEntries(Object.entries(plan.vars).filter(([name]) => !pairedBindings.includes(name)));
+  return Object.defineProperty(validatePlan({...plan, vars:{...vars, [BUSINESS_ASK]:text}, secrets:plan.secrets.filter(({binding}) => !pairedBindings.includes(binding))}),
     importDoorSource, {value:plan[importDoorSource]});
 }

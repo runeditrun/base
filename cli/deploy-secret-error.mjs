@@ -33,12 +33,13 @@ export function secretFailureMessage(error) {
 export function secretChangeMessage(error, deploy, then) {
  const change = error.pendingChange;
  if (!change || !Array.isArray(change.bindings)) return;
+ if (error.message === 'secret-change-unsettled' && change.business) return `An earlier rer deploy --business ${change.business} is recorded but not settled: rer has not yet confirmed that the live Worker version holds it. Run ${deploy.replace(/ --business \S+/, '')} --business ${change.business} again: it finishes the change and records it.${then && !then.includes(' --business ') ? ` Then run ${then} again.` : ''}`;
  const pairing = pairedBindings.every(name => change.bindings.includes(name)), plain = deploy.replace(/ --unpair\b/, '');
  if (error.message === 'secret-change-unsettled' && pairing) {
   const finish = change.present ? pairCommand(plain, change.ends) : `${plain} --unpair`;
   return `An earlier rer deploy --${change.present ? 'pair' : 'unpair'} is recorded but not settled: rer has not yet confirmed that the live Worker version ${change.present ? 'holds' : 'is without'} the Business pairing. Run ${finish} again${change.present ? ', with the trust_env_file app.pair gives as an --env-file' : ''}: it finishes the ${change.present ? 'pairing' : 'change'} and records it.${then && then !== finish && !(change.present && then.startsWith(`${plain} --pair`)) ? ` Then run ${then} again.` : ''}`;
  }
- const flag = pairing ? change.present ? '--pair' : '--unpair' : change.present ? '--set-secret' : '--unset-secret', names = pairing ? '' : change.bindings.join(',');
+ const flag = change.business ? `--business ${change.business}` : pairing ? change.present ? '--pair' : '--unpair' : change.present ? '--set-secret' : '--unset-secret', names = pairing ? '' : change.bindings.join(',');
  const finish = `${deploy} ${flag} ${names}`;
  if (error.message === 'secret-change-unsettled') return `The secret change ${flag} ${names} is recorded but not settled: rer has not yet confirmed that the live Worker version is that change. Run ${finish} again${change.present ? ' with the same values' : ''}: it finishes the change (deploying the copy already uploaded, if any) and records it.${then && then !== finish ? ` Then run ${then} again.` : ''}`;
  if (error.message === 'secret-copy-settings-changed') return `Cloudflare's new Worker version for ${flag}${names && ` ${names}`} did not keep the live version's ${error.drift?.length ? error.drift.join(', ') : 'settings'}, so rer did not deploy it; the live Worker keeps its secrets and settings, and the deployment record is unchanged. This is a fault in rer and running the command again will not help: report this message to the RER platform. Until it is fixed, the undeployed version stays the Worker's newest, and Cloudflare can refuse a one-secret change until a deploy makes a version live again.`;

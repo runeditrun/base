@@ -4,6 +4,7 @@ import { authoringVerbs, browserInstallVerb, cloudflareVerb, commonFlags, logsVe
 import { invalid, refuse } from './errors.mjs';
 import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
 import { accountNameRule, uuid } from '../modules/deploy-kit/validation.mjs';
+import { businessAccessValues } from '../modules/business-access/setting.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { appSignInHelp } from './app-address.mjs';
 const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair', '--unpair', '--login', '--logout', '--device', '--use-keyring']);
@@ -127,7 +128,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  if(verb==='deploy'&&options.demo&&(options.site||['platform','image','bindAddress','httpPort','httpsPort','envFile','host','setSecret','unsetSecret','rotateSecret','reopenInstallationKey'].some(key=>options[key]!==undefined)))throw invalid('--demo takes only --environment, --dry-run and --remove: the hosted demo is its own Worker on demo.<domain>.');
  if (verb === 'deploy' && (options.versionOnly || options.putBack)) {
   const flag = options.putBack ? '--put-back' : '--version-only';
-  const other = ['versionOnly', 'putBack', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'pair', 'unpair', 'answers', 'ownerName', 'host', 'image', 'bindAddress', 'httpPort', 'httpsPort'].filter(key => options[key] !== undefined && key !== (options.putBack ? 'putBack' : 'versionOnly'));
+  const other = ['versionOnly', 'putBack', 'site', 'demo', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey', 'pair', 'unpair', 'business', 'answers', 'ownerName', 'host', 'image', 'bindAddress', 'httpPort', 'httpsPort'].filter(key => options[key] !== undefined && key !== (options.putBack ? 'putBack' : 'versionOnly'));
   if (other.length || options.platform === 'container') throw invalid(`${flag} changes only an existing installation's serving version. Run it on its own, with --environment, --env-file and --json as needed.`);
   if (options.putBack) {
    if (!uuid(options.putBack)) throw invalid('--put-back requires the Worker version ID from the deployment’s put-back command.');
@@ -136,11 +137,12 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
   if (options.putBack && options.dryRun) throw invalid('--put-back has no dry run: it changes nothing until every check against the installation has passed.');
  }
  if (verb === 'deploy' && (options.pair || options.unpair) && (options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid(`${options.pair ? '--pair applies the Business pairing to' : '--unpair takes the Business pairing off'} the deployed application Worker. Run it on its own, with --environment, --env-file and --json as needed.`);
+ if (options.business !== undefined && (!businessAccessValues.includes(options.business) || options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid('--business takes ask, ask-with-words or enter: what the Business may do in the deployed application. Run it on its own, with --environment, --env-file and --json as needed.');
  if (options.endBusiness !== undefined && (!options.pair || !options.endBusiness.split(',').every(id => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(id)))) throw invalid('--end-business goes with --pair and takes the installation ID of the pairing that ends. Run --pair without it first: it changes nothing while the tool has another Business, and names what ends and the ID.');
  if (options.workersDevName !== undefined) {
   options.workersDevName = options.workersDevName.trim().toLowerCase().replace(/\.workers\.dev$/, '');
   if (!accountNameRule.test(options.workersDevName)) throw invalid('--workers-dev-name takes the first part of the account\'s workers.dev address: lowercase letters, digits and hyphens, at most 63, no hyphen first or last.');
-  if (options.platform === 'container' || ['dryRun', 'site', 'demo', 'versionOnly', 'putBack', 'pair', 'unpair', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey'].some(key => options[key] !== undefined)) throw invalid('--workers-dev-name goes with a plain application deploy: it registers the name when the Cloudflare account has none, then deploys.');
+  if (options.platform === 'container' || ['dryRun', 'site', 'demo', 'versionOnly', 'putBack', 'pair', 'unpair', 'business', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey'].some(key => options[key] !== undefined)) throw invalid('--workers-dev-name goes with a plain application deploy: it registers the name when the Cloudflare account has none, then deploys.');
  }
  if ((options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) && options.site) throw invalid('--remove, --set-secret, --unset-secret, --rotate-secret and --reopen-installation-key act on the application Worker, not the run site.');
  if (options.origin !== undefined) {

@@ -43,6 +43,7 @@ import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairin
 import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { endBusinessPolicy } from './deploy-pairing.mjs';
+import { businessAccessOutcome, businessAccessRefusal } from './business-access-report.mjs';
 import { pairCommand, pairingHalfFinished, pairingOutcome, pairingRefusal, unpairingOutcome, unpairingRefusal } from './pairing-report.mjs';
 import { deployTurnstile } from './deploy-turnstile.mjs';
 import { turnstileNeed } from '../modules/deploy-kit/turnstile-need.mjs';
@@ -67,9 +68,9 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
   const settings = lifecycle.hooks?.secrets ?? lifecycle.settings;
   const readInputs = data => deployEnvironment({root, options, ...data});
   const again = deployAgain(options);
-  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair'].filter(Boolean);
+  const change = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair', options.business && '--business'].filter(Boolean);
   // The command that finishes what this run started: the same verb, never a plain deploy in its place.
-  const retry = options.remove ? `${again} --remove${options.yes ? ' --yes' : ''}` : options.pair ? pairCommand(again, options.endBusiness?.split(',')) : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : again;
+  const retry = options.remove ? `${again} --remove${options.yes ? ' --yes' : ''}` : options.pair ? pairCommand(again, options.endBusiness?.split(',')) : options.setSecret ? `${again} --set-secret ${options.setSecret}` : options.unsetSecret ? `${again} --unset-secret ${options.unsetSecret}` : options.rotateSecret ? `${again} --rotate-secret ${options.rotateSecret}` : options.reopenInstallationKey ? `${again} --reopen-installation-key ${options.reopenInstallationKey}` : options.business ? `${again} --business ${options.business}` : again;
   if (change.length > 1 || change.length && options.dryRun && !options.remove) throw invalid(`Use ${change.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
   const productDirectory = change.length ? undefined : deployProductDirectory(declaration);
   const recordedState = change.length ? await deploymentRecord(root, options) : undefined;
@@ -225,7 +226,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     const result = await owner('pair', [...agreed.flatMap(id => ['--end', id]), ...(state ? ['--state', state] : [])]).catch(error => {
      if (signal?.aborted) throw error;
      const reason = [/^[a-z][a-z0-9-]{0,80}$/.test(error.message) ? error.message : 'the provider request failed', providerFailure(error, redaction.redact)].filter(Boolean).join('; ');
-     throw pairingRefusal(error, { again, agreed, reason }) ?? error;
+     throw businessAccessRefusal(error, { again: retry, deploy: again }) ?? pairingRefusal(error, { again, agreed, reason }) ?? error;
     });
     const { bindings } = result, door = bindings.includes(importDoor) ? ` with ${importDoor}=${pairingDoor(declaration, env, again)}` : '';
     await savePairing(root, environment, pairingTrust(env));
@@ -233,6 +234,17 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     else store.report(`Applied the Business pairing (${bindings.filter(name => name === pairingProof || pairedBindings.includes(name)).join(', ')})${door} to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps ${env[pairingProof] ? `these lines but ${pairingProof}` : 'these lines'} in ${savedSecretsFile(environment)} (private; Git ignores it).${env[pairingProof] ? ` ${pairingProof} is a secret only the Worker holds.` : ''} To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: bindings });
     for (const line of pairingOutcome(result, { again })) store.report(line);
     return { paired: true, complete: result.answered, bindings, ...(result.ended.length ? { ended: result.ended.map(({ installationId }) => installationId) } : {}), deployed: false };
+   }
+   if (options.business) {
+    step = 'pairing';
+    const entry = { again: retry, deploy: again, signin: deployAgain(options, 'signin'), environment, access: options.business };
+    const result = await owner('business', ['--access', options.business, ...(state ? ['--state', state] : [])], env, { notice: line => store.report(line) })
+     .catch(error => { throw businessAccessRefusal(error, entry) ?? error; });
+    // This checkout keeps the pairing of a tool the Business may enter, and none of one where it may not.
+    if (options.business !== 'enter') await savePairing(root, environment, {});
+    else if (result.link) await savePairing(root, environment, result.link);
+    for (const line of businessAccessOutcome(result, entry)) store.report(line);
+    return { business: options.business, changed: !result.unchanged, deployed: false };
    }
    if (options.unpair) {
     step = 'pairing';
@@ -279,6 +291,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    await keepSecrets({ root, environment, kept, env, generated: generated.filter(name => sent.includes(name)), reused: reused.filter(name => sent.includes(name)), report: (line, more) => store.report(line, more) });
    await savePairing(root, environment, deployed.pairing);
    if (deployed.newlyPaired) store.report(`Paired this environment's Worker with the business in the pairing lines this deploy was given. If the tool was taken off its business on purpose, take those lines out of the environment or --env-file and run ${rerInvocation()} deploy --environment ${environment} --unpair.`);
+   else if (deployed.onlyAsks) store.report(`The Business may still ask here and not enter: this deploy kept that, whatever pairing lines it was given. ${rerInvocation()} deploy --environment ${environment} --business enter turns it off.`);
    else if (hasPairingTrust(deployed.pairing) && !hasPairingTrust(env)) store.report('Kept the Business pairing this Worker already holds.');
    else if (!hasPairingTrust(deployed.pairing) && hasPairingTrust(env)) store.report(`This environment's Worker holds no Business pairing, so the older one kept in ${savedSecretsFile(environment)} was not applied and is removed from there: the tool is off its business. To pair it, run ${again} --pair with the trust_env_file app.pair gives as its --env-file.`);
    const pairedFor = deployed.pairing.RER_OWNER_CLAIM_APP_ORIGIN, address = declaration.originVar && (publicOrigin(declaration, env) ?? deployed.origin);

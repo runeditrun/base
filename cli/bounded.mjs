@@ -15,8 +15,8 @@ import {RerError} from './errors.mjs';
 // enter this boundary.
 export async function boundedCommand(project,options,argv,out){
  if(!['install','setup','build','verify','deploy','export','import','size'].includes(options.verb))return null;
- // Applying or ending a Business pairing builds nothing: a few provider calls under the deploy record's own lock, never a heavy job.
- if(options.verb==='deploy'&&(options.pair||options.unpair))return null;
+ // Applying, limiting or ending a Business pairing builds nothing: a few provider calls under the deploy record's own lock, never a heavy job.
+ if(options.verb==='deploy'&&(options.pair||options.unpair||options.business))return null;
  const {commandPolicy,queuedCommand,queueLabel,maxWaitSeconds}=await shared('queue.mjs');
  const {localOperationMessage}=await shared('local/operation.mjs');
  const childArgs=checkoutArgs(argv,options,project.root);

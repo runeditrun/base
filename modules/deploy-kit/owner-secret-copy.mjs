@@ -1,6 +1,7 @@
 import { assert, stable, uuid } from './validation.mjs';
 import { scriptContent } from './owner-settings.mjs';
 import { readUploadedVersion } from './uploaded-worker.mjs';
+import { changedAccess } from '../business-access/setting.mjs';
 
 // Several secrets change as ONE Worker version, so a half-changed group never runs.
 // Cloudflare's per-secret calls each deploy a version of their own, and its settings
@@ -94,7 +95,7 @@ export async function verifySecretCopy(api, worker, versionId, live, changes, wi
   const copy = await readUploadedVersion(api, worker, versionId, window);
   const bindings = changes.map(change => change.binding);
   if (copy?.id !== versionId || !keepsLive(copy, live.version, new Set(bindings)))
-    throw Object.assign(new Error('secret-copy-settings-changed'), {drift:settingsDrift(copy, live.version), pendingChange:{bindings, present:changes[0].value !== undefined}});
+    throw Object.assign(new Error('secret-copy-settings-changed'), {drift:settingsDrift(copy, live.version), pendingChange:{business:changedAccess(bindings, Object.fromEntries(changes.map(change => [change.binding, change.value]))), bindings, present:changes[0].value !== undefined}});
 }
 
 /** Send all traffic to the copy. */

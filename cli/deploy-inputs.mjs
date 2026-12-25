@@ -160,8 +160,8 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  let fromSaved = [];
  if (options.unpair) (await import('./deploy-pairing.mjs')).unpairInputs(env);
  // Checked before the saved pairing fills in lines the caller left out.
- else if (!options.remove) proofInput(env);
- if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair &&
+ else if (!options.remove && !options.business) proofInput(env);
+ if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair && !options.business &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const file = savedSecretsFile(options.environment ?? 'production');
   const { fill, blank } = savedPairing(env, await savedSecrets(project.root, options.environment ?? 'production'));
@@ -181,7 +181,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   if (options.json) out?.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out?.progress(`${message}\n`);
  }
  // Settings only the local tool holds: the hosted one starts without them.
- if (declared.worker && declared.declaration && !options.unpair && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
+ if (declared.worker && declared.declaration && !options.unpair && !options.business && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const settings = project.adapter.hooks?.secrets ?? {}, { file: name = '.dev.vars' } = settings;
   const { LOCAL_ONLY_KEYS } = await import('../modules/deploy-kit/owner.mjs');
   const local = await (await shared('adapter-settings.mjs')).readSettings(project.root, settings).then(({ values }) => Object.keys(values), () => []);

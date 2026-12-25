@@ -32,6 +32,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
 import { pairingProof, plannedProof, proofInput, proofMark, recordProof, validProofMark } from './pairing-proof.mjs';
+import { BUSINESS_ASK, changedAccess } from '../business-access/setting.mjs';
 import { deletedTrust, forgetPairing, redeployedNote, redeployedVersion, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote, wentBack } from './owner-settings.mjs';
 import { freePlanNotice, limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -376,7 +377,7 @@ export async function workerSettings(api, worker) {
 export const installerKeys = 'RER_AGENT_INSTALLER_KEYS';
 const plainNames = ({bindings, ownerProof}) => ownerProof === undefined ? bindings : bindings.filter(name => name !== pairingProof);
 const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
-  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => ([installerKeys, pairingProof].includes(name) || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
+  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => ([installerKeys, pairingProof, BUSINESS_ASK].includes(name) || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
 // A change that takes the whole trust off ends the pairing.
 const endsPairing = ({vars, bindings}) => Boolean(vars) && pairedBindings.every(name => bindings.includes(name) && !Object.hasOwn(vars, name));
 const plainBound = (version, vars, bindings) => bindings.every(name => {
@@ -423,7 +424,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
 }
 /** A secret change still pending in the record: what it named, so the refusal can name the command that finishes it. */
 export function unsettledSecret({pendingSecret, endingPairings}) {
-  return Object.assign(new Error('secret-change-unsettled'), {pendingChange:{bindings:pendingSecret.bindings, present:pendingSecret.present && !endsPairing(pendingSecret), ...(endingPairings ? {ends:endingPairings} : {})}});
+  return Object.assign(new Error('secret-change-unsettled'), {pendingChange:{business:changedAccess(pendingSecret.bindings, pendingSecret.vars), bindings:pendingSecret.bindings, present:pendingSecret.present && !endsPairing(pendingSecret), ...(endingPairings ? {ends:endingPairings} : {})}});
 }
 /** The record holds a completed deployment and no change in flight. */
 export function assertSettledReceipt(state) {
