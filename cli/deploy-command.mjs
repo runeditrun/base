@@ -307,7 +307,8 @@ async function deployScoped(context) {
    claimed = claims.at(-1)?.outcome;
    step = 'wait for the deployed source';
    verifying = true;
-   await waitForSource({ origin, sourceSha, signal: context.signal, propagation:uploaded?.propagation, versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined) });
+   // Without a kit record rer cannot tell a first upload from a later one, so an address that does not answer may be new.
+   await waitForSource({ origin, sourceSha, signal: context.signal, propagation:uploaded?.propagation, newName: !state, report: line => store.report(line), versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined) });
    verifying = false;
    step = 'claim owner';
    if (typeof deployed.setupToken === 'string' && deployed.setupToken) addSecret(deployed.setupToken);
