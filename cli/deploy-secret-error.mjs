@@ -1,8 +1,10 @@
+import { providerText } from '../modules/deploy-kit/diagnostics.mjs';
 import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { pairCommand } from './pairing-report.mjs';
 import { rerInvocation } from './shared.mjs';
 
-export function workersScopeMessage(error) {
+/** `redact` lets Cloudflare's own words through; without it only its code is named. */
+export function workersScopeMessage(error, redact) {
  // A plain deploy settles a missing name before it starts (account-name.mjs). Any other command that meets it works on
  // a tool that already has an address, so the account is the first thing to check.
  if (error.message === 'workers-subdomain-missing') return `The Cloudflare account has no workers.dev name, so no tool has an address in it (workers-subdomain-missing). Check first that CLOUDFLARE_ACCOUNT_ID names the account this tool runs in. In a new account, ${rerInvocation()} deploy --workers-dev-name NAME registers a name and deploys; or choose one in the Cloudflare dashboard under Workers & Pages. A name the account has is never changed.`;
@@ -14,7 +16,8 @@ export function workersScopeMessage(error) {
  let refused = 'Cloudflare denied access to the Workers API';
  if (operation === 'secret-list' && phase === 'secret-bindings') refused = 'Cloudflare refused to read the target’s secret list while checking secret bindings';
  if (operation === 'asset-session' && phase === 'worker-publishing') refused = 'Cloudflare refused to create the asset upload session during Worker publishing';
- return `${refused}${status}. Check the Cloudflare token and its Workers Scripts permission (${error.message}).`;
+ const said = (error.providerRefusal?.errors ?? []).slice(0, 3).map(item => [item?.code, redact && typeof item?.message === 'string' ? providerText(item.message, redact, 300) : ''].filter(Boolean).join(' ')).filter(Boolean).join('; ');
+ return `${refused}${status}. ${said ? `It answered: ${said.replace(/\.$/, '')}. If that does not name the cause, check` : 'Check'} the Cloudflare token and its Workers Scripts permission (${error.message}).`;
 }
 
 // Both deploy paths render the shared resolver's complete missing-input list.

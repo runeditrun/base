@@ -340,7 +340,7 @@ async function deployScoped(context) {
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
   const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
   if (unfinished) throw commandFailure(redaction.redact(unfinished));
-  const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
+  const secrets = workersScopeMessage(error, redaction.redact) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
   if (['check browser entry pages', 'check the Business pairing'].includes(step) && error instanceof RerError) throw error;

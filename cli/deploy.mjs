@@ -14,6 +14,8 @@ import { domainMailEnvironment } from '../modules/deploy-kit/domain-mail-input.m
 import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
+import { accountNeed } from './account-needs.mjs';
+import { definiteProviderRefusal } from '../modules/deploy-kit/provider.mjs';
 import { workerLimitsMessage } from '../modules/deploy-kit/worker-limits.mjs';
 import { secretFailureMessage, secretChangeMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { refuseLocalModels } from '../modules/deploy-kit/local-only.mjs';
@@ -451,7 +453,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  }
  const code = saving && /^E[A-Z0-9_]{1,63}$/.test(error.code) ? error.code : diagnostic?.code ?? (/^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? redact(error.message) : 'deploy-failed');
  const resource = diagnostic?.resource ?? (error.resource ? redact(String(error.resource)) : undefined);
- const scope = workersScopeMessage(error);
+ const scope = workersScopeMessage(error, unverified ? undefined : redact);
  if (!unverified) {
   const setup = hostedSetupFailure(error, { origin: deployed?.origin, again });
   if (setup) return redact(setup);
@@ -469,6 +471,8 @@ function failureText({ error, step, environment, created, again, retry, secretCh
  const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
  // A refused plan entry: the rule it broke and where the declaration declares it (names only).
  if (typeof error.detail === 'string') lines.push(redact(error.detail));
+ const need = accountNeed(error);
+ if (need) lines.push(need);
  const observed = error.readiness ?? (deployed?.propagation?.uploaded ? deployed.propagation.window?.conditions : undefined);
  if (observed && unverified) lines.push(redact(readinessEvidence(observed)));
  const asset = assetFailure(error, redact);
@@ -501,6 +505,8 @@ function failureText({ error, step, environment, created, again, retry, secretCh
   lines.push(next(again));
   return lines.join('\n');
  }
+ // Cloudflare refused this upload, so nothing changed. The record still holds its intent, and the next run settles it.
+ if (at === 'upload Worker' && again && !secretChange && definiteProviderRefusal(error)) return [...lines, 'Cloudflare refused this upload, so it changed nothing. Fix the cause first.', finishUpload(again)].join('\n');
  const migration = migrationFailure(error, again);
  if (migration) lines.push(redact(migration));
  if (code !== 'uncertain-migration-claim' && !error.unconfirmedClaim && !error.absentMigrations) lines.push(recovery({ code, at, resource, again, retry, secretChange, advice, error }));

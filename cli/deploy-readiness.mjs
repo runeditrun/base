@@ -16,7 +16,7 @@ export function mutationReadinessFailure(error, redact, again) {
   : `The secret change for ${binding} was applied and its new Worker version recorded.`;
  const step = error.ownerFinalization ? 'owner claim/token retirement' : `secret change for ${binding}`;
  const reason = /^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'health-check-failed';
- const detail = workersScopeMessage(error) ?? providerFailure(error, redact, {readOnly:true});
+ const detail = workersScopeMessage(error, redact) ?? providerFailure(error, redact, {readOnly:true});
  const message = `${state} Hosted readiness failed after ${step} (${reason}).${status}${first ? ` First response line: ${first}` : ''}`;
  return redact([message, detail, again ? finishRecordedChange(again) : ownHook].filter(Boolean).join('\n'));
 }

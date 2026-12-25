@@ -10,6 +10,7 @@ import { unpublishedIdentities } from './site-private.mjs';
 import { privateSitePaths } from './site-inputs.mjs';
 import { redactHomePaths } from './redact-home.mjs';
 import { siteRuntime, buildSiteRuntime, runtimeSummary } from './site-runtime.mjs';
+import { advice } from './kit-reason.mjs';
 import { deployDiagnostic, providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { declarationFor } from './deploy-declaration.mjs';
 import { siteHosting } from './site-hosting.mjs';
@@ -162,7 +163,7 @@ export async function siteCommand(project, options, store, signal, out) {
   const redaction = createRedaction();
   redaction.addSecrets(names.map(name => process.env[name]));
   const diagnostic = deployDiagnostic(error,redaction.redact), provider = providerFailure(error,redaction.redact);
-  throw new RerError('deploy_refused', redaction.redact(`Run site deploy stopped: ${/^[a-z0-9-]{1,80}$/.test(error.message) ? error.message : 'site-deploy-failed'}${error.resource ? ` (${error.resource})` : ''}.${provider ? ` ${provider}.` : ''}${siteReadbackSummary(error)}`), 1, {cause:error, step:diagnostic?.step, ...(diagnostic ? {siteDeploy:diagnostic} : {})});
+  throw new RerError('deploy_refused', redaction.redact(`Run site deploy stopped: ${/^[a-z0-9-]{1,80}$/.test(error.message) ? error.message : 'site-deploy-failed'}${error.resource ? ` (${error.resource})` : ''}.${advice[error.message] ? ` ${advice[error.message]}.` : ''}${provider ? ` ${provider}.` : ''}${siteReadbackSummary(error)}`), 1, {cause:error, step:diagnostic?.step, ...(diagnostic ? {siteDeploy:diagnostic} : {})});
  }
 }
 
