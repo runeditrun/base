@@ -180,7 +180,7 @@ test('conflict and trigger ROLLBACK policies cannot implicitly end the provider 
 });
 
 
-test('legacy quoted ledger relations cannot hide after FROM commas, joins or nested table groups', t => {
+test('a legacy quoted ledger name stays reserved after FROM commas, joins and nested groups, and in writes, DDL and trigger targets', t => {
   const db = database(t);
   db.exec(`${schema} INSERT INTO source VALUES (1);`);
   for (const name of ['_rer_deploy_migrations', 'd1_migrations']) {
@@ -205,13 +205,11 @@ test('legacy quoted ledger relations cannot hide after FROM commas, joins or nes
       }
     }
   }
-});
 
-test('legacy single quotes remain ledger identifiers in writes, DDL and trigger targets', t => {
-  const db = database(t);
-  db.exec(schema);
+  const written = database(t);
+  written.exec(schema);
   for (const name of ['_rer_deploy_migrations', 'd1_migrations']) {
-    db.exec(`CREATE TABLE ${name}(value);`);
+    written.exec(`CREATE TABLE ${name}(value);`);
     for (const reference of [`'${name}'`, `main.'${name}'`, `'main'.'${name}'`]) {
       for (const sql of [
         `INSERT INTO ${reference} VALUES (1);`,
@@ -220,7 +218,7 @@ test('legacy single quotes remain ledger identifiers in writes, DDL and trigger 
         `CREATE TABLE IF NOT EXISTS ${reference}(value);`,
         `CREATE TRIGGER guard AFTER INSERT ON ${reference} BEGIN SELECT 1; END;`,
       ]) {
-        assert.doesNotThrow(() => db.prepare(sql), sql);
+        assert.doesNotThrow(() => written.prepare(sql), sql);
         assert.throws(() => validate(sql), /unsafe-migration-control/, sql);
       }
     }
