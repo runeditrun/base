@@ -330,7 +330,8 @@ Local credentials and embedded calls stay in the seed's own audit.
 Live projections have exactly `id`, `seq`, `at`, `tool`, `disposition`,
 `outcome`, `code`, `revision`, `classes`, `agent`, `consent`, `execution_of`,
 `replay_of`, `approval`, `review`, `resources`, `resource_count`. Classes are
-ids only; approval holds only `{state,expires_at}` and review only `{state}`.
+ids only; approval holds only `{state,expires_at}` and review only `{state}`. Where the Business
+may only ask (`modules/business-access`), approval holds the request's `id` too.
 Resources are up to eight URIs of at most 512 characters; `resource_count`
 keeps the full link count. Completed writes retain only their result link URIs
 in the audit, never link names or record bodies. No arguments, sponsor identity,
