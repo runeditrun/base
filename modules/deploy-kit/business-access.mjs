@@ -1,4 +1,5 @@
 import { BUSINESS_ACCESS, BUSINESS_ASK, accessSecret, askSetting, businessAccessValues, readAsk } from '../business-access/setting.mjs';
+import { combinedSignal, pause } from './cancellation.mjs';
 import { query } from './migrations.mjs';
 import { literal } from './migration-ledger.mjs';
 import { installerKeys, readOwnerState, withScopeHints, workerSettings } from './owner.mjs';
@@ -38,7 +39,7 @@ export function businessAccessChanges(rows, access, since) {
 }
 
 /** What the version that serves says of itself, in words it shows to anybody. */
-const answered = (address, fetch, signal) => fetch(new URL('/.well-known/oauth-protected-resource', address), {redirect:'error', signal})
+const answered = (address, fetch, signal) => fetch(new URL('/.well-known/oauth-protected-resource', address), {redirect:'error', signal:combinedSignal(signal, AbortSignal.timeout(30_000))})
   .then(response => response.ok ? response.json() : null).catch(() => null);
 
 /** Everything that would shut the owner out or stop the tool's mail, read before anything is written. */
@@ -85,11 +86,25 @@ async function standingSince({api, state, worker, origin, fetch, signal}) {
 /** How long the tool still looks whether it has to end everything once more (business-access/begin.ts). */
 const spreadsFor = 15 * 60_000;
 const spreads = since => Date.now() - since <= spreadsFor;
+/** What a tool says else of it ended, for the owner's terminal: one plain sentence or two, or nothing. */
+const sentence = value => typeof value === 'string' && value.length <= 1000 && !/[\u0000-\u001f\u007f-\u009f]/.test(value) && value.trim() || undefined;
 /** While the new version spread, one that still trusted the Business could let somebody in once more. The tool ends all that was
- * given out at the first request after `since` changes, so it is changed here, now that the new version answers. */
-async function endAgain(api, state, live, since) {
-  if (!spreads(since)) return;
-  for (const id of await askingDatabases(api, state, live)) await query(api, id, `UPDATE agent_door_business_asks SET since=0 WHERE id=1 AND since=${since}`);
+ * given out at the first request after `since` changes, so it is changed here, now that the new version answers. That request is made
+ * here too: a tool may give the owner something new as it ends the old, a secret to copy, and once rer is done that must be the last one.
+ * Returns what the tool itself says else ended. */
+async function endAgain({api, state, live, since, ask, wait}) {
+  const databases = spreads(since) ? await askingDatabases(api, state, live) : [];
+  const set = (to, from) => Promise.all(databases.map(id => query(api, id, `UPDATE agent_door_business_asks SET since=${to} WHERE id=1 AND since=${from}`)));
+  await set(0, since);
+  for (let tries = 1; ; tries++) {
+    const says = await ask(), left = await Promise.all(databases.map(async id => (await query(api, id, 'SELECT 1 FROM agent_door_business_asks WHERE id=1 AND since=0'))[0].results.length));
+    if (!left.some(Boolean)) return sentence(says?.rer_business_access_ends);
+    // The new version answered and left it: by its clock that time is over. A copy of it that starts later would still end everything,
+    // with what the owner has made by then, so the time goes back.
+    if (says?.rer_business_access && says.rer_business_access !== 'enter') { await set(since, 0); return sentence(says.rer_business_access_ends); }
+    if (tries === 10) throw refused('business-access-not-ended');
+    await wait();
+  }
 }
 
 /** One change, also after a run that was cut off: that one's version is finished first, and then this one is made from what serves. */
@@ -136,9 +151,10 @@ async function changeAccess({api: provider, target, statePath, access, declarati
     endsInstallerKey:(key, live) => !enter && end.endsInstallerKey(key, live),
     async finish(_api, state, live) {
       const ended = !enter && state.endsBusinessAccess === since;
-      if (ended) await endAgain(api, state, live, since);
+      const alsoEnds = ended ? await endAgain({api, state, live, since, wait:() => pause(2000, rest.signal),
+        ask:() => answered(state.receipt.origin ?? target.origin, fetch, rest.signal)}) : undefined;
       delete state.endsBusinessAccess;
-      return {owner:owner?.email, ended};
+      return {owner:owner?.email, ended, alsoEnds};
     },
   };
   const result = await ownerSecret({api:provider, target, statePath, changes, pairing, fetch, notice, ...rest});
