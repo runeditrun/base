@@ -158,6 +158,8 @@ export interface AuthOptions<R extends string = Role> {
   mailProofDeployment?: {
     RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };
     RER_DEMO?: string; MAIL_PROVIDER?: string; MAIL_RELAY_URL?: string;
+    /** With these, `ownerCanSignIn` can see whether mail can be sent. */
+    MAIL_API_KEY?: string; MAIL_ACCOUNT_ID?: string; EMAIL?: unknown;
   };
   /** A transport for the ordinary sender test when sign-in uses a specialized wrapper. */
   mailProofSender?: MailSender;
@@ -243,6 +245,9 @@ export interface OperatorAuth<R extends string = Role> {
   readonly emailSignInAvailable: boolean;
   /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
   readonly ownerKey: OwnerKeyHandler;
+  /** OA accounts only. Whether this owner can get in from the app's own sign-in page now: an owner key, a linked identity
+   * provider that knows them, or mail that can be sent. For the `ownerCanSignIn` of ../demo/index.mjs. */
+  ownerCanSignIn?(ownerId: string): Promise<boolean>;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;
   readonly admission: Admission<R>;
@@ -355,8 +360,8 @@ export function createOwnerKeyHandler(options: {
 }): OwnerKeyHandler;
 export interface OwnerKeyHandler {
   (request: Request): Promise<Response | null>;
-  /** Whether an active owner of this app holds a key. */
-  held?(): Promise<boolean>;
+  /** Whether an active owner of this app holds a key; with an operator's id, whether that owner does. */
+  held?(operatorId?: string): Promise<boolean>;
   /** Whether the signed-in owner holds a key that confirms a sensitive change when they sign in with it. */
   confirms?(request: Request): Promise<boolean>;
 }

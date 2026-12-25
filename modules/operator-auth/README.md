@@ -835,6 +835,10 @@ the mailed link, so an owner whose mail does not arrive sees the other way at
 once. Without a key the small link below stays. A seed's own password page gets
 the same place with `beside: true` on its entry in `links`. `?returnTo=` on
 `/auth/owner-key/signin` brings the owner back to a page of this app.
+`ownerCanSignIn(ownerId)` says whether that owner can get in from this app's own
+sign-in page now: a live owner key, a linked identity provider that knows them, or
+mail whose settings are complete. The owner's Business reads it on the
+[owner-claim-status door](../demo/README.md#owner-claim-status-door).
 `provenWithoutMail(request, returnTo)` returns that link for a signed-in owner
 whose key was made with a fresh proof, and null otherwise: a page that asks for a
 fresh proof can offer it beside "Mail me a link".

@@ -79,8 +79,8 @@ async function prepare(bindings, seed, owner) {
 /** Adds demo data and product labels; all effects are real without RER_DEMO. Every seed's Worker passes through here,
  * so Base's owner-claim-status door (./owner-claim-status.mjs) is mounted here and every answer finishes the upload it did
  * not read (./finished-upload.mjs), demo or not. */
-export function withDemo(worker, { seed, binding = 'DB', owner = operatorOwner, importDoor } = {}) {
-  const mounted = own => withFinishedUploads(withOwnerClaimStatus(own, { binding, importDoor }));
+export function withDemo(worker, { seed, binding = 'DB', owner = operatorOwner, importDoor, ownerCanSignIn } = {}) {
+  const mounted = own => withFinishedUploads(withOwnerClaimStatus(own, { binding, importDoor, ownerCanSignIn }));
   if (!asked) return mounted(worker);
   database = binding;
   // The bindings each handler gets: as they are in a demo, without RER_DEMO in a refused one.

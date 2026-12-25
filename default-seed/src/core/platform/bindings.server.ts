@@ -36,6 +36,8 @@ export interface Bindings {
   RER_OWNER_CLAIM_INSTALLATION_ID?: string
   RER_OWNER_CLAIM_APP_ORIGIN?: string
   RER_OWNER_CLAIM_PUBLIC_KEYS?: string
+  /** The pairing's secret (modules/owner-claim/owner-proof.mjs); `rer deploy --pair` sets it from the trust file. */
+  RER_OWNER_PROOF_SECRET?: string
   /** Public P-256 JWKs by kid; set by whoever deploys this installation. Opens installer-issued agent grants. */
   RER_AGENT_INSTALLER_KEYS?: string
   /** Public Business settings verification ring and installation binding. */

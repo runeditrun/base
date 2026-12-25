@@ -36,4 +36,4 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
   },
-} satisfies ExportedHandler<Bindings>)
+} satisfies ExportedHandler<Bindings>, { ownerCanSignIn: (env, ownerId) => operatorAuth(runtimeBindings(env)).ownerCanSignIn?.(ownerId) })

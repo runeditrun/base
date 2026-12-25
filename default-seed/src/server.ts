@@ -129,4 +129,5 @@ export default withDemo({
     }
     if (failures.length) throw new AggregateError(failures, 'Scheduled maintenance failed')
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo, importDoor: ownerClaimImportDoor })
+} satisfies ExportedHandler<Bindings>, { seed: seedDemo, importDoor: ownerClaimImportDoor,
+  ownerCanSignIn: (bindings, ownerId) => operatorAuth(bindings).ownerCanSignIn?.(ownerId) })

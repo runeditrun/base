@@ -83,6 +83,15 @@ header then still says `off`, `paused`, `ended`, `deployment` or `unlinked` wher
 `enabled` also names a door that is not import-kit's. Without it every door's revoked keys count and an unlinked seed
 reads open only where a door row is enabled.
 
+On a 200, two more headers can come with the answer; the JSON body is the same with or without them.
+`rer-owner-can-sign-in` is `true` or `false`: whether the owner can get in from the app's own sign-in page now, without an
+agent. Pass `ownerCanSignIn: (env, ownerId) => …`; with Base's operator-auth that is
+`operatorAuth(env).ownerCanSignIn?.(ownerId)` (an owner key, a linked identity provider that knows them, or mail that is
+set up). Without it, or where it cannot tell, there is no such header. `rer-owner-proof` is there when the deployment holds
+`RER_OWNER_PROOF_SECRET`, which `rer deploy --pair` carries from the trust file of a company that keeps its Cloudflare key
+to itself: an HMAC over the origin that was asked, those headers and the exact body (`../owner-claim/owner-proof.mjs`), so
+the Business can tell this app from any other server at its address. A refusal carries neither. Never print the secret.
+
 A seed that carries its own door keeps it: an answer marked `rer-owner-claim-door: seed` (every answer of
 `foundation/runtime/owner-claim-status.ts`) stands, and the path is never answered twice. A seed's 503 also stands:
 a busy seed (an overloaded store, a Durable Object reset) may not have reached its own door, so Base's door never

@@ -11,6 +11,9 @@ export interface DemoOptions<Env> {
   /** The seed's Business import door for Base's owner-claim-status door (./owner-claim-status.mjs); default: every
    * import-kit door's revoked keys, and open only where a door row is enabled. */
   importDoor?: (env: Env) => OwnerClaimImportDoor;
+  /** Whether this owner can get in from the app's own sign-in page now, for the same door: with Base's operator-auth,
+   * `(env, ownerId) => operatorAuth(env).ownerCanSignIn?.(ownerId)`. Left out, the answer does not say. */
+  ownerCanSignIn?: (env: Env, ownerId: string) => boolean | undefined | Promise<boolean | undefined>;
 }
 /** Demo mode for a seed's Worker (unchanged unless RER_DEMO=1), with Base's owner-claim-status door mounted. Import it first. */
 export function withDemo<Env, Handler extends { fetch?: (request: never, env: Env, execution: never) => unknown }>(worker: Handler, options?: DemoOptions<Env>): Handler;
