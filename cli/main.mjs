@@ -133,6 +133,8 @@ export async function main(argv, { helpCommand } = {}) {
   }
   if (project.profile === 'first-party' && options.verb === 'deploy')
    await (await import('./deploy-answer-preflight.mjs')).requireFirstDeployAnswers(project, options);
+  if (project.profile === 'first-party' && options.verb === 'deploy')
+   await (await import('./account-name.mjs')).settleAccountName(project, options, out);
   const bounded=await (await import('./bounded.mjs')).boundedCommand(project,options,argv,out);
   if(bounded)return bounded.exitCode;
   if(options.platform==='container' && !['export','import'].includes(options.verb)) { const result = await (await import('./container.mjs')).containerCommand(project,options,out); out.result(true,0,result); return 0; }

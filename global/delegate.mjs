@@ -12,6 +12,8 @@ import { launcherProvidesPair, withDeployPair } from './cli/deploy-pair.mjs';
 
 export async function delegate(target, args) {
  if (target.root) {
+  // A command rer prints is run from the folder this one was, not from the checkout.
+  process.env.RER_CALLED_FROM = process.cwd();
   process.chdir(target.root);
   process.env.PWD = process.cwd();
  }
@@ -28,7 +30,7 @@ export async function delegate(target, args) {
  if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
  process.argv = [process.argv[0], entry, ...args];
  if (!own && selected.mode === 'package' && target.profile === 'first-party' && args[0] === 'deploy' &&
-     (await refuseMissingPinnedDeployAnswers(target, args) || await refuseSplitHookMail(target, args))) return;
+     (await refuseMissingPinnedDeployAnswers(target, args) || await refuseSplitHookMail(target, args) || await settlePinnedAccountName(target, args))) return;
  await import(pathToFileURL(entry).href);
 }
 
@@ -77,6 +79,28 @@ async function refuseSplitHookMail(target, args) {
  const report = message => options.json ? out.event('warning', { code: 'hook_settings', message }) : out.progress(message + '\n');
  try { await followHookMail({ root: target.root, options, readEnv: () => ({ ...process.env, ...file }), report }); }
  catch (error) { if (error instanceof RerError) return reportRefusal(options, error); throw error; }
+ return false;
+}
+
+// An older pin reads the account's workers.dev name but can neither name its absence nor register one. The launcher
+// settles that first, and takes its flag off the command the pin gets.
+async function settlePinnedAccountName(target, args) {
+ const { compareVersions } = await import('./update/registry.mjs');
+ if (compareVersions(pinnedPackage(target.root).installed, ownManifest().version) >= 0) return false;
+ const { parse } = await import('../cli/parse.mjs');
+ let options;
+ try { options = parse(args, target.root); } catch { return false; }
+ try {
+  const { resolveProject } = await import('../cli/project.mjs'), { output } = await import('../cli/output.mjs');
+  await (await import('../cli/account-name.mjs')).settleAccountName(await resolveProject(target.root), options, output(options));
+ } catch (error) {
+  const { RerError } = await import('../cli/errors.mjs');
+  // The pin reads its own adapter and inputs next and says what is wrong with them.
+  if (!(error instanceof RerError) || !error.code.startsWith('workers_subdomain_')) return false;
+  return reportRefusal(options, error);
+ }
+ const flag = process.argv.indexOf('--workers-dev-name');
+ if (flag > 0) process.argv.splice(flag, 2);
  return false;
 }
 

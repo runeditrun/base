@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { authoringVerbs, browserInstallVerb, commonFlags, logsVerb, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs } from './contract.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
-import { uuid } from '../modules/deploy-kit/validation.mjs';
+import { accountNameRule, uuid } from '../modules/deploy-kit/validation.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { appSignInHelp } from './app-address.mjs';
 const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair', '--unpair']);
@@ -137,6 +137,11 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  }
  if (verb === 'deploy' && (options.pair || options.unpair) && (options.site || options.demo || options.answers !== undefined || options.ownerName !== undefined || options.platform === 'container')) throw invalid(`${options.pair ? '--pair applies the Business pairing to' : '--unpair takes the Business pairing off'} the deployed application Worker. Run it on its own, with --environment, --env-file and --json as needed.`);
  if (options.endBusiness !== undefined && (!options.pair || !options.endBusiness.split(',').every(id => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(id)))) throw invalid('--end-business goes with --pair and takes the installation ID of the pairing that ends. Run --pair without it first: it changes nothing while the tool has another Business, and names what ends and the ID.');
+ if (options.workersDevName !== undefined) {
+  options.workersDevName = options.workersDevName.trim().toLowerCase().replace(/\.workers\.dev$/, '');
+  if (!accountNameRule.test(options.workersDevName)) throw invalid('--workers-dev-name takes the first part of the account\'s workers.dev address: lowercase letters, digits and hyphens, at most 63, no hyphen first or last.');
+  if (options.platform === 'container' || ['dryRun', 'site', 'demo', 'versionOnly', 'putBack', 'pair', 'unpair', 'remove', 'setSecret', 'unsetSecret', 'rotateSecret', 'reopenInstallationKey'].some(key => options[key] !== undefined)) throw invalid('--workers-dev-name goes with a plain application deploy: it registers the name when the Cloudflare account has none, then deploys.');
+ }
  if ((options.remove || options.setSecret || options.unsetSecret || options.rotateSecret || options.reopenInstallationKey) && options.site) throw invalid('--remove, --set-secret, --unset-secret, --rotate-secret and --reopen-installation-key act on the application Worker, not the run site.');
  if (options.origin !== undefined) {
   let url; try { url = new URL(options.origin); } catch { throw invalid('Provide a valid credential-free origin.'); }

@@ -64,7 +64,7 @@ Health independently reads current deployment/version/settings, resources, names
 
 ## Owner account
 
-Owner-account mode deploys a seed to the owner's own Cloudflare account. It needs only two inputs: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, and the account must already have a workers.dev subdomain (see below). On a first deploy it also needs the secrets the seed declares. It never reads `CF_THROWAWAY_*` or `RER_DEPLOY_*`, Wrangler login or `.env`. The throwaway stage above is unchanged and remains the proof path.
+Owner-account mode deploys a seed to the owner's own Cloudflare account. It needs only two inputs: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, and an account without a workers.dev subdomain gets one first (see below). On a first deploy it also needs the secrets the seed declares. It never reads `CF_THROWAWAY_*` or `RER_DEPLOY_*`, Wrangler login or `.env`. The throwaway stage above is unchanged and remains the proof path.
 
 ```
 pnpm build                       # the seed's own build, from a committed tree
@@ -198,7 +198,14 @@ Do not deploy from CI unless the state file persists there.
 
 ### workers.dev subdomain
 
-The origin is `https://<worker>.<subdomain>.workers.dev`, so the account needs a workers.dev subdomain. For an account without one, the kit stops at its first request with `workers-subdomain-missing`, before creating anything. Register one first: in the Cloudflare dashboard open Workers & Pages and choose the account's workers.dev subdomain, or call `PUT /accounts/<account id>/workers/subdomain` with `{"subdomain":"<name>"}` using a token with Workers Scripts: Edit. Then re-run.
+The origin is `https://<worker>.<subdomain>.workers.dev`, so the account needs a workers.dev subdomain, and a new account has none. `rer deploy` settles that before it builds or creates anything ([account-name.mjs](account-name.mjs)):
+
+- At a terminal it proposes a name (the company's, else one with the account's mark) and asks.
+- Elsewhere it stops with `workers_subdomain_missing`, exit 3, and prints the command that registers one and deploys: `rer deploy --workers-dev-name NAME`. With `--json` the command is in `nextSteps`.
+- An account that has a name keeps it, whatever name was asked for: Cloudflare's `PUT /accounts/<account id>/workers/subdomain` would move every address in the account. rer reads the account right before the write, settles a lost answer by reading, and says which name the account has.
+- A name another account has is refused by Cloudflare; rer says so and proposes another.
+
+The kit itself never registers a name. Called directly on such an account it stops at its first request with `workers-subdomain-missing`.
 
 ### API token scopes
 
