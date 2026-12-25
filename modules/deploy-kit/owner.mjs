@@ -32,7 +32,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
 import { deletedTrust, forgetPairing, redeployedNote, redeployedVersion, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote, wentBack } from './owner-settings.mjs';
-import { limitsForAccount } from './worker-limits.mjs';
+import { freePlanNotice, limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
 import { unconfirmedImportDoor, uploadedDoor } from './import-door-setting.mjs';
 import { bootstrapPublicWorker, checkPublicWorker, deployPublicWorker, publicWorkerPlan } from './public-worker.mjs';
@@ -609,7 +609,7 @@ export async function withStateLock(path, run) {
 
 /** Find or create every declared resource under the owner's account, migrate, upload and check health.
  * Ownership preflight precedes provider writes. A re-run of the same build writes nothing. */
-export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress}) {
+export async function ownerDeploy({api: provider, target, plan, artifact, statePath, env = {}, automaticMail = false, restoredDomain = false, providerInput = mailSetting(plan, env, 'MAIL_PROVIDER'), ownerEmailField = 'OWNER_EMAIL', ownerTokenField = 'SETUP_TOKEN', ssoIssuer, fetch = globalThis.fetch, healthOptions = {}, readiness = {}, settle = {}, declaredSecrets = plan.secrets, onProgress, notice}) {
   assert(typeof statePath === 'string' && statePath.length, 'missing-owner-state-path');
   const api = withSettledLists(withScopeHints(provider),settle);
   assert(target?.accountId === api.accountId, 'owner-account-mismatch');
@@ -617,7 +617,7 @@ export async function ownerDeploy({api: provider, target, plan, artifact, stateP
   for (const item of plan.d1) validateDatabaseMigrations(item);
   return withStateLock(statePath, async () => {
     const {limits, ...basePlan} = plan;
-    const effectiveLimits = await limitsForAccount(api, limits, settle.signal);
+    const effectiveLimits = await limitsForAccount(api, limits, settle.signal, notice && (() => notice(freePlanNotice(plan.crons.length))));
     const effectivePlan = effectiveLimits === undefined ? basePlan : {...basePlan,limits:effectiveLimits};
     for (const source of [importDoorSource, pairingTrustSource, pairingAddress]) Object.defineProperty(effectivePlan, source, {value:plan[source]});
     return deployLocked({api, target, plan:effectivePlan, artifact, statePath, env, automaticMail, restoredDomain, providerInput, ownerEmailField, ownerTokenField, ssoIssuer, fetch, healthOptions, readiness, settle, declaredSecrets, onProgress});
