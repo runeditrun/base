@@ -246,7 +246,8 @@ export interface OperatorAuth<R extends string = Role> {
   /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
   readonly ownerKey: OwnerKeyHandler;
   /** OA accounts only. Whether this owner can get in from the app's own sign-in page now: an owner key, a linked identity
-   * provider that knows them, or mail that can be sent. For the `ownerCanSignIn` of ../demo/index.mjs. */
+   * provider that knows them, or mail that can be sent. For the `ownerCanSignIn` of ../demo/index.mjs. It cannot see a password
+   * the app checks itself (`admitVerifiedPassword`): such an app answers true for an owner who has one. */
   ownerCanSignIn?(ownerId: string): Promise<boolean>;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;

@@ -837,7 +837,9 @@ the same place with `beside: true` on its entry in `links`. `?returnTo=` on
 `/auth/owner-key/signin` brings the owner back to a page of this app.
 `ownerCanSignIn(ownerId)` says whether that owner can get in from this app's own
 sign-in page now: a live owner key, a linked identity provider that knows them, or
-mail whose settings are complete. The owner's Business reads it on the
+mail whose settings are complete. It cannot see a password your app checks itself
+(`admitVerifiedPassword`): answer `true` for an owner who has one before you ask it.
+The owner's Business reads it on the
 [owner-claim-status door](../demo/README.md#owner-claim-status-door).
 `provenWithoutMail(request, returnTo)` returns that link for a signed-in owner
 whose key was made with a fresh proof, and null otherwise: a page that asks for a
