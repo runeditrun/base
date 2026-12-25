@@ -10,7 +10,7 @@ export function businessAccessRefusal(error, { again, deploy, signin, access }) 
   'business-access-page-worker': 'this tool also has a page Worker that holds the link, and rer cannot change both as one.',
   'business-access-unsupported': `the version that runs now does not know this setting, or did not answer. Update the tool first, then run ${again} again.`,
   'business-access-our-mailbox': "this tool's customer mail comes in and goes out through Run Edit Run, and that would stop. Connect your own mailbox or mail provider in the tool, take RER_MAILBOX_ID off, then run the same command again.",
-  'business-access-no-way-in': `you could not sign in to this tool without mail from Run Edit Run, which ends with this setting. Open ${signin}, set a password in the tool, then run ${again} again.`,
+  'business-access-no-way-in': `you could not prove who you are in this tool without mail from Run Edit Run, which ends with this setting. While that mail still comes, set a password in the tool, or give it your own mail provider. Then run ${again} again. A link from ${signin} opens the tool, but may not be enough to answer a request.`,
   'business-access-moved': `this Worker changed while the command ran. Run ${again} again.`,
   'owner-not-claimed': `nobody owns this tool yet, so nobody could sign in to answer. ${deploy} claims the owner first.`,
   'owner-signin-unsupported': 'this tool signs its owner in by its own way, which rer cannot check.',
@@ -22,12 +22,12 @@ export function businessAccessRefusal(error, { again, deploy, signin, access }) 
 
 export function businessAccessOutcome({ access, unchanged, owner }, { environment, deploy, signin }) {
  if (access === 'enter') return [unchanged ? 'The Business may already enter this tool: no new version was made.'
-  : 'The Business may enter this tool again, as before this setting. Its next signed rules apply as soon as it sends them. Agent keys you made here keep working.'];
+  : 'The Business may enter this tool again, as before this setting. Its next signed rules apply as soon as it sends them, also to your own agent, and a key that may ask to write to a customer stops working.'];
  return [unchanged ? 'The Business may already ask here and not enter, and nothing else: no new version was made.'
   : `The Business may now ask in this tool and not enter. One new version of the running code serves the ${environment} environment; nothing was built, and every other setting was kept.`,
  ...(unchanged ? [] : [
   'Everybody is signed out, and every pass, agent key, connected app, open request and lasting yes given before has ended. Sign-in mail through Run Edit Run is off here.',
-  `Sign in ${owner ? `as ${owner} ` : ''}with your password, or with ${signin}. Then set your rules for agents and make your own agent's key at /agents, and look through the people, API keys and webhooks: those stay as they were.`]),
+  `Sign in ${owner ? `as ${owner} ` : ''}with your password or your own mail provider's link. ${signin} opens the tool too, but may not be enough to answer a request. Then set your rules for agents and make your own agent's key at /agents, and look through the people, API keys and webhooks: those stay as they were.`]),
  access === 'ask-with-words' ? 'The words of a waiting request, which can quote a customer, go to your Business through the helper on your computer. Your answer comes back the same way.'
   : 'No words of a waiting request leave the tool. Your Business shows how many wait, and you answer them here.',
  `Later deploys keep this. ${deploy} --business enter turns it off. A rollback in Cloudflare to a version from before it was on lets the Business in again.`];
