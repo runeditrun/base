@@ -21,6 +21,7 @@ import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
 import { activeWorker, deployedFingerprint } from './worker.mjs';
+import { requiredAccountName } from './account-name.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
 import { deploy } from './deploy.mjs';
 import { verifyHealth } from './health.mjs';
@@ -139,13 +140,7 @@ async function listedAfterCreate(api, kind, item, entry, {windowMs = LIST_WINDOW
 }
 /** Reads the account's workers.dev subdomain; no other provider request. */
 async function workerOrigin(provider, worker) {
-  const api = withScopeHints(provider);
-  let result;
-  try { result = await api.request('/workers/subdomain'); }
-  catch (error) { if (error.status === 404) throw new Error('workers-subdomain-missing'); throw error; }
-  assert(typeof result?.subdomain === 'string' && result.subdomain, 'workers-subdomain-missing');
-  assert(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(result.subdomain),'invalid-account-subdomain');
-  return `https://${worker}.${result.subdomain}.workers.dev`;
+  return `https://${worker}.${await requiredAccountName(withScopeHints(provider))}.workers.dev`;
 }
 export async function ownerTarget(api, {project, environment, statePath}) {
   const target = await ownerStateTarget(api,{project,environment,statePath});

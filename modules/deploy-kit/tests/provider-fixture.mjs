@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { hash } from '../validation.mjs';
 export function providerFixture({handlers = ['fetch','scheduled'], workersSettings} = {}) {
   const accountId = 'a'.repeat(32); const token = 'test-only-provider-token';
-  const state = {calls:[],writes:[],databases:[],buckets:[],queues:[],namespaces:[],settings:null,version:null,deployments:[],secrets:[],content:new Map(),subdomain:false,schedules:[],objects:new Map(),failSql:null,healthOverride:null};
+  const state = {calls:[],writes:[],databases:[],buckets:[],queues:[],namespaces:[],settings:null,version:null,deployments:[],secrets:[],content:new Map(),subdomain:false,schedules:[],objects:new Map(),failSql:null,healthOverride:null,accountName:'fixture-account',takenNames:[]};
   // Model the provider's detected-handler response at the network edge. Tests
   // can change this before any upload; Worker modules are inert upload bytes.
   state.uploadHandlers = structuredClone(handlers);
@@ -135,7 +135,14 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
       const consumer = {...body,consumer_id:queue[3] ?? randomUUID().replaceAll('-','')};row.consumers=[consumer];write(method,path,body);return ok(consumer);
     }
     if (path === '/workers/durable_objects/namespaces') return list(state.namespaces);
-    if (path === '/workers/subdomain') return ok({subdomain:'fixture-account'});
+    const refused = (status,code,message) => Response.json({success:false,errors:[{code,message}]},{status});
+    if (path === '/workers/subdomain' && method === 'PUT') {
+      if (state.takenNames.includes(body.subdomain)) return refused(409,10031,'Subdomain is not available');
+      // Cloudflare does not say that it refuses this for an account that has a name: the fixture replaces it, as the worst case.
+      state.accountName = body.subdomain; write(method,path,body); return ok({subdomain:state.accountName});
+    }
+    if (path === '/workers/subdomain') return state.accountName ? ok({subdomain:state.accountName}) : refused(404,10007,'workers.api.error.subdomain_not_found');
+    if (path.startsWith('/workers/subdomains/')) return state.takenNames.includes(path.split('/').at(-1)) ? refused(409,10031,'Subdomain is not available') : refused(404,10032,'Subdomain is available');
     if (path === '/workers/assets/upload') {write(method,path);return ok({jwt:'fixture-complete-jwt'});}
     const versionContent = /^\/workers\/workers\/[^/]+\/versions\/([^/]+)$/.exec(path);
     if (versionContent && method === 'GET' && url.searchParams.get('include') === 'modules') {

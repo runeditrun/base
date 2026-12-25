@@ -19,6 +19,7 @@ import { limitsForAccount, workerLimitsMessage } from './worker-limits.mjs';
 import { ownerTarget, ownerStateTarget, recordedOwnerTarget, ownerResources, ownerWorkerName, ownerPlan, ownerDeploy, ownerHealth, settleOwnerState, matchesPendingUpload, checkWorkerIdentity, sameDeployment, localOnlyBinding, withStateLock, readOwnerState, writeOwnerState, workerSettings, withScopeHints, unsettledSecret, assertSettledReceipt } from './owner.mjs';
 import { deploymentInspection } from './deployment-inspection.mjs';
 import { activeWorker, secretBindings } from './worker.mjs';
+import { requiredAccountName } from './account-name.mjs';
 import { ownerSecret } from './owner-secret.mjs';
 import { ownerTurnstile } from './turnstile.mjs';
 import { removalPlan, removeInstallation } from './installation-remove.mjs';
@@ -214,9 +215,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     assert(Array.isArray(rows), 'invalid-secret-list');
     let origin = target.origin ?? null;
     if (!origin && declaration.workersDev !== false) {
-      const {subdomain} = await api.request('/workers/subdomain');
-      assert(typeof subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain),'invalid-account-subdomain');
-      origin = `https://${target.worker}.${subdomain}.workers.dev`;
+      origin = `https://${target.worker}.${await requiredAccountName(api)}.workers.dev`;
     }
     // Older receipts do not distinguish an automatic fallback from a deliberate off.
     const provider = settings?.bindings?.find(row => row.name === 'MAIL_PROVIDER');

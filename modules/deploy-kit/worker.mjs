@@ -4,6 +4,7 @@ import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST, deployedCompatibilityFlags } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
+import { requiredAccountName } from './account-name.mjs';
 import { importDoor, importDoorValue, omittedPairingBindings } from './pairing-inputs.mjs';
 
 export async function activeWorker(api, worker) {
@@ -131,9 +132,7 @@ export async function uploadWorker(api, {plan,artifact,bindings,secrets,migratio
 export async function workerOrigin(api, worker, { enable = false, workersDev = true, window, host = worker } = {}) {
   let origin = null;
   if (workersDev) {
-    const result = await api.request('/workers/subdomain');
-    assert(typeof result.subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(result.subdomain),'invalid-account-subdomain');
-    host = `${worker}.${result.subdomain}.workers.dev`;
+    host = `${worker}.${await requiredAccountName(api)}.workers.dev`;
     origin = `https://${host}`;
   }
   const path = `/workers/scripts/${worker}/subdomain`;
