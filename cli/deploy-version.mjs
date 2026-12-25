@@ -10,6 +10,7 @@ import { withoutLocalSettings } from './local-env.mjs';
 import { RerError } from './errors.mjs';
 import { shared } from './shared.mjs';
 import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { ownerTargetFailure, providerFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 
 /* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID` keep the ownership record.
@@ -44,7 +45,9 @@ export async function versionOnlyDeploy(context) {
   } else {
    const saved = { ...process.env };
    try {
-    Object.assign(process.env, env);
+    // A version-only update keeps the pairing its Worker holds, so the hook gets no proof secret to bind.
+    const { [pairingProof]: _, ...hookEnv } = env;
+    Object.assign(process.env, hookEnv);
     // The hook builds and uploads by itself: it never sees the checkout's local settings.
     deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken },
      () => withDeployProgress(line => store.report(line), () => adapter.deploy({ ...context, input: {} }), putBack ? 'Putting back the recorded application version' : 'Updating the application version'));

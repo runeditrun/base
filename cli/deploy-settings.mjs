@@ -2,6 +2,7 @@ import { shared } from './shared.mjs';
 import { MAIL_INPUTS, withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 import { DOMAIN_MAIL_INPUT } from '../modules/deploy-kit/domain-mail-input.mjs';
 import { importDoor, pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 
 // What a deployment's declaration says each value is. A value prints in full only
 // when the declaration names it a non-secret setting: a declared var, the origin
@@ -29,7 +30,7 @@ export async function settingKinds({ declaration = {}, setupManifest, worker = f
  const publicTransport = new Set([importDoor, ...names(declaration.publicSettings), ...fields.filter(field => field?.kind === 'select').map(field => field.name)]);
  const publicBindings = secrets.filter(item => publicTransport.has(item?.binding) &&
   [item.binding, item.environment].every(name => name && !privateFields.has(name) && !credentialName(name)));
- const secret = new Set([...privateFields, ...pairedBindings, ...secrets.filter(item => !publicBindings.includes(item)).flatMap(item => [item?.binding, item?.environment])].filter(Boolean));
+ const secret = new Set([...privateFields, ...pairedBindings, pairingProof, ...secrets.filter(item => !publicBindings.includes(item)).flatMap(item => [item?.binding, item?.environment])].filter(Boolean));
  const open = new Set([...Object.keys(declaration.vars ?? {}), importDoor, declaration.originVar, declaration.publicOriginSetting, ...names(declaration.publicSettings), ...fields.filter(field => field?.kind !== 'secret').map(field => field?.name), ...publicBindings.flatMap(item => [item.binding, item.environment])].filter(name => name && !secret.has(name)));
  // Public names never exempt a credential-shaped value from masking.
  const shown = (key, value) => open.has(key) && !pairedBindings.includes(key) && typeof value === 'string' && !credentialValue(value);

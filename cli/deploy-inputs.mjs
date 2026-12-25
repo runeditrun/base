@@ -7,6 +7,7 @@ import { loginCredentials, currentLogin } from '../modules/deploy-kit/cloudflare
 import { withCloudflareLogin } from './cloudflare-login.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { savedPairing, withSavedPairing } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { givenProof, proofInput, withPairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
@@ -47,7 +48,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  const env = { ...process.env }, supplied = [];
  const values = await readFileSettings(root, options, localOnlyKeys);
  Object.assign(env, values);
- Object.assign(env, loginCredentials(env));
+ Object.assign(env, loginCredentials(env), givenProof());
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
   const { answers, email, name, callerEnv, postalAddress } = answerInput;
@@ -158,6 +159,8 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
  let fromSaved = [];
  if (options.unpair) (await import('./deploy-pairing.mjs')).unpairInputs(env);
+ // Checked before the saved pairing fills in lines the caller left out.
+ else if (!options.remove) proofInput(env);
  if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const file = savedSecretsFile(options.environment ?? 'production');
@@ -190,7 +193,8 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   }
  }
  Object.assign(process.env, env);
- try { return await withSavedPairing(fromSaved, () => run(redaction, saved, declared)); }
+ // The kit gets the pairing's proof secret from deployEnvironment; no child process of this command inherits it.
+ try { return await withSavedPairing(fromSaved, () => withPairingProof([process.env], () => run(redaction, saved, declared))); }
  catch (error) {
   if (typeof error?.message === 'string') error.message = redaction.redact(error.message);
   if (typeof error?.pendingReason === 'string') error.pendingReason = redaction.redact(error.pendingReason);

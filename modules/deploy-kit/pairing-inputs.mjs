@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+// The trust a pairing gives, all of it public. Its one secret, where it has one, is in pairing-proof.mjs.
 export const pairedBindings = Object.freeze([
   'RER_OWNER_CLAIM_ISSUER',
   'RER_OWNER_CLAIM_INSTALLATION_ID',

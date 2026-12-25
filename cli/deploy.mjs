@@ -40,6 +40,7 @@ import { deployPlanLines, rerSuppliedSecrets, withSecretSources } from './deploy
 import { removalPlanLines, saveBeforeRemoval } from './deploy-remove.mjs';
 import { deployCrons } from './scheduled.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingTrust } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { endBusinessPolicy } from './deploy-pairing.mjs';
 import { pairCommand, pairingHalfFinished, pairingOutcome, pairingRefusal, unpairingOutcome, unpairingRefusal } from './pairing-report.mjs';
@@ -229,7 +230,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
     const { bindings } = result, door = bindings.includes(importDoor) ? ` with ${importDoor}=${pairingDoor(declaration, env, again)}` : '';
     await savePairing(root, environment, pairingTrust(env));
     if (result.unchanged) store.report(`This environment's Worker already holds this Business pairing${door}: no new version was made, and hosted readiness was verified.`, { names: bindings });
-    else store.report(`Applied the Business pairing (${pairedBindings.join(', ')})${door} to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps these lines in ${savedSecretsFile(environment)} (private; Git ignores it). To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: bindings });
+    else store.report(`Applied the Business pairing (${bindings.filter(name => name === pairingProof || pairedBindings.includes(name)).join(', ')})${door} to this environment's Worker as one new version of the code it already runs: nothing was built or migrated, every other setting was kept, and hosted readiness was verified. A later deploy keeps the pairing by itself; rer also keeps ${env[pairingProof] ? `these lines but ${pairingProof}` : 'these lines'} in ${savedSecretsFile(environment)} (private; Git ignores it).${env[pairingProof] ? ` ${pairingProof} is a secret only the Worker holds.` : ''} To take the tool off its business, deploy with --unpair and without these lines in the --env-file.`, { names: bindings });
     for (const line of pairingOutcome(result, { again })) store.report(line);
     return { paired: true, complete: result.answered, bindings, ...(result.ended.length ? { ended: result.ended.map(({ installationId }) => installationId) } : {}), deployed: false };
    }

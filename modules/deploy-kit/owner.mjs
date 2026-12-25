@@ -31,6 +31,7 @@ import { keepsOtherBindings, keepsMailGrant, copyMessage, undeployedCopy, sameSc
 import { publicOrigin } from './public-origin.mjs';
 import { importDoor, importDoorSource, ownerPairingInputs, ownerPairingSettings, pairedBindings, pairingAddress, pairingTrustSource, validateImportDoorDefaults } from './pairing-inputs.mjs';
 import { retainPairing } from './retained-pairing.mjs';
+import { pairingProof, plannedProof, proofInput, proofMark, recordProof, validProofMark } from './pairing-proof.mjs';
 import { deletedTrust, forgetPairing, redeployedNote, redeployedVersion, settingsAdoptionNote, settingsSuccessor, unpairedNote, unpairedWorker, unpairingNote, wentBack } from './owner-settings.mjs';
 import { freePlanNotice, limitsForAccount } from './worker-limits.mjs';
 import { declaredAt } from './plan-refusal.mjs';
@@ -226,7 +227,8 @@ export function ownerPlan(target, declaration, artifact, { localOnlyKeys = [], e
   const local = localOnlyBinding(declaration, localOnlyKeys);
   if (local) throw refuse('local-only-binding', 'binding', local);
   assert(declaration.project === undefined || declaration.project === target.project, 'owner-project-mismatch');
-  const declared = (declaration.secrets ?? []).filter(item => !retiredSecrets.includes(item.binding));
+  // The pairing's proof secret goes with the pairing, never with a tool's own declared secrets (pairing-proof.mjs).
+  const declared = (declaration.secrets ?? []).filter(item => !retiredSecrets.includes(item.binding) && item.binding !== pairingProof);
   if (Object.hasOwn(publicDefaults,importDoor)) validateImportDoorDefaults(declared, publicDefaults);
   const pairing = ownerPairingInputs(env, declared);
   const vars = {...(declaration.vars ?? {}), ...pairing.vars};
@@ -288,7 +290,10 @@ export async function readOwnerState(path, target) {
     && (pending.repeatVersionId === undefined || uuid(pending.repeatVersionId))
     && (pending.copy === undefined || /^[0-9a-f]{32}$/.test(pending.copy))
     && (pending.names === undefined || validSecretNames(pending.names) && !pending.names.some(name => pending.bindings.includes(name)))
-    && (pending.vars === undefined || pending.present === true && pending.copy !== undefined && plainChange(pending.vars, pending.bindings)), 'invalid-owner-state');
+    && (pending.ownerProof === undefined || pending.vars !== undefined && pending.bindings.includes(pairingProof) && validProofMark(pending.ownerProof))
+    && (pending.vars === undefined || pending.present === true && pending.copy !== undefined && plainChange(pending.vars, plainNames(pending))), 'invalid-owner-state');
+  assert([undefined,null].includes(state.pendingUpload?.ownerProof) || validProofMark(state.pendingUpload.ownerProof), 'invalid-owner-state');
+  assert(state.ownerProof === undefined || validProofMark(state.ownerProof), 'invalid-owner-state');
   assert(state.mailOff === undefined || typeof state.mailOff === 'boolean', 'invalid-owner-state');
   // When a health check first passed at this installation's address.
   assert(state.addressAnsweredAt === undefined || Number.isFinite(Date.parse(state.addressAnsweredAt)), 'invalid-owner-state');
@@ -366,16 +371,19 @@ export async function workerSettings(api, worker) {
 // A plain change (`vars`: the Business pairing's public trust and the import switch given with it, pairing-inputs.mjs) binds each name as a Worker variable with
 // its value, as a full deploy would: the receipt records them in its config's variables, no longer as secrets. The names
 // it can leave out are those of a pairing that ends, its trust and the installer key of its Business: they are taken off.
+// So is the proof secret of a pairing that had one; a pairing that brings one binds it as a secret on the same copy, and the
+// change names it by its mark (`ownerProof`, pairing-proof.mjs), never by its value.
 export const installerKeys = 'RER_AGENT_INSTALLER_KEYS';
+const plainNames = ({bindings, ownerProof}) => ownerProof === undefined ? bindings : bindings.filter(name => name !== pairingProof);
 const plainChange = (vars, bindings) => Boolean(vars) && typeof vars === 'object' && !Array.isArray(vars)
-  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => (name === installerKeys || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
+  && Object.keys(vars).every(name => bindings.includes(name)) && bindings.every(name => ([installerKeys, pairingProof].includes(name) || pairedBindings.includes(name)) && !Object.hasOwn(vars, name) || typeof vars[name] === 'string' && vars[name].trim());
 // A change that takes the whole trust off ends the pairing.
 const endsPairing = ({vars, bindings}) => Boolean(vars) && pairedBindings.every(name => bindings.includes(name) && !Object.hasOwn(vars, name));
 const plainBound = (version, vars, bindings) => bindings.every(name => {
   const rows = version?.resources?.bindings?.filter?.(row => row?.name === name);
   return Object.hasOwn(vars, name) ? rows?.length === 1 && rows[0].type === 'plain_text' && rows[0].text === vars[name] : rows?.length === 0;
 });
-export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor, vars}, renewedClaim = false) {
+export function recordSecretChange(state, current, {bindings, present, mailOff, importDoor:expectedDoor, vars, ownerProof}, renewedClaim = false) {
   // A native uploader's receipt (a seed's own deploy hook, native-upload.mjs) records no config: its hook binds every
   // setting from its inputs at each deploy, so there is no recorded variable to move. What such a receipt can prove is
   // still checked: the change's Worker version (settlePendingSecret), the import door on that version (below), and
@@ -389,6 +397,7 @@ export function recordSecretChange(state, current, {bindings, present, mailOff, 
   if (vars && bindings.includes(installerKeys)) delete state.installerKey;
   if (vars && Object.keys(vars).some(name => pairedBindings.includes(name))) delete state.unpaired;
   if (endsPairing({vars, bindings})) forgetPairing(state);
+  if (bindings.includes(pairingProof)) recordProof(state, ownerProof);
   if (vars && Array.isArray(state.receipt.secrets)) state.receipt.secrets = state.receipt.secrets.filter(name => !bindings.includes(name));
   if (bindings.includes(importDoor)) {
     // Earlier pending changes did not save the public default restored by an unset.
@@ -489,8 +498,9 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (await pendingSuccessor(api, worker, state, preflight) !== live.versionId) return false;
   if (copy && (live.version?.annotations?.['workers/message'] !== copyMessage(copy) || !await sameScript(api, worker, state.receipt.provider, live))) return false;
   const rows = await api.request(`/workers/scripts/${worker}/secrets`);
-  const names = secretNames(rows), {bindings, present, vars} = state.pendingSecret;
-  if (!names || bindings.some(binding => names.includes(binding) !== (present && !vars)) || vars && !plainBound(live.version, vars, bindings)) return false;
+  const names = secretNames(rows), {bindings, present, vars, ownerProof} = state.pendingSecret;
+  const secret = binding => binding === pairingProof ? ownerProof !== undefined : present && !vars;
+  if (!names || bindings.some(binding => names.includes(binding) !== secret(binding)) || vars && !plainBound(live.version, vars, plainNames(state.pendingSecret))) return false;
   const priorNames = await pendingSecretNames(api, worker, state);
   const otherNames = names.filter(name => !bindings.includes(name));
   if (!priorNames || priorNames.length !== otherNames.length || !priorNames.every(name => otherNames.includes(name))) return false;
@@ -630,7 +640,10 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   if (await settlePendingSecret(api, target.worker, state, {preflight:true, notice:onProgress})) await save();
   await checkServiceWorkers(api, plan);
   const priorWorker = await checkOwnedWorker(api, plan.worker, state, save, {adoptSettings:true,notice:onProgress});
-  plan = retainPairing(plan, priorWorker, state.receipt, target.environment);
+  plan = retainPairing(plan, priorWorker, state.receipt, target.environment, proofInput(env) !== undefined);
+  // The Worker runs an upload this record never finished: its proof secret is the one that upload set or left out.
+  if (state.pendingUpload?.ownerProof !== undefined && matchesPendingUpload(state.pendingUpload, priorWorker)) recordProof(state, state.pendingUpload.ownerProof);
+  const ownerProof = plannedProof({env, live:priorWorker, state}), proofSet = ownerProof?.value === undefined ? null : proofMark(ownerProof.value);
   // As in ownerPlan: a pairing setting bound as a variable is no longer one of the declared secrets.
   declaredSecrets = declaredSecrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(plan.vars,binding));
   let pageWorker = plan.publicWorker ? await checkPublicWorker(api, plan.publicWorker.worker, state, save) : null;
@@ -734,6 +747,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
       if (!current && !state.receipt) state.pendingUpload.firstClaim = firstClaimIntent(metadata, fingerprint, ownerEmailField, ownerTokenField);
       state.pendingUpload.domainMail = domainMailConfig(plan);
       state.pendingUpload.importDoor = uploadedDoor(metadata);
+      if (ownerProof) state.pendingUpload.ownerProof = proofSet;
       try { await save(); }
       catch (error) { throw recordDeployFailure(error,{step:'save Worker upload intent'}); }
       sentUpload = true;
@@ -774,7 +788,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   }};
   const receipt = await deploy({api:observed, plan, artifact, artifactSha256:hash(artifact), previousReceipt:state.receipt ?? undefined, pendingUpload:state.pendingUpload, resumeOnly, repeatOnly,
     // Migrations run inside this run's state lock: no other deploy of this install is running.
-    createResources:false, uploadWithoutReceipt:true, locked:true, newAddress:fresh, env, fetch, healthOptions, readiness, declaredSecrets, onProgress, provision, onResources,
+    createResources:false, uploadWithoutReceipt:true, locked:true, newAddress:fresh, env, fetch, healthOptions, readiness, declaredSecrets, ownerProof, onProgress, provision, onResources,
     onReceipt: async candidate => {
       const decision = candidate.config.send_email ? false : recordsProvider ? providerInput === 'none' : state.mailOff ?? (!exists || automaticMail ? false : undefined);
       const offChanged = state.mailOff !== decision;
@@ -795,6 +809,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
         const next = {...state, receipt:candidate};
         delete next.pendingUpload;
         delete next.pendingSecret;
+        if (ownerProof) recordProof(next, proofSet);
         if (pairedBindings.some(name => candidate.config.vars?.[name] !== undefined || candidate.secrets.includes(name))) delete next.unpaired;
         try { await writeOwnerState(statePath, next); }
         catch (error) { throw recordDeployFailure(error,{step:'save deployment receipt'}); }

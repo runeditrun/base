@@ -1,6 +1,7 @@
 import { hash, identifier, stable, uuid } from './validation.mjs';
 import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { pairedBindings } from './pairing-inputs.mjs';
+import { pairingProof, recordProof } from './pairing-proof.mjs';
 
 export const settingsAdoptionNote = 'settings-only change adopted';
 export const unpairedNote = 'the Business trust was deleted in Cloudflare, so this tool is no longer paired; nothing else changed and it carries on without it. Run rer deploy --unpair once: it ends the rules for agents that Business left in the tool';
@@ -105,7 +106,7 @@ export async function settingsSuccessor(api, worker, state, live) {
 function trustGone(before, after, fingerprint) {
   if (!Array.isArray(before) || !Array.isArray(after)) return null;
   const names = new Set(after.map(row => row?.name)), gone = before.filter(row => !names.has(row?.name));
-  if (!gone.length || !gone.every(row => pairedBindings.includes(row?.name))) return null;
+  if (!gone.length || !gone.every(row => row?.name === pairingProof || pairedBindings.includes(row?.name))) return null;
   const kept = bindingSnapshot(before.filter(row => names.has(row?.name)),fingerprint);
   return kept && kept === bindingSnapshot(after,fingerprint) ? gone : null;
 }
@@ -120,8 +121,8 @@ export async function deletedTrust(api, worker, state, live) {
   if (!anchor) return null;
   const path = `/workers/scripts/${worker}/versions`;
   const since = (await api.request(path))?.items?.map(row => row?.id) ?? [], at = since.indexOf(provider.versionId);
-  // Each step deletes at least one of the five.
-  if (at < 1 || at > pairedBindings.length || since[0] !== live.versionId) return null;
+  // Each step deletes at least one of the five, or the proof secret that goes with them.
+  if (at < 1 || at > pairedBindings.length + 1 || since[0] !== live.versionId) return null;
   let before = anchor;
   for (const id of since.slice(0,at).reverse()) {
     const after = id === live.versionId ? live.version : await versionEvidence(() => api.request(`${path}/${id}`));
@@ -181,6 +182,7 @@ export function forgetPairing(state) {
   }
   if (Array.isArray(receipt.secrets)) receipt.secrets = receipt.secrets.filter(name => !pairedBindings.includes(name));
   delete state.installerKey;
+  recordProof(state);
   state.unpaired = true;
 }
 

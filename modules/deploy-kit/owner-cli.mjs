@@ -36,6 +36,7 @@ import { publicOrigin } from './public-origin.mjs';
 import { pairingMove, unfinishedPairing } from './pairing-move.mjs';
 import { ownerEndPolicy } from './pairing-policy.mjs';
 import { pairingEnd } from './pairing-end.mjs';
+import { pairingProof, proofInput } from './pairing-proof.mjs';
 import { hasPairingTrust, importDoor, ownerPairingInputs, pairedBindings, pairingInputs, pairingTrust } from './pairing-inputs.mjs';
 import { switchableDefaults } from '../../cli/deploy-settings.mjs';
 import { uploadMinKBps } from './upload-timeout.mjs';
@@ -149,7 +150,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     const plan = ownerPlan({project:declaration.project,environment:values.environment,worker,origin:`https://${worker}.example.invalid`},declaration,artifact,planOptions);
     if (command === 'local-plan') for (const item of plan.d1) validateDatabaseMigrations(item);
     const deployVersion = deployVersionBinding(artifact.source);
-    const pairingSettings = Object.keys(pairingInputs(env));
+    const pairingSettings = [...Object.keys(pairingInputs(env)), ...(proofInput(env) ? [pairingProof] : [])];
     // Show the released version beside the names. Other settings and migration SQL stay local.
     // Return before constructing a provider client or resolving an account.
     if (command === 'local-plan') return {ok:true,dryRun:true,deployed:false,plan:{
@@ -249,14 +250,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   if (command === 'end-policy') return {ok:true,...await ownerEndPolicy({api,target,statePath,settle})};
   if (command === 'pair') {
     // The Business pairing app.pair gives (its five trust settings, all public) bound as Worker variables on a copy of the
-    // live version, as a full deploy would bind them: no build, no migrations, every other setting kept. The import door
-    // changes with them only when the caller names it; otherwise it keeps what the installation holds. `--end` names each
-    // other pairing the owner agreed to end (pairing-move.mjs).
+    // live version, with the proof secret of a pairing that has one (pairing-proof.mjs), as a full deploy would bind them:
+    // no build, no migrations, every other setting kept. The import door changes with them only when the caller names it;
+    // otherwise it keeps what the installation holds. `--end` names each other pairing the owner agreed to end (pairing-move.mjs).
     const absent = pairedBindings.filter(name => typeof env[name] !== 'string' || !env[name].trim());
     if (absent.length) { const error = new Error('missing-pairing-setting'); error.resource = absent.join(', '); throw error; }
     const {vars, doorSource} = ownerPairingInputs(env, Array.isArray(declaration.secrets) ? declaration.secrets : []);
     const changes = [...pairedBindings, ...(doorSource === 'explicit' ? [importDoor] : [])].map(binding => ({binding, value:vars[binding], plain:true}));
-    const pairing = pairingMove({given:env,originVar:declaration.originVar,targetOrigin:target.origin,agreed:values.end,granted:Boolean(process.env.RER_BUSINESS_GRANT)});
+    const pairing = {proof:proofInput(env), ...pairingMove({given:env,originVar:declaration.originVar,targetOrigin:target.origin,agreed:values.end,granted:Boolean(process.env.RER_BUSINESS_GRANT)})};
     return {ok:true,...await ownerSecret({api,target,statePath,changes,pairing,expectedProvider,fetch,healthOptions,settle,signal,notice}).catch(error => {
       if (error.secretChange || pairing.finishing()) error.pairingUnfinished = pairing.others().length ? pairing.others() : undefined;
       throw api.annotateFailure(error,'secrets');

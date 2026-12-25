@@ -35,6 +35,7 @@ import { settingKinds } from './deploy-settings.mjs';
 import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
 import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { keepHookPairing } from './deploy-pairing.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { loginCredentials } from '../modules/deploy-kit/cloudflare-login.mjs';
@@ -268,7 +269,9 @@ async function deployScoped(context) {
    observedClaims = claims;
    const saved = { ...process.env };
    try {
-    Object.assign(process.env, env);
+    // The pairing's proof secret stays here: rer binds it itself once the hook is done.
+    const { [pairingProof]: _, ...hookEnv } = env;
+    Object.assign(process.env, hookEnv);
     // The hook builds and uploads by itself: it never sees the checkout's local settings.
     deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken: context.operationToken },
      () => runHook({ ...context, input: ownerInput.input, linkDependencies: async (origin, token) => link(token, origin) }));
@@ -304,6 +307,14 @@ async function deployScoped(context) {
     store.report(unsentSecretsLine(unsent, path));
     step = 'verify updated deployment';
     state = await inspect(origin);
+   }
+   if (!options.dryRun && env[pairingProof]?.trim()) {
+    if (!state) store.report(`${pairingProof} was not bound: this deploy hook keeps no rer deployment record, so rer cannot add a secret to its Worker. The Business cannot tell this tool from another server at its address.`, { names: [pairingProof] });
+    else {
+     step = 'bind the proof secret of the Business pairing';
+     await command('pair');
+     state = await inspect(origin);
+    }
    }
    claimed = claims.at(-1)?.outcome;
    step = 'wait for the deployed source';

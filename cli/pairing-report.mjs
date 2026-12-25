@@ -52,7 +52,7 @@ export function unpairingRefusal(error, { deploy, signin }) {
   'owner-signin-ambiguous': 'More than one database of this tool holds sign-in links, so rer cannot tell which one signs you in. Sign in first without the Business.',
  }[error.message];
  if (why) return refuse(`Nothing was changed: --unpair first makes sure that you can sign in without the Business. ${why}
-To end the Business's access at once, whatever the sign-in does, delete ${pairedBindings.join(', ')} from this Worker's variables in Cloudflare. The tool runs on without them, and the next ${deploy} recognises that.`);
+To end the Business's access at once, whatever the sign-in does, delete ${pairedBindings.join(', ')} from this Worker's variables in Cloudflare. The tool runs on without them, and the next ${deploy} recognises that and takes off what is left.`);
 }
 
 /** What `--unpair` did, and how the owner comes in from now on. */
