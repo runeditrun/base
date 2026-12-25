@@ -38,14 +38,11 @@ test('temporary and quoted trigger names, comments and unterminated-final-semico
   db.exec(sql);
   db.exec('INSERT INTO source VALUES (4); UPDATE source SET value = 9;');
   assert.equal(db.prepare('SELECT value FROM audit').get().value, 9);
-});
-
-test('control words inside quoted identifiers and strings remain ordinary application data', t => {
-  const db = database(t);
-  const sql = `CREATE TABLE "BEGIN" ([COMMIT] TEXT, \`ROLLBACK\` TEXT, "quote"";END" TEXT);
+  // Control words inside quoted identifiers and strings are ordinary application data too.
+  const words = `CREATE TABLE "BEGIN" ([COMMIT] TEXT, \`ROLLBACK\` TEXT, "quote"";END" TEXT);
     INSERT INTO "BEGIN" VALUES ('ATTACH; VACUUM; SAVEPOINT; DETACH', 'END; RELEASE', 'it''s -- a /* literal */');`;
-  validate(sql);
-  db.exec(sql);
+  validate(words);
+  db.exec(words);
   assert.equal(db.prepare('SELECT [COMMIT] FROM "BEGIN"').get().COMMIT, 'ATTACH; VACUUM; SAVEPOINT; DETACH');
 });
 
@@ -298,6 +295,18 @@ test('CASE END distinguishes keyword identifiers (a column, a result alias) from
   validate(aliasSql);
   aliasDb.exec(aliasSql);
   assert.equal(aliasDb.prepare('SELECT CASE WHEN 1 THEN 2 END END').get().END, 2);
+
+  // BEGIN in a trigger name or header operand is not the body boundary either.
+  const beginDb = database(t);
+  const beginSql = `CREATE TABLE source(value, begin); CREATE TABLE audit(value);
+    CREATE TRIGGER begin AFTER INSERT ON source
+      WHEN CASE WHEN NEW.value THEN NEW.begin END
+      BEGIN INSERT INTO audit VALUES (NEW.value); END;
+    INSERT INTO source VALUES (3, 1);`;
+  validate(beginSql);
+  beginDb.exec(beginSql);
+  assert.equal(beginDb.prepare('SELECT value FROM audit').get().value, 3);
+  assert.throws(() => validate(`${beginSql} COMMIT;`), /unsafe-migration-control/);
 });
 
 test('END after OVER names a window: it cannot close an unfinished CASE, and with its own CASE terminator it executes; OVER stays an operand as a column or named window', t => {
@@ -355,17 +364,4 @@ test('exact ledger tokens stay reserved as data SQLite would return, as virtual-
       assert.throws(() => validate(query), /unsafe-migration-control/);
     }
   }
-});
-
-test('BEGIN in a trigger name or header operand is distinct from the body boundary', t => {
-  const db = database(t);
-  const sql = `CREATE TABLE source(value, begin); CREATE TABLE audit(value);
-    CREATE TRIGGER begin AFTER INSERT ON source
-      WHEN CASE WHEN NEW.value THEN NEW.begin END
-      BEGIN INSERT INTO audit VALUES (NEW.value); END;
-    INSERT INTO source VALUES (3, 1);`;
-  validate(sql);
-  db.exec(sql);
-  assert.equal(db.prepare('SELECT value FROM audit').get().value, 3);
-  assert.throws(() => validate(`${sql} COMMIT;`), /unsafe-migration-control/);
 });
