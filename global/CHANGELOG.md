@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.2.283
+
+What is new for you:
+
+- **A tool stays with its Business.** A plain `rer deploy` keeps the pairing that the running tool holds, also from another checkout, and says "Kept the Business pairing". Before, it could drop the pairing without a word. When rer cannot read the pairing for certain, it stops before anything is sent.
+- **Leaving a Business on purpose.** `rer deploy --unpair` ends the access of the Business without a build. It installs nothing from the folder. Only the five trust settings and the installer key they brought go. It first makes sure that you can sign in without the Business; if not, it changes nothing and says how to get a way in. It then ends the rules for agents that the Business left in the tool, so the tool's own rules apply at once and your own agents keep working. Data, the import setting, the tool's own policy, its Pause and its agent keys stay. Check the rules at `/agents`. Run it once too for a tool that left its Business earlier and now refuses your agents, and after you deleted the trust settings in Cloudflare yourself.
+- **Moving to another Business.** `rer deploy --pair` with another Business's lines first changes nothing. It says what ends and what stays, and names the command that agrees: the same one with `--end-business INSTALLATION_ID`. The old Business's keys, sign-ins, agent policy, lasting yeses and waiting requests end in the tool. Records, people, opt-outs and your own agent keys stay. An interrupted move is finished by the same command. `--pair` also follows a tool to its own new address.
+- **Going back.** `rer deploy --put-back` now also goes back across a release that added database steps or first bound the Business grant. The database and its rows stay as they are. An added step must only add tables, columns or plain indexes, or be listed as reviewed by that release; anything else is refused before a change. You can go back, forward and back again when this version made each of those steps. When somebody activated the earlier version in Cloudflare itself, the same command records it without deploying again. Do not edit the deployment record or put an older copy back.
+- **Updating.** A paired tool with an installer job updates on the company's own Cloudflare login again, on workers.dev and on its own domain, without a grant. When Cloudflare is busy, a deploy reads again and never sends a change twice. When Cloudflare did not confirm an upload, the same deploy run again finishes it. A refusal says why and what to do next.
+- **Removing a tool.** `rer deploy --remove --dry-run` lists what would go. `--remove` first saves a checked copy of every database that holds rows, in `exports/`, and keeps the generated secrets that such a copy needs. When a database cannot be copied, or a bucket holds files, it deletes nothing and says how to save it. `--yes` deletes all the same.
+- **Answering a request.** Open on a waiting request in the Business stands you, signed in, at that request in the tool. Where the Business offers it, you can also read the whole request on Today and answer there; each answer counts once, and only for exactly what you saw. The pages show every word of a request, name the kind of record a read is for, and put the yes to one request before the lasting yes.
+- **A yes holds for what you saw.** It is no longer lost because a number moved a little while the request waited. It still ends when an amount of money, the words, the recipient or the kind of action changes. An approved read ends when something added later could change what it means. A tool can say until when a request is of use. A yes that came too late says so, and that nothing was done.
+- **Requests that can no longer run close with their reason**: when an agent was stopped, when no editor is left to answer, or when the answer is too large to keep. After one yes to several requests you read which ones ran and why one did not.
+- **A lasting yes ends with its giver's ownership.** Every owner sees who gave it. After you take one back, the pages and the agent's answers now say that company policy or a newer lasting yes can still decide the next one. Before, they promised that the next one always asks.
+- **Recent activity** shows when a request was asked, who answered it, and which lasting yes or rule let a send go without asking. Stopping a key or an agent, Pause and Resume are there too.
+- **The policy form and the page for keys.** The plain choices stay after a save, a save changes only what you changed, and it keeps the first ask before a new kind of letter. "Allow all without asking" is an answer of its own. Each key says what it can and cannot do now. The key page can mail its link again, and offers your owner key where no mail comes.
+- **Stops travel between your tools.** A tool that writes letters can take the new `modules/company-stops`. When a person says stop to one tool, an agent carries it to the others and the mail relay hears it. Bills, receipts, codes and appointments still go. A letter waits when the relay's answer cannot be read.
+- **Restoring an older backup** with `rer import --journal LATER` no longer brings an erased person back, and keeps the stops and withdrawals heard since. What looks like a stop and did not come over is named, so check it before you write to anyone. An interrupted restore changes no record.
+- **Imports.** A record that somebody changed in the tool stays as it is and is listed as kept. An earlier file brought in after a newer one keeps the newer values. A large import can be undone; one whose undo could never fit is refused before its first record.
+- **People.** A removed team member can be invited again and keeps their history. Only an owner can take the display name of an owner. Erasing somebody also clears reviews that name them, and a very large saved answer cannot stop it.
+- **On your computer.** `rer setup` keeps the mail provider you saved, and the page of a local copy says that it sends no email. `rer doctor` names a database without tables and a missing or unclaimed owner. `rer export` and `rer import` take `--environment NAME` for a hosted tool and `--session-file` from outside the checkout. Connect ends with which rer the background helper runs and what changed.
+- **Outgoing connections.** The egress service verifies TLS with rustls 0.23.46, and refuses a destination whose certificate depends on a distrusted emSign key.
+
+The manager harness:
+
+- It wakes only for what is new, starts fewer sessions, and goes on by itself after a plan's limit or a signed-out account. A "Not now" or "it is done" that you press while a session runs is not lost.
+- It aims for two or three decisions a day from you, words each so that yes and no mean the buttons, puts an ordinary recommendation on Today with the reason, and never takes silence for a yes.
+- It brings its daily brief to your Today and reports a company's own numbers where the Business takes them. After a lost reply it reads what was saved before it writes again, and a later session of the same day can correct the brief.
+- It keeps the same action when it asks again. After a long wait it reads its direction, the open requests, their answers and Stop again before it acts.
+- It starts one more session when you connect a tool in the same moment as you answer a question. Before, the connection could wait for the next planned session.
+- A customer who waits is not forgotten when a tool was away for a moment.
+- Before every reply to a customer, drafts included, it reads the conversation and your current rules again.
+- Before it changes a hosted tool, it checks the signed update and the way back. It tells you unasked, on Today and in the next brief, about a fault that could have let something go out without your yes, and it leaves customers' details out of its reports.
+- It stays out of other Claude sessions on your computer, and turns the help desk's away message off itself during setup.
+- It starts no session for our releases: they come at the end of one session a week. A published fault wakes it only when it hits every company on that version.
+- It starts within about a minute when a customer writes to the help desk.
+- When messages in a Zendesk or Freshdesk that you keep are all that woke it, it answers them in a small session of its own, for far less of your plan. Each answer is still a draft for a person. Where a message needs more, the same session goes on as the full manager.
+
+What it asks of you:
+
+- Run `rer update` on the computer that deploys, and deploy with `rer`, not with the version a tool pins (`pnpm exec rer`). That is enough for the deploy commands above and for a restore on that computer. For `rer export` and `rer import` with `--environment`, a tool also takes the new pin. So does a tool with a deploy hook of its own, and a tool that carries `scripts/base-cli` refreshes that copy.
+- On a computer that runs your manager, run Connect again in a window of your own. It updates the background helper and its harness; your files stay as they are.
+- For the pages and the agent's side, a tool takes the modules in its own next release: `modules/agent-door`, `modules/operator-auth`, `modules/owner-claim`, `modules/deploy-kit`, `modules/import-kit`, `modules/business-settings`, `modules/mail`, `modules/demo`, and `modules/portability` with `modules/erasure`, each whole and all together. What a tool may add is in `modules/agent-door/ADOPTING.md`. Only `modules/company-stops` brings a migration; a tool that already keeps stops stays with its own for now.
+- Update rer before a tool's archive policy names `contactStops`: an older rer refuses that policy.
+- A tool that turns on `checkpoint` cannot load archives made before an access was ended. Make a new one afterwards. The reference app has it on.
+- The egress service has to be deployed again, and a tool that pins it in a `grant` takes the new deployment receipt and is deployed again too.
+
+What does not work, or is not known:
+
+- `--put-back` was proven against a stand-in for Cloudflare. Cloudflare itself may refuse with error 10220 when the older version lacks a secret. Then the newer version keeps serving and nothing is changed; put the earlier code back in a new commit that keeps the migration files, and deploy that.
+- When 0.2.282 took a tool back, or made the deploy after that, a second `--put-back` is still refused (`put-back-settings-unverified`) and changes nothing, because 0.2.282 kept no proof of the settings. Update rer before you go back the first time. The next release you deploy with this version can be taken back again.
+- `--put-back` still refuses the update that first bound the Business's signing key, a second added secret, and a database step that does more than add and is not listed as reviewed.
+- For a tool with a page Worker of its own (`publicWorker`), `--unpair` takes three commands. The first takes the Business off the app and ends with exit 4. A plain `rer deploy` then takes it off the page Worker, which trusts the Business until then, and installs what stands in the folder. `--unpair` once more ends the rules.
+- `--unpair` refuses a tool whose deploy hook keeps a record of its own, and changes nothing. Delete the five trust settings in Cloudflare on every Worker of the tool; its hook then has to clear the rules (`modules/deploy-kit/README.md`).
+- After a move, revoke the Cloudflare token the old Business held: with it, it can still write to the tool's database. People it added keep their accounts.
+- Cloudflare does not export a database that has full-text search tables, so `--remove` cannot save it. The tool answers no visits while Cloudflare copies a database.
+- `--journal` works only on your computer, not for a hosted import. An erasure that was recorded nowhere cannot be told from an ordinary edit; the result counts such rows by table.
+
+To undo this release:
+
+- Use rer 0.2.282 and, in a tool, put the earlier module files back. No record changes. Finish an interrupted `--put-back`, `--unpair` or move with this version first.
+- A plain deploy with 0.2.282 needs the pairing file again (`--env-file`), or the tool leaves its Business. 0.2.282 cannot go back across added database steps.
+- A tool that took `modules/company-stops` keeps that migration file and its table: a deploy refuses a database that holds a migration the checkout lacks. Take `contactStops` out of the archive policy.
+- What `--unpair` or a move ended stays ended. A tool that moved goes back by pairing with the first Business again.
+- An earlier door answers a repeat of a call made under this one with `idempotency_conflict` and does nothing again. Today has no answers for it; you answer in the tool as before.
+- A background helper that this version updated keeps running, but Connect of 0.2.282 cannot start it again once it is stopped.
+
 ## 0.2.282
 
 - A backup made before somebody was erased still loads. The erased person stays out, and the import says how many records and files it left out. The rows of every table keep their order.
