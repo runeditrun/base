@@ -7,7 +7,7 @@ import { settingKinds } from './deploy-settings.mjs';
 import { main as owner } from '../modules/deploy-kit/owner-cli.mjs';
 import { deployDiagnostic, providerFailure, providerText, ownerTargetFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 import { workerReplacementRecovery } from '../modules/deploy-kit/owner-settings.mjs';
-import { secretChangeMessage } from './deploy-secret-error.mjs';
+import { secretChangeMessage, workersScopeMessage } from './deploy-secret-error.mjs';
 import { savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
 import { OPERATOR_AS } from '../modules/deploy-kit/member-signin.mjs';
 import { SMOKE_AS, SMOKE_EMAIL } from '../modules/deploy-kit/smoke-account.mjs';
@@ -109,6 +109,7 @@ function failure(error, { environment, deploy, putBack, again, adapter, redact, 
    : `${page} refused the member link rer wrote (${error.status}): either ${kept}, or ${rules}.`} rer withdrew the link; nothing else changed.`));
  }
  if (code === 'owner-not-claimed') return refuse(`No owner has claimed the ${environment} deployment yet. Run ${rerInvocation()} deploy --environment ${environment}: it claims the owner. Nothing was written.`);
+ if (code === 'workers-subdomain-missing') return refuse(redact(`${workersScopeMessage(error)} No sign-in link was issued.`));
  const shown = /^[a-zA-Z0-9_-]{1,120}$/.test(code) ? redact(code) : 'signin-failed';
  const cause = providerFailure(error, redact) ?? localFailure(error, redact, shown);
  return new RerError('command_failed', `${rerInvocation()} signin failed: ${shown}${cause ? ` (${cause})` : ''}. No sign-in link was issued; run ${again} again.`, 1);

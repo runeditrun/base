@@ -4,6 +4,7 @@ import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { hookState } from './deploy-hook-record.mjs';
 import { checkHostedSetup } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
+import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { withoutLocalSettings } from './local-env.mjs';
 import { RerError } from './errors.mjs';
@@ -82,6 +83,7 @@ export async function versionOnlyDeploy(context) {
   const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
   if (unfinished) throw commandFailure(redact(unfinished));
   if (error.message === 'put-back-migrations-changed') throw commandFailure(redact(`The put-back stopped at ${step}: put-back-migrations-changed. ${(error.detail ?? 'The serving version changed the database beyond what the recorded version knows').replace(/[.\s]+$/, '')}. The version that serves stays and nothing was changed. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
+  if (error.message === 'workers-subdomain-missing') throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}. ${workersScopeMessage(error)}`));
   const refused = providerFailure(error, redact);
   if (error.putBackRefused) throw commandFailure(redact(`Cloudflare refused to serve version ${putBack} again (${refused}). The version that served before still serves, its record is unchanged, and rer does not force it. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
   if (!putBack && error.fullDeploy) {

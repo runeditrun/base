@@ -1,7 +1,11 @@
 import { pairedBindings } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { pairCommand } from './pairing-report.mjs';
+import { rerInvocation } from './shared.mjs';
 
 export function workersScopeMessage(error) {
+ // A plain deploy settles a missing name before it starts (account-name.mjs). Any other command that meets it works on
+ // a tool that already has an address, so the account is the first thing to check.
+ if (error.message === 'workers-subdomain-missing') return `The Cloudflare account has no workers.dev name, so no tool has an address in it (workers-subdomain-missing). Check first that CLOUDFLARE_ACCOUNT_ID names the account this tool runs in. In a new account, ${rerInvocation()} deploy --workers-dev-name NAME registers a name and deploys; or choose one in the Cloudflare dashboard under Workers & Pages. A name the account has is never changed.`;
  // The Business refused this itself (a tool missing from its proposal, access that ended): its reason, not a token hint.
  if (error.businessRefusal) return `The Business refused ${error.providerRefusal?.operation ?? 'this request'}${error.status ? ` (HTTP ${error.status})` : ''}: ${error.businessRefusal.message || 'it gave no reason'} (${error.businessRefusal.code})`;
  if (error.message !== 'token-scope-missing-workers') return;
