@@ -208,7 +208,7 @@ export function providerFixture({handlers = ['fetch','scheduled'], workersSettin
     if (suffix === '/deployments' && method === 'POST') {
       const version = state.versions?.find(x => x.id === body.versions?.[0]?.version_id);
       if (!version || body.versions.length !== 1 || body.versions[0].percentage !== 100) return Response.json({success:false,errors:[{code:10000,message:'unknown version'}]},{status:400});
-      state.version = version; state.deployments = [{id:randomUUID(),versions:[{version_id:version.id,percentage:100}]},...state.deployments];
+      state.version = version; state.settings.bindings = structuredClone(version.resources.bindings); state.deployments = [{id:randomUUID(),versions:[{version_id:version.id,percentage:100}]},...state.deployments];
       write(method,path,body); return ok({id:state.deployments[0].id});
     }
     if (suffix === '/deployments') return ok({deployments:state.deployments});

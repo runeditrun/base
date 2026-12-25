@@ -15,6 +15,7 @@ import { companyFields, seedName } from './seed-defaults.mjs';
 import { savedSetupAnswers } from './setup-answers.mjs';
 import { shared } from './shared.mjs';
 import { accountName, accountNameTaken, proposedAccountNames, registerAccountName } from '../modules/deploy-kit/account-name.mjs';
+import { loginCredentials } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { cloudflare } from '../modules/deploy-kit/provider.mjs';
 import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
 import { ownerStateTarget, withScopeHints, workerSettings } from '../modules/deploy-kit/owner.mjs';
@@ -30,8 +31,9 @@ export async function settleAccountName(project, options, out, { terminal = asks
  if (process.env.RER_BOUNDED_OUTPUT === '1') return;
  // What is thrown inside is redacted against the --env-file; a proposed name is public and is said outside it.
  const refusal = await withDeployEnvironment(project, options, undefined, async (_redaction, _callerEnv, declared) => {
-  if (!declared.declaration || cloudflareCredentials.some(name => !process.env[name]?.trim())) return;
-  const need = await missingName(project, options, declared.declaration);
+  const env = { ...process.env, ...loginCredentials(process.env) };
+  if (!declared.declaration || cloudflareCredentials.some(name => !env[name]?.trim())) return;
+  const need = await missingName(project, options, declared.declaration, env);
   if (!need) return;
   if (need.held) return note(out, options, { name: need.held, registered: false, asked: options.workersDevName });
   return registerName({ project, options, out, declared, terminal, ask, sleep, ...need });
@@ -43,11 +45,11 @@ const asksHere = options => Boolean(process.stdin.isTTY && process.stderr.isTTY 
 
 // Undefined when this deploy needs nothing here, including every failure to look: the deploy itself reads the account
 // again and reports what it cannot read.
-async function missingName({ root, adapter }, options, declaration) {
+async function missingName({ root, adapter }, options, declaration, env) {
  const given = options.workersDevName, environment = options.environment ?? 'production';
  if (declaration.workersDev === false) return;
  try {
-  const api = withScopeHints(cloudflare({ accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: process.env.CLOUDFLARE_API_TOKEN }));
+  const api = withScopeHints(cloudflare({ accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN }));
   const statePath = join(root, await hookState(root, environment) ?? join('.rer', 'deploy', `${environment}.json`));
   const target = await ownerStateTarget(api, { project: declaration.project, environment, statePath });
   if (target.origin && !given) return;

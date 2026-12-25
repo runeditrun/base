@@ -1,6 +1,7 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { declarationFor } from './deploy-command.mjs';
 import { deployEnvironment, deployAgain, putBackAgain } from './deploy-inputs.mjs';
+import { loginCommand } from './cloudflare-login.mjs';
 import { deploymentRecord } from './deployment-record.mjs';
 import { invalid, missing, refuse, RerError } from './errors.mjs';
 import { settingKinds } from './deploy-settings.mjs';
@@ -43,7 +44,7 @@ export async function mintSignin(project, options, out, { fetch, close = false, 
  const { path, value: declaration } = await declarationFor(root, project.adapter, options);
  const state = recorded ?? await deploymentRecord(root, { ...options, verb: 'signin' });
  const { env } = await deployEnvironment({ root, options, declaration, localOnlyKeys: project.adapter.localOnlyKeys ?? [] });
- if (['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].some(name => !env[name]?.trim())) throw missing(`${rerInvocation()} signin uses the Cloudflare credentials that deployed this environment: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment or an --env-file, then run it again.`);
+ if (['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'].some(name => !env[name]?.trim())) throw missing(`${rerInvocation()} signin uses the Cloudflare credentials that deployed this environment: run ${loginCommand()} to use your own login on this computer, or set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment or an --env-file, then run it again.`);
  const { createRedaction } = await shared('redaction.mjs');
  const redaction = createRedaction();
  redaction.addSecrets([...(await settingKinds({ declaration, setupManifest: project.setupManifest })).privateValues(env), env.CLOUDFLARE_ACCOUNT_ID]);

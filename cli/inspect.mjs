@@ -6,7 +6,7 @@ import { inventory } from './export.mjs';
 import { lstat, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { delimiter, dirname, resolve } from 'node:path';
-import { authoringVerbs, aliases, browserInstallVerb, demoVerb, logsVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs, releaseFlags } from './contract.mjs';
+import { authoringVerbs, aliases, browserInstallVerb, cloudflareVerb, demoVerb, logsVerb, pins, requiredHooks, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs, releaseFlags } from './contract.mjs';
 import { runningVersion } from './version.mjs';
 import { contained, readPackage } from './project.mjs';
 import { missing } from './errors.mjs';
@@ -62,6 +62,7 @@ export async function describe(project) {
    // rer signin is rer's own: any seed it can deploy, it can sign the owner in to.
    .concat(Object.entries(authoringVerbs))
    .concat(capabilities.deploy ? [['signin', { flags: signinVerb.flags, effects: signinVerb.effects }]] : [])
+   .concat(capabilities.deploy ? [['cloudflare', { flags: cloudflareVerb.flags, effects: cloudflareVerb.effects }]] : [])
    .concat(capabilities.deploy ? [['smoke', { flags: smokeVerb.flags, effects: smokeVerb.effects }]] : [])
    // So is rer size: it reads migrations, whatever the seed declares.
    .concat([['size', { flags: sizeVerb.flags, effects: sizeVerb.effects }]])

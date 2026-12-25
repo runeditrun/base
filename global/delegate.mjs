@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { dispatcher, fileDispatcher, ownEntry, pinnedPackage } from './checkout.mjs';
 import { ownManifest, ownRoot } from './package-info.mjs';
+import { handLogin } from './cli/pinned-login.mjs';
 import { launcherProvidesPair, withDeployPair } from './cli/deploy-pair.mjs';
 
 export async function delegate(target, args) {
@@ -29,6 +30,8 @@ export async function delegate(target, args) {
  const entry = own ?? selected.launcher ?? selected.entry;
  if (!own && selected.mode !== 'bundled' && target.profile === 'first-party') args = protectPinnedEnvFile(args);
  process.argv = [process.argv[0], entry, ...args];
+ // First, so that every check below reads Cloudflare as the pin will.
+ if (!own && selected.mode !== 'bundled' && target.profile === 'first-party' && await handLogin(target, args, selected)) return;
  if (!own && selected.mode === 'package' && target.profile === 'first-party' && args[0] === 'deploy' &&
      (await refuseMissingPinnedDeployAnswers(target, args) || await refuseSplitHookMail(target, args) || await settlePinnedAccountName(target, args))) return;
  await import(pathToFileURL(entry).href);

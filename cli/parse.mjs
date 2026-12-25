@@ -1,12 +1,12 @@
 import { rerInvocation } from './shared.mjs';
 import { resolve } from 'node:path';
-import { authoringVerbs, browserInstallVerb, commonFlags, logsVerb, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs } from './contract.mjs';
+import { authoringVerbs, browserInstallVerb, cloudflareVerb, commonFlags, logsVerb, serverDefaults, signinVerb, sizeVerb, smokeVerb, verbs } from './contract.mjs';
 import { invalid, refuse } from './errors.mjs';
 import { isLoopbackHost } from '../modules/operator-auth/loopback.mjs';
 import { accountNameRule, uuid } from '../modules/deploy-kit/validation.mjs';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { appSignInHelp } from './app-address.mjs';
-const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair', '--unpair']);
+const booleans = new Set(['--help', '--json', '--non-interactive', '--yes', '--dry-run', '--stop', '--detach', '--foreground', '--no-queue', '--legacy-v1', '--acknowledge-unverified-metadata', '--acknowledge-unverified-schema-objects', '--door', '--direct', '--site', '--remove', '--demo', '--offline', '--from-api', '--mail', '--allow-seed-defaults', '--version-only', '--pair', '--unpair', '--login', '--logout', '--device', '--use-keyring']);
 export const mailbox = value => typeof value === 'string' && value.length <= 254 && /^[a-zA-Z0-9.!+_%\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+$/.test(value);
 // Match the hosted bootstrap's display name limit before any upload.
 export const validOwnerName = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 120 && !/[\p{Cc}\p{Cf}]/u.test(value);
@@ -34,7 +34,7 @@ export function parse(argv, cwd = process.cwd(), { independent = false, deferTai
  // Independent projects own verb names; only the common wrapper flags apply
  // to unknown names. Profile resolution rejects undeclared commands later.
  if (!/^[a-z][a-z0-9-]*$/.test(verb)) throw invalid(`Unknown rer command. Run ${rerInvocation()} --help.`);
- const allowed = new Set(independent ? [...commonFlags,...(['install','setup','build','verify','deploy','release','export','import','dev','preview'].includes(verb)?['--no-queue']:[])] : flags ?? (verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : verb === 'logs' ? logsVerb : undefined))?.flags ?? commonFlags), options = { verb, cwd: resolve(cwd), forwarded: [], supplied: new Set() };
+ const allowed = new Set(independent ? [...commonFlags,...(['install','setup','build','verify','deploy','release','export','import','dev','preview'].includes(verb)?['--no-queue']:[])] : flags ?? (verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'cloudflare' ? cloudflareVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : verb === 'logs' ? logsVerb : undefined))?.flags ?? commonFlags), options = { verb, cwd: resolve(cwd), forwarded: [], supplied: new Set() };
  let separator = false;
  for (let i = 0; i < args.length; i++) {
   const flag = args[i];
@@ -161,8 +161,8 @@ export function checkoutArgs(argv, options, root) {
 }
 
 export function help(verb, command) {
- if (!verb) return `Usage: ${rerInvocation()} VERB [FLAGS]\nCommands: ${Object.keys({...verbs, ...authoringVerbs}).join(', ')}, signin, smoke, size, browser-install, logs, release, listing, rehearse\nRun ${rerInvocation()} VERB --help for flags.\n${appSignInHelp}\n`;
- const known = command ?? verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : verb === 'logs' ? logsVerb : undefined);
+ if (!verb) return `Usage: ${rerInvocation()} VERB [FLAGS]\nCommands: ${Object.keys({...verbs, ...authoringVerbs}).join(', ')}, signin, cloudflare, smoke, size, browser-install, logs, release, listing, rehearse\nRun ${rerInvocation()} VERB --help for flags.\n${appSignInHelp}\n`;
+ const known = command ?? verbs[verb] ?? authoringVerbs[verb] ?? (verb === 'signin' ? signinVerb : verb === 'cloudflare' ? cloudflareVerb : verb === 'smoke' ? smokeVerb : verb === 'size' ? sizeVerb : verb === 'browser-install' ? browserInstallVerb : verb === 'logs' ? logsVerb : undefined);
  const door = ['export', 'import'].includes(verb) ? `To move records, start the app and open its signed-in owner import door:\n\n  ${rerInvocation()} dev\n\nOpen its Move in page (/app/import in the Base reference; the project's own docs name its path), then export or upload and review supported records there.\n\nTo back up or restore this installation:\n` : '';
  const browser = ['dev', 'preview'].includes(verb) ? '\nThe headless owner-entry probe uses a temporary browser profile. Set RER_OWNER_BROWSER_HOME to override the Chromium process home (the system account home on macOS). Set PLAYWRIGHT_BROWSERS_PATH to choose its browser cache.\n' : '';
  return `${door}Usage: ${rerInvocation()} ${verb} [FLAGS]\nFlags: ${(known?.flags ?? commonFlags).join(', ')}\n${known?.effects ?? 'Execute the declared OPERATIONS v2 argv with explicit arguments after --.'}\n${browser}`;

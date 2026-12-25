@@ -12,7 +12,8 @@ import { createOperatorAuth, createAuthHandler } from '../../modules/operator-au
 import { database } from '../../modules/operator-auth/identity/oidc/tests/runtime.mjs';
 import { deployProviderFixture } from './deploy-provider.mjs';
 
-export async function claimedInstallerFixture(t, job = 'support-drafts') {
+/** `arrange` changes the company before its first deploy: a test of one without a grant removes it there. */
+export async function claimedInstallerFixture(t, job = 'support-drafts', { arrange } = {}) {
   const issuer = 'https://business.example.test';
   const origin = 'https://fixture-production.fixture-account.workers.dev';
   const installationId = 'fixture-installation';
@@ -44,7 +45,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
   const device = randomBytes(32).toString('hex');
   await saveState(manager);
   await createCredentialStore().set(credentialHandle(issuer,manager.businessId),device);
-  const access = {stopped:false, business:manager.businessId, executor:manager.executorId, available:true};
+  const access = {stopped:false, business:manager.businessId, executor:manager.executorId, available:true, granted:true, asked:[]};
   // Connect this computer as an executor of a Business, which the issuer then names as the installation's Business.
   const pair = async (business, executor) => {
     await saveState({...manager, businessId:business, executorId:executor});
@@ -77,6 +78,7 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
     if (body.method === 'initialize') return rpc({protocolVersion:'2025-11-25'});
     if (body.method === 'notifications/initialized') return new Response(null,{status:202});
     const {name,arguments:args} = body.params;
+    access.asked.push(name);
     if (name === 'installation.status') {
       await access.onStatus?.();
       assert.equal(args.installation_id,installationId);
@@ -84,10 +86,11 @@ export async function claimedInstallerFixture(t, job = 'support-drafts') {
         selfHost:{origin,releaseId:'fixture-release',verifiedAt: claims ? new Date().toISOString() : null}}}}});
     }
     assert.equal(name,'read_handover');
-    return rpc({structuredContent:{stopped:access.stopped, grants:[{id:'fixture-deploy',state:'approved',executor_id:access.executor,
+    return rpc({structuredContent:{stopped:access.stopped, grants:!access.granted ? [] : [{id:'fixture-deploy',state:'approved',executor_id:access.executor,
       account_id:provider.accountId, permissions:['workers:write']}]}});
   });
   const run = async (...flags) => f.run(...flags);
+  await arrange?.({root, provider});
   assert.equal(await run(),0,'predecessor deploy');
   assert.equal((await read()).ownerClaim.outcome,'claimed');
   const deployFile = join(root,'deploy.json');

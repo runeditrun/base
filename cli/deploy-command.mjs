@@ -37,6 +37,7 @@ import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { keepHookPairing } from './deploy-pairing.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
+import { loginCredentials } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
 import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
@@ -53,7 +54,7 @@ export function validateDeployOptions(options) {
 // Look up only the active deployment of the Worker this checkout targets.
 // The deployment itself still checks ownership before it can change anything.
 export async function hasProductionDeployment({ root, adapter }, { signal, redact }) {
- const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
+ const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = { ...process.env, ...loginCredentials(process.env) };
  if (!accountId?.trim() || !token?.trim()) return false;
  const { value: declaration } = await declarationFor(root, adapter);
  const environment = 'production';

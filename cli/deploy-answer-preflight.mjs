@@ -43,7 +43,7 @@ export async function requireFirstDeployAnswers(project, options) {
    if (!provided.some(value => value?.trim()) && !(await adapter.deploy.readSavedOwnerEmail?.(root, environment))?.trim()) asked.unshift({ binding: email, environment: key, label: field.label, help: field.help });
   }
   if (asked.length) throw ownerAnswersMissing(asked, { product: adapter.product ?? declaration.project.split('/').at(-1), again: deployAgain(options), envFile: options.envFile });
- });
+ }, { login: false });
 }
 
 // Older native uploaders kept named environments in their own directory before returning a hook pointer.

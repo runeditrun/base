@@ -6,6 +6,8 @@ import { locateExport } from './archive-path.mjs';
 import { RerError, refuse, lifecycleError } from './errors.mjs';
 import { shared } from './shared.mjs';
 import { noDeployRecord, remoteEnvironment } from './remote-environment.mjs';
+import { withCloudflareLogin } from './cloudflare-login.mjs';
+import { currentLogin, loginCredentials } from '../modules/deploy-kit/cloudflare-login.mjs';
 
 // A checkout executable, or a bare interpreter followed immediately by its
 // checkout script. Interpreter switches and shell command strings are not hooks.
@@ -35,9 +37,12 @@ export async function runHostedExport(project, options, store, signal) {
  // The hook inherits this: what it creates is for the owner alone (0700, files 0600), like rer's own archive.
  const umask = process.umask(0o077);
  try {
-  // Like deploy hooks, the seed's own code receives the caller environment.
+  // Like deploy hooks, the seed's own code receives the caller environment, and the owner's own login when it names no key.
   // No settings, credentials or hosted data are read by this dispatcher.
-  await store.run('Exporting hosted installation data', program, argv, { cwd: project.root, signal, env: { ...process.env } });
+  await withCloudflareLogin(project, options, { progress: text => store.report(text.trimEnd()) }, () => {
+   currentLogin()?.follow(value => store.addSecrets?.([value]));
+   return store.run('Exporting hosted installation data', program, argv, { cwd: project.root, signal, env: { ...process.env, ...loginCredentials(process.env) } });
+  }, { needed: false });
  } catch (error) {
   const { isBusyFailure } = await shared('failures.mjs');
   if (isBusyFailure(error)) throw error;

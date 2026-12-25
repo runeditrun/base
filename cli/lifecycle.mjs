@@ -24,6 +24,7 @@ import { commitSetupWrites, discardSetupWrites, setupCommitLine } from './setup-
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
+import { currentLogin } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { withoutPnpmChatter } from './pnpm-chatter.mjs';
 import { setupMigrationFailure } from './setup-migration-failure.mjs';
 import { adapterStage, retainSetupFailure, setupAttemptLog } from './setup-attempt.mjs';
@@ -117,6 +118,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,originalCI:process.env.CI==='true'}:undefined });
   store.state = state;
   if (deployRedaction) store.addSecrets?.(Object.values(process.env).filter(value => value && deployRedaction.redact(value) !== value));
+  currentLogin()?.follow(value => store.addSecrets?.([value]));
   store.setupManifest = project.setupManifest;
   store.step = async label => { state.step = store.redact(label); store.report(label); };
   store.phase = async phase => { state.phase = phase; };

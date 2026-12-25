@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFilePrivacyError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
+import { loginCredentials, currentLogin } from '../modules/deploy-kit/cloudflare-login.mjs';
+import { withCloudflareLogin } from './cloudflare-login.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { savedPairing, withSavedPairing } from '../modules/deploy-kit/pairing-inputs.mjs';
 import { localSettingKeys } from './settings.mjs';
@@ -45,6 +47,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  const env = { ...process.env }, supplied = [];
  const values = await readFileSettings(root, options, localOnlyKeys);
  Object.assign(env, values);
+ Object.assign(env, loginCredentials(env));
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
   const { answers, email, name, callerEnv, postalAddress } = answerInput;
@@ -125,17 +128,23 @@ export async function deployEnvironment({ root, options, declaration, setupManif
 // secrets and credentials stay redacted, declared non-secret settings print in
 // full, and an undeclared --env-file value stays redacted with a note on how to
 // declare it.
-export function withDeployEnvironment(project, options, out, run) {
- return withDeployEnvFilePolicy(() => runWithDeployEnvironment(project, options, out, run));
+// `login: false` for a check that asks Cloudflare nothing.
+export function withDeployEnvironment(project, options, out, run, { login = true } = {}) {
+ return withDeployEnvFilePolicy(() => runWithDeployEnvironment(project, options, out, run, login));
 }
 
-async function runWithDeployEnvironment(project, options, out, run) {
+/** A command that reads its own settings (rer signin, rer smoke) runs with the owner's login on this computer. */
+export const withOwnerLogin = (project, options, out, run, { needed } = {}) => withDeployEnvFilePolicy(async () =>
+ withCloudflareLogin(project, options, out, run, { needed, env: { ...process.env, ...await readFileSettings(project.root, options) } }));
+
+async function runWithDeployEnvironment(project, options, out, run, login) {
  const saved = { ...process.env };
  const file = await readFileSettings(project.root, options);
  // An adapter may select its credential mappings from values in --env-file.
  // Use that selection for redaction as well as for the deployment itself.
  Object.assign(process.env, file);
- try { return await runSelectedEnvironment(project, options, out, run, saved, file); }
+ const selected = () => runSelectedEnvironment(project, options, out, run, saved, file);
+ try { return await (login ? withCloudflareLogin(project, options, out, selected) : selected()); }
  finally {
   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
   Object.assign(process.env, saved);
@@ -162,6 +171,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  // A file input is supplied even when the caller exported the same value.
  const supplied = Object.entries(env).filter(([key, value]) => Object.hasOwn(file, key) || saved[key] !== value);
  redaction.addSecrets([...kinds.privateValues(env), ...supplied.filter(([key, value]) => !kinds.shown(key, value)).map(([, value]) => value)]);
+ currentLogin()?.follow(value => redaction.addSecrets([value]));
  const undeclared = declared.declaration ? kinds.undeclared(supplied.map(([key]) => key)) : [];
  if (undeclared.length) {
   const message = undeclaredNotice(undeclared, declared.path);
