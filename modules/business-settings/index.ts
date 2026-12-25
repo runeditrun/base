@@ -80,7 +80,8 @@ export function createBusinessSettings(options: Options) {
     if (typeof actor !== 'string' || !actor.trim() || actor.length > 254) throw new SettingsError('actor_required', 400);
     await db.batch([
       db.prepare('INSERT INTO bs_settings(singleton) VALUES(1) ON CONFLICT(singleton) DO NOTHING'),
-      db.prepare(`UPDATE bs_settings SET stopped=1 WHERE singleton=1 AND ${guard.sql}`).bind(...guard.args),
+      // Each Stop has a token of its own, as a signed one does: what the owner allows after one does not count after the next.
+      db.prepare(`UPDATE bs_settings SET stopped=1,token=? WHERE singleton=1 AND ${guard.sql}`).bind(crypto.randomUUID(), ...guard.args),
       db.prepare(`INSERT INTO bs_audit(actor,action,changed_at) SELECT ?,'stopped',? WHERE ${guard.sql}`).bind(actor, new Date().toISOString(), ...guard.args),
       db.prepare(`INSERT INTO bs_assert(value) VALUES(CASE WHEN ${guard.sql} THEN 1 ELSE NULL END)`).bind(...guard.args),
       db.prepare('DELETE FROM bs_assert'),

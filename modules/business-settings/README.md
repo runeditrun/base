@@ -136,7 +136,7 @@ waiting do not execute, and `person:` and `role:` approver and reviewer refs mat
 nobody; `sponsor` refs, seed credentials and native sessions are unchanged. The
 owner and team mappings stay (`bs_team` is never deleted), so a signed policy that
 names Business people is still adopted. Detachment records the newer revision while keeping the previous
-content. There is no public restart/reset method. Removing trust also closes
+content. Every Stop has a `token` of its own in `bs_settings`. There is no public restart/reset method. Removing trust also closes
 the door without deleting data.
 
 The first settings document binds the tool to its Business. New trust alone does
