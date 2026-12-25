@@ -13,6 +13,7 @@ import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mj
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
 import { pairingProof, proofChange, proofMark, provenHeld } from './pairing-proof.mjs';
 import { claimedOwnerEmail } from './owner-signin.mjs';
+import { servesPutBack } from './put-back-settings.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
  * new Worker version, then record that version in the state file, so the next deploy
@@ -111,7 +112,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
     try {
       if (copy) {
-        const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy});
+        const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy, putBack:servesPutBack(state.receipt)});
         uploaded = true;
         copyWindow = readinessWindow({totalMs:windowMs, clock, sleep, signal}).begin();
         await verifySecretCopy(api, target.worker, version, live, writes, copyWindow);

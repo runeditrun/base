@@ -68,14 +68,16 @@ export async function sameScript(api, worker, start, copy) {
   return Boolean(before) && before === after;
 }
 
-/** Upload the copy without deploying it, and return the version ID from the response. */
-export async function uploadSecretCopy(api, worker, live, {changes, marker}) {
+/** Upload the copy without deploying it, and return the version ID from the response. An inherited binding comes from the
+ * newest upload. After a put-back that is the version taken back (`putBack`), which differs in its plain values, rer's
+ * build marks among them: those are sent as the serving version has them. */
+export async function uploadSecretCopy(api, worker, live, {changes, marker, putBack = false}) {
   const {parts, entry} = await api.workerContent(worker, live.versionId);
   const bindings = live.version?.resources?.bindings;
   assert(Array.isArray(bindings), 'invalid-active-version');
   const named = new Set(changes.map(change => change.binding));
   const metadata = {main_module:entry, ...liveSettings(live),
-    bindings:[...bindings.filter(row => !named.has(row.name)).map(row => ({type:'inherit',name:row.name})),
+    bindings:[...bindings.filter(row => !named.has(row.name)).map(row => putBack && row.type === 'plain_text' ? {type:'plain_text',name:row.name,text:row.text} : {type:'inherit',name:row.name}),
       ...changes.flatMap(change => change.value !== undefined ? [{type:change.plain ? 'plain_text' : 'secret_text',name:change.binding,text:change.value}]
         : change.publicDefault !== undefined ? [{type:'plain_text',name:change.binding,text:change.publicDefault}] : [])],
     keep_assets:true, annotations:{'workers/message':copyMessage(marker)}};

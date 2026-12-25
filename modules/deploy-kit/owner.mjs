@@ -1,5 +1,5 @@
 import { publicBindings } from './render.mjs';
-import { inheritedLink, inheritsSecrets } from './put-back-settings.mjs';
+import { inheritedLink, inheritsSecrets, servingHistory } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
@@ -434,7 +434,7 @@ export function assertSettledReceipt(state) {
 export function assertNoPendingPutBack(state) {
   if (state.pendingPutBack) throw Object.assign(new Error('Finish the interrupted rer deploy --put-back before changing this installation.'), {unfinishedPutBack:state.pendingPutBack.versionId});
 }
-// The version history must link its newest entry to the starting version on the receipt.
+// The version history must link its newest entry to the starting version on the receipt (servingHistory).
 // A confirming rotation records a second starting point before its PUT. Recovery may
 // also see the original successor if that second PUT never took effect.
 async function pendingSuccessor(api, worker, {pendingSecret, receipt}, preflight) {
@@ -442,7 +442,7 @@ async function pendingSuccessor(api, worker, {pendingSecret, receipt}, preflight
   if (versionId !== receipt.provider.versionId) return;
   const versions = (await api.request(`/workers/scripts/${worker}/versions`))?.items;
   if (!Array.isArray(versions)) return;
-  const ids = versions.map(item => item?.id);
+  const ids = servingHistory(versions, receipt).map(item => item?.id);
   if (!ids.every(uuid) || new Set(ids).size !== ids.length) return;
   if (ids[1] === versionId && (!repeatVersionId || preflight && ids[0] === repeatVersionId)) return ids[0];
   if (repeatVersionId && ids[1] === repeatVersionId && ids[2] === versionId) return ids[0];
@@ -481,8 +481,9 @@ export async function settlePendingSecret(api, worker, state, {preflight = false
   if (sameDeployment(live, state.receipt.provider)) {
     // Both deployment and newest version must corroborate an unapplied write.
     // A stale deployment alone must not erase an accepted but unsettled intent.
-    const versions = (await api.request(`/workers/scripts/${worker}/versions`))?.items;
-    const listed = Array.isArray(versions) && versions.every(item => uuid(item?.id)) && new Set(versions.map(item => item.id)).size === versions.length;
+    const items = (await api.request(`/workers/scripts/${worker}/versions`))?.items;
+    const versions = Array.isArray(items) ? servingHistory(items, state.receipt) : undefined;
+    const listed = Boolean(versions) && versions.every(item => uuid(item?.id)) && new Set(versions.map(item => item.id)).size === versions.length;
     const copy = listed && versions[0]?.id !== live.versionId ? await undeployedCopy(api, worker, state, versions, live) : null;
     if (copy?.keeps && deployCopy) { await deployCopy(copy.id); return settlePendingSecret(api, worker, state, {preflight, observe, confirm, notice}); }
     // The newest version is the live one, or a copy rer will never deploy: nothing was applied.
