@@ -99,8 +99,9 @@ a forward migration and verified transition/recovery.
 
 `rer deploy --dry-run` validates the real owner-account
 deployment declaration and builds locally without provider requests. Real
-deployment requires privately supplied `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN` and the declared owner/session/setup secrets.
+deployment requires the owner's Cloudflare login on this computer
+(`rer cloudflare --login`), or privately supplied `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN`, and the declared owner/session/setup secrets.
 Choose outbound mail explicitly in an owned mode-0600 `--env-file`:
 `MAIL_PROVIDER=none` needs neither `MAIL_FROM` nor `MAIL_API_KEY`. The deploy
 reports mail off and names `rer signin`, the existing owner sign-in command

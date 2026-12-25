@@ -43,9 +43,9 @@ Before a deploy, run the tests of the files you touched and `rer build`; add
 suite and runs in CI, so do not run it locally before a deploy.
 
 `rer deploy --dry-run` validates and builds locally without
-provider requests. Real deployment requires privately supplied
-`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, declared owner/session/setup
-secrets, and the production mail settings declared in `deploy.json`.
+provider requests. Real deployment requires the owner's Cloudflare login on this computer
+(`rer cloudflare --login`), or privately supplied `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_API_TOKEN`, declared owner/session/setup secrets, and the production mail settings declared in `deploy.json`.
 Supply the mail settings through the deploy environment or an owned
 `--env-file`. Follow the
 owner-account deploy-kit instructions under `scripts/base-cli/modules/deploy-kit`.
