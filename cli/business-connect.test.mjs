@@ -116,6 +116,33 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.deepEqual(JSON.parse(await render('dispatch.board', board, '--json')), board);
  const literal = await render('dispatch.board', { rows: [{ ref: 'r11', body: '[see #1 below]', label: 'a\x1b[2Jb' }] });
  assert.equal(literal, 'rows:\n  - ref=r11  body="[see #1 below]"  label="a\\u001b[2Jb"\n');
+ // Swapping an object with a literal copy of its printed row used to leave all of stdout identical.
+ const checkRows = async (rows, expected, details) => {
+  assert.equal(await render('dispatch.board', { rows }), [
+   'rows:', ...expected.map(row => '  - ' + row), 'Full values (JSON):',
+   ...details.map((value, i) => '  #' + (i + 1) + ' ' + JSON.stringify(value)), '',
+  ].join('\n'));
+ };
+ const long = 'L'.repeat(121), mimic = 'a=[see #1 below]';
+ await checkRows([{ a: long }, mimic], [mimic, JSON.stringify(mimic)], [long]);
+ await checkRows([mimic, { a: long }], [JSON.stringify(mimic), mimic], [long]);
+ // Both assignments have the same two details in the same order. Only the real fields bind them.
+ await checkRows([{ a: release }, 'b=[see #1 below]', { b: hold }, 'a=[see #2 below]'],
+  ['a=[see #1 below]', '"b=[see #1 below]"', 'b=[see #2 below]', '"a=[see #2 below]"'], [release, hold]);
+ await checkRows(['a=[see #1 below]', { b: release }, 'b=[see #2 below]', { a: hold }],
+  ['"a=[see #1 below]"', 'b=[see #1 below]', '"b=[see #2 below]"', 'a=[see #2 below]'], [release, hold]);
+ const oddName = '北  🧭\n"';
+ const unusual = {
+  'Full values (JSON)': [{ 'a=b': long }, { a: 'b=[see #1 below]' }, { '': { note: mimic } }],
+  'x: y': { [oddName]: ['\x85\u2028\u2029\u202e', spacing] },
+  labels: ['a=Ready', { a: 'Ready' }, '{}', ['a=Ready']],
+ };
+ assert.equal(await render('dispatch.board', unusual), [
+  '"Full values (JSON)":', '  - "a=b"=[see #1 below]', '  - a="b=[see #1 below]"', '  - ""={"note":"a=[see #1 below]"}',
+  '"x: y": ' + JSON.stringify(oddName) + '=["\\u0085\\u2028\\u2029\\u202e",' + JSON.stringify(spacing) + ']',
+  'labels:', '  - "a=Ready"', '  - a=Ready', '  - "{}"', '  - ["a=Ready"]',
+  'Full values (JSON):', '  #1 ' + JSON.stringify(long), '',
+ ].join('\n'));
  const masked = await render('dispatch.board', { rows: [{ a: opening + credential, b: { note: credential + hold } }] });
  assert.equal(masked.match(/\[credential\]/g)?.length, 2);
  assert.equal(await render('installations.list', { installations: [{ installation_id: 'i5', name: 'Maps', state: 'ready' }] }), 'i5  Maps  ready\n');
