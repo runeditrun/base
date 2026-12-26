@@ -2,6 +2,7 @@ import { redact } from './errors.mjs';
 import { refusalData } from './refusal.mjs';
 
 const refusalHandled = new Set(['status', 'code', 'action', 'message']);
+const reservedWords = new Set(['true', 'false', 'null', 'NaN', 'none']);
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 export const clean = (value, limit = 300) => redact(typeof value === 'string' ? value : JSON.stringify(value)).replace(/\s+/g, ' ').trim().slice(0, limit);
 
@@ -26,7 +27,10 @@ export function plain(tool, data) {
   // A list item can be a string or a row of name=value fields. Reserve "="
   // for assignments and "[" and "{" for references and nested JSON.
   const raw = typeof value === 'string' ? json.slice(1, -1) : '';
-  const bare = raw && !/[=\\[{]/.test(raw) && raw === raw.trim().replace(/\s+/g, ' ');
+  // Keep quotes on literal words (including "none" for an empty list)
+  // and numeric strings. Test the spelling without reformatting the value.
+  const bare = raw && !reservedWords.has(raw) && Number.isNaN(Number(raw))
+   && !/[=\\[{]/.test(raw) && raw === raw.trim().replace(/\s+/g, ' ');
   const text = bare ? raw : json;
   if (text.length <= limit) return text;
   details.push(json);
@@ -34,8 +38,8 @@ export function plain(tool, data) {
  }
  function item(object) {
   if (scalar(object) || Array.isArray(object)) return field(object, 300);
-  return Object.entries(object).filter(([, value]) => value !== null && value !== undefined)
-   .map(([key, value]) => `${fieldName(key)}=${field(value)}`).join('  ');
+  return Object.entries(object).filter(([, value]) => value !== undefined)
+   .map(([key, value]) => `${fieldName(key)}=${field(value)}`).join('  ') || '{}';
  }
  if (tool === 'installations.list' && Array.isArray(data.installations)) {
   if (!data.installations.length) return ['No apps are installed for this company yet.'];
@@ -44,7 +48,7 @@ export function plain(tool, data) {
    lines.push(parts.filter(part => part !== undefined && part !== null).map(part => field(part)).join('  '));
   }
  } else for (const [key, value] of Object.entries(data)) {
-  if (value === null || value === undefined) continue;
+  if (value === undefined) continue;
   const name = fieldName(key);
   if (Array.isArray(value)) {
    lines.push(value.length ? `${name}:` : `${name}: none`);
