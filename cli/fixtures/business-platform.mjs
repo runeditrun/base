@@ -42,7 +42,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
   if (bearer !== `Bearer ${credential}` && !bearer?.startsWith('Bearer bz_task_')) return json(401, { error: 'unknown credential' });
   if (url === '/api/business/executors/token' && responses.has('mint')) return json(responses.get('mint'), {});
   if (method === 'POST' && url === '/api/business/executors/self/connect' && bearer === `Bearer ${credential}`) return json(200, { status: 'connected' });
-  if (method === 'GET' && url === '/api/business/executors/self') return json(200, {
+  if (method === 'GET' && url === '/api/business/executors/self') return json(200, responses.get('self') ?? {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
   });
   if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });

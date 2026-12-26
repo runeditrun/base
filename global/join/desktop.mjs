@@ -2,7 +2,7 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { applyRerHome } from '../../cli/rer-home.mjs';
 import { credentialDirectory } from '../../cli/business/credential-file.mjs';
-import { installService, removeService, serviceStatus, stopService } from '../../cli/business/service.mjs';
+import { confirmDesktopService, installService, removeService, serviceStatus, stopService } from '../../cli/business/service.mjs';
 import { joinServiceId } from '../../cli/business/join-state.mjs';
 import { loadState, saveJson, stateDirectory, lockPairing } from '../../cli/business/state.mjs';
 import { install, ownVersionName } from '../cli/install.mjs';
@@ -68,12 +68,14 @@ export async function installDesktop(state, self) {
   }
   const file = join(stateDirectory(), 'starter.json');
   const { installed, running } = await serviceStatus({ joinId });
+  if (running && !installed) throw Error('The desktop helper is running without its service file. Check the service before running Connect again.');
   if (running && !await needsUpdate(file)) return;
   let ready;
   // Until everything is fetched and checked, a running helper is left alone.
   try { ready = await prepare({ kind, folder, home, file, origin: state.origin }); }
   catch (error) {
    if (!running) throw error;
+   await confirmDesktopService({ joinId });
    process.stdout.write(`The background helper keeps running as it was; it was not updated. ${error.message}\n`);
    return;
   }
@@ -83,6 +85,7 @@ export async function installDesktop(state, self) {
   if (ready.staging) await placeHarness(folder, ready.staging);
   await saveJson('starter.json', ready.config);
   await installService({ consent: true, joinId, startStopped: true, entrypoint: ready.entrypoint, harnessRevision: revision });
-  if (running) process.stdout.write('The background helper was updated and started again. If your agent was in a session, a new one goes on with the same work.\n');
+  await confirmDesktopService({ joinId });
+  if (running) process.stdout.write('The background helper was updated and started again. A new session can continue the same work.\n');
  } finally { await unlock(); }
 }

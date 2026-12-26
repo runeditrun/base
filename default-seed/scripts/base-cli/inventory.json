@@ -627,7 +627,7 @@
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
-      "sha256": "e388ed62bc87d5ae0cab2d6613bcc59ee23b23d5e50b6a17a01813b127f64a82"
+      "sha256": "c97e3a564e0e3dc80a052dd81937c35900ef84ec3d57eb0808664c4ae3854676"
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
@@ -639,7 +639,7 @@
     },
     "cli/business/connect.mjs": {
       "source": "cli/business/connect.mjs",
-      "sha256": "0df9201fb81890c3abe356fb2e8b4cef6ad69b9f16120c86d536e410e20d30a9"
+      "sha256": "a7898c692ea79f059bd6ad866fef70f69aa092837d61a3e99bb3ab897d42a58c"
     },
     "cli/business/credential-file.mjs": {
       "source": "cli/business/credential-file.mjs",
@@ -795,7 +795,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "29e094876331983b915d035701ba623939d517d2d7c67f6f6837deebf774d747"
+      "sha256": "55378a2aa51820a6bc0b576b56d0d8477dc60826d60429b6d18a2d936fd84b34"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",

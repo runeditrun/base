@@ -1,6 +1,6 @@
 import { rerInvocation } from '../shared.mjs';
 import { join } from 'node:path';
-import { installService, removeService, resumeService } from './service.mjs';
+import { installService, removeService, resumeService, serviceStatus } from './service.mjs';
 import { installPermissions, removePermissions } from './permissions.mjs';
 import { joinServiceId } from './join-state.mjs';
 import { saveState } from './state.mjs';
@@ -62,7 +62,7 @@ const notApplicable = {
  * A choice that cannot be applied here (an agent sandbox that cannot write
  * outside its folder) is named with its cause and tried again next check-in.
  */
-export async function applyChoices(api, state, { reconnecting = false, desktop = false, servicing = false, signal } = {}) {
+export async function applyChoices(api, state, { connecting = false, reconnecting = false, desktop = false, servicing = false, signal } = {}) {
  let self;
  // A server without this route answers a device credential with 403 (or 404):
  // nothing is decided yet. On a new computer this first request activates it.
@@ -78,7 +78,8 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  // unfinished scan as missing consent. Do not persist paths from the response.
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
  const carried = await carryCheckIn(state, self, { summarize: true });
- if (desktop && (!self?.desktop_management || self.state !== 'active' || self.optIns?.installService !== true)) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
+ const desktopApproved = self?.desktop_management && self.state === 'active' && self.optIns?.installService === true;
+ if (desktop && !desktopApproved) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
  if (self?.desktop_management && self.optIns?.installService === true && !state.desktopService) {
   state.desktopService = joinServiceId(state.origin, state.executorId);
   await saveState(state);
@@ -98,7 +99,17 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
    continue;
   }
   const choice = decided[name];
-  if (choice === null || (applied[name] === choice && !(desktop && name === 'installService'))) continue;
+  if (choice === null) continue;
+  const checkDesktop = name === 'installService' && (desktop || connecting && desktopApproved);
+  if (applied[name] === choice) {
+   if (!checkDesktop) continue;
+   // A past Connect could record success before startup. Without --mode
+   // desktop, repair a stopped helper but leave a running version alone.
+   if (!desktop) {
+    const status = await serviceStatus({ joinId: state.desktopService });
+    if (status.installed && status.running) { serviceInstalled = true; continue; }
+   }
+  }
   try {
    if (name === 'installService' && state.desktopService) {
     if (choice) {
@@ -108,8 +119,9 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
    } else await effects[name][choice]();
    applied[name] = choice;
    if (name === 'installService' && choice) serviceInstalled = true;
-   lines.push(`  - ${choices[name]}: ${said[name][choice]}\n`);
-  } catch (error) { if (desktop && name === 'installService') throw error; refused.push({ name, error }); }
+   const message = name === 'installService' && state.desktopService && choice ? 'allowed; the desktop helper is installed' : said[name][choice];
+   lines.push(`  - ${choices[name]}: ${message}\n`);
+  } catch (error) { if (checkDesktop) throw error; refused.push({ name, error }); }
  }
  state.applied = applied;
  state.awakeConsent = applied.awakeConsent === true;

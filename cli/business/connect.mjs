@@ -186,10 +186,11 @@ async function connectDevice({ business, origin, timeout, agent, mode } = {}) {
 // The first device-authenticated request activates the computer and applies
 // the owner's choices; later choices reach it through run and next.
 async function connected(api, state, options) {
- const { serviceInstalled } = await applyChoices(api, state, options);
+ const { serviceInstalled } = await applyChoices(api, state, { ...options, connecting: true });
  process.stdout.write(`This computer is connected to Business at ${state.origin}.\n`);
- if (options?.desktop) process.stdout.write('The desktop helper is installed. It checks Business for work after this chat closes.\n');
- else if (serviceInstalled || state.applied?.installService === true) process.stdout.write('The background service works tasks after this chat ends.\n');
+ if (state.desktopService) {
+  if (serviceInstalled) process.stdout.write('The service manager reports that the desktop helper is running. It can check Business for work after this chat closes.\n');
+ } else if (serviceInstalled || state.applied?.installService === true) process.stdout.write('The background service works tasks after this chat ends.\n');
  process.stdout.write(`Run ${businessCommand('next')} to apply the owner's latest choices and see the next task.\n`);
 }
 

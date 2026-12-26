@@ -118,12 +118,24 @@ async function activateService(o, path, startStopped = false) {
  }
 }
 
+// A manager can accept a start request without keeping the helper running.
+export async function confirmDesktopService(input) {
+ const { installed, running } = await serviceStatus(input);
+ if (!installed || !running) {
+  const problem = installed ? 'is installed but could not be confirmed running' : 'has no installed service file';
+  throw Error(`This computer is paired. The desktop helper ${problem}. Run the same Connect command again in this folder.`);
+ }
+}
+
 // A normal restart reuses the exact package and harness recorded in the owned
 // service file, even if the npx that checks it later is a newer release.
 export async function resumeService(input) {
  const o = options(input), status = await serviceStatus(o);
  if (!status.installed) return false;
- if (!status.running) await activateService(o, servicePath(o), true);
+ if (!status.running) {
+  await activateService(o, servicePath(o), true);
+  await confirmDesktopService(o);
+ }
  return true;
 }
 
