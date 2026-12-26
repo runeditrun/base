@@ -15,7 +15,7 @@ function kebab(written) {
 function parseJson(source, tool, flag) {
  const parsed = JSON.parse(source);
  const need = flag === 'need' ? parsed : flag === 'args' ? parsed?.need : undefined;
- const problem = callProblem(source, parsed, tool, need);
+ const problem = callProblem(source, parsed, { tool, need });
  if (problem) throw new Usage(problem);
  return parsed;
 }

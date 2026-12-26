@@ -34,30 +34,54 @@ async function checkCallInput({ cwd, env, seen, tools }) {
   assert.match(refused.stderr, /each JSON field name only once/);
   assert.doesNotMatch(refused.stderr, /route_|orchard|harbor/);
  }
+ // Keep the original tokens until the command reads them. A JS number here would hide the loss.
+ const rounded = '17.0000000000000001', tiny = '1e-400', huge = '1e400', adjacent = '9007199254740993', fraction = '-0.10000000000000001';
+ const lossy = [rounded, tiny, huge, adjacent, fraction, '1e-999999999999'];
+ const draft = number => `{"note":"private draft","stops":[{"revision":${number}}]}`;
+ await writeFile(path, draft(tiny));
+ for (const [flags, input] of [
+  [['--args', draft(rounded)]], [['--args-file', path]], [['--args-file', '-'], draft(huge)],
+  [['--plan', `[${adjacent}]`]], [['--plan', '@' + path]], [['--args', draft(fraction)]],
+ ]) {
+  const refused = await call(flags, input);
+  assert.deepEqual([refused.code, refused.stdout], [2, '']);
+  assert.match(refused.stderr, /JSON number/);
+  assert.doesNotMatch(refused.stderr, /private draft|revision/);
+  for (const number of lossy) assert.ok(!refused.stderr.includes(number));
+ }
  assert.equal(seen.length, start);
 
  // Names can recur in separate objects. Text resembling JSON stays text.
  const plan = { stops: [{ route_marker: 'orchard' }, { route_marker: 'harbor' }], note: repeated, ready: false, amount: 1.5, extra: null };
  tools.push({ name, inputSchema: { type: 'object', properties: { installation_id: { type: 'string' } } } });
- const corrected = await call(['--args', JSON.stringify(plan), '--app', 'i1']);
+ const valid = `{"plan":${JSON.stringify(plan)},"counts":[17.00,170e-1,-0.10,1.23E+2,0.00000001,1e21,9007199254740992,-0e99999999],"id":"9007199254740993"}`;
+ const expected = { plan, counts: [17, 17, -0.1, 123, 1e-8, 1e21, 9007199254740992, 0], id: '9007199254740993' };
+ const corrected = await call(['--args', valid, '--app', 'i1']);
  assert.equal(corrected.code, 0, corrected.stderr);
- const args = { ...plan, installation_id: 'i1' };
+ const args = { ...expected, installation_id: 'i1' };
  assert.deepEqual(deliveries(), [{ name, arguments: args }]);
 
  // Preserve parse errors and request ids, then accept the correction in the same session.
- const frame = (id, json) => `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"${name}","arguments":${json}}}`;
- const input = ['{', 'null', frame(1, nested), frame(2, JSON.stringify(plan))].join('\n') + '\n';
+ const frame = (id, json) => `{"jsonrpc":"2.0","id":${JSON.stringify(id)},"method":"tools/call","params":{"name":"${name}","arguments":${json}}}`;
+ const invalid = lossy.map((number, i) => frame(`bad-${i}`, draft(number)));
+ const input = ['{', 'null', frame(1, nested), ...invalid, frame(2, valid)].join('\n') + '\n';
  const result = await rerBusiness(['mcp'], { cwd, env, input });
  assert.deepEqual([result.code, result.stderr], [0, '']);
  const replies = result.stdout.trim().split('\n').map(line => JSON.parse(line));
- assert.equal(replies.length, 4);
+ assert.equal(replies.length, 4 + lossy.length);
+ for (const [i, number] of lossy.entries()) {
+  const refusal = replies.find(r => r.id === `bad-${i}`).error;
+  assert.equal(refusal.code, -32602);
+  assert.match(refusal.message, /JSON number/);
+  assert.ok(!refusal.message.includes(number) && !refusal.message.includes('private draft'));
+ }
  assert.deepEqual(replies.filter(r => r.id === null).map(r => r.error.code), [-32700, -32600]);
  const error = replies.find(r => r.id === 1).error;
  assert.equal(error.code, -32602);
  assert.match(error.message, /each JSON field name only once/);
  assert.doesNotMatch(JSON.stringify(error), /route_|orchard|harbor/);
- assert.deepEqual(replies.find(r => r.id === 2).result.structuredContent.got, plan);
- assert.deepEqual(deliveries(), [{ name, arguments: args }, { name, arguments: plan }]);
+ assert.deepEqual(replies.find(r => r.id === 2).result.structuredContent.got, expected);
+ assert.deepEqual(deliveries(), [{ name, arguments: args }, { name, arguments: expected }]);
 }
 
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
@@ -259,12 +283,17 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const report = ['call', 'session.report'];
  const before = seen.length;
  const rounded = proposal('2.00000000000000001');
- assert.equal((await rerBusiness([...report, '--need', rounded], { cwd, env })).code, 2);
+ for (const need of [rounded, proposal('1.5'), proposal('-1'), proposal('9007199254740992')]) {
+  const refused = await rerBusiness([...report, '--need', need], { cwd, env });
+  assert.equal(refused.code, 2);
+  assert.match(refused.stderr, /exact integer .*rules\[1\]\.max_per_day\.amount/);
+ }
  const repeated = `{"need":${proposal('2,"amount":3')}}`;
  assert.equal((await rerBusiness([...report, '--args-file', '-'], { cwd, env, input: repeated })).code, 2);
  const input = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"session.report","arguments":{"need":${rounded}}}}\n`;
  const rpc = JSON.parse((await rerBusiness(['mcp'], { cwd, env, input })).stdout);
  assert.deepEqual([rpc.id, rpc.error.code], [7, -32602]);
+ assert.match(rpc.error.message, /exact integer .*rules\[1\]\.max_per_day\.amount/);
  assert.equal(seen.length, before);
  const exact = await rerBusiness([...report, '--args', `{"need":${proposal('20e-1')}}`, '--json'], { cwd, env });
  assert.equal(exact.code, 0, exact.stderr);
