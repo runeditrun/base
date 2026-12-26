@@ -12,10 +12,11 @@ function exactAmount(token, value) {
 }
 
 // JSON.parse has checked the grammar. Walk the same text in wire order so we
-// see even overwritten names, and bind each number to its own parsed object.
-// The root can be the need, the whole argument object or a stdio request.
-export function reportProblem(source, root, need) {
- const amounts = new WeakMap(), stack = [];
+// see even overwritten names in a flag, arguments object or stdio request.
+// Only session.report needs the original amount tokens for its policy rules.
+export function callProblem(source, root, tool, need) {
+ const rules = tool === 'session.report' ? need?.policy_revision?.document?.rules : undefined;
+ const amounts = Array.isArray(rules) ? new WeakMap() : null, stack = [];
  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s",:{}\[\]]+/g);
  for (const [token] of tokens) {
   if (token === '}' || token === ']') { stack.pop(); continue; }
@@ -23,11 +24,11 @@ export function reportProblem(source, root, need) {
   let start = token, value = root;
   if (parent?.keys) {
    const key = JSON.parse(token);
-   if (parent.keys.has(key)) return 'Use each JSON field name only once in session.report, including escaped spellings.';
+   if (parent.keys.has(key)) return 'Duplicate JSON field. Use each JSON field name only once per object, including escaped spellings.';
    parent.keys.add(key);
    start = tokens.next().value[0];
    value = parent.value != null && Object.hasOwn(parent.value, key) ? parent.value[key] : undefined;
-   if (key === 'amount' && typeof value === 'number') amounts.set(parent.value, start);
+   if (key === 'amount' && typeof value === 'number') amounts?.set(parent.value, start);
   } else if (parent) {
    value = parent.value?.[parent.index++];
   }
@@ -35,8 +36,7 @@ export function reportProblem(source, root, need) {
   if (start === '[') stack.push({ value, index: 0 });
  }
 
- const rules = need?.policy_revision?.document?.rules;
- if (!Array.isArray(rules)) return;
+ if (!amounts) return;
  for (const [index, rule] of rules.entries()) {
   for (const field of ['max', 'max_per_day']) {
    const limit = rule?.[field];

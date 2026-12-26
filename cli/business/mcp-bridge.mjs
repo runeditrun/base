@@ -5,7 +5,7 @@ import { describe, redact } from './errors.mjs';
 import { refusalView, toolRefusal, serverSaid } from './refusal.mjs';
 import { senderCommand } from './mail-sender-call.mjs';
 import { withReplyKind } from './tool-list.mjs';
-import { reportProblem } from './report-input.mjs';
+import { callProblem } from './call-input.mjs';
 
 const protocolVersion = '2025-11-25';
 const forwarded = /^(tools|resources|prompts|completion|logging)\//;
@@ -28,11 +28,11 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
   if (id === undefined || id === null) return; // A notification needs no answer.
   try {
    if (method === 'ping') return send({ id, result: {} });
-   if (method === 'tools/call' && params?.name === 'session.report') {
-    const problem = reportProblem(source, message, params.arguments?.need);
+   if (method === 'tools/call') {
+    const problem = callProblem(source, message, params?.name, params?.arguments?.need);
     if (problem) return fail(id, -32602, problem);
+    if (params?.name === 'mail.sender') return fail(id, -32602, `This sender requires a private destination. Run ${senderCommand()}.`);
    }
-   if (method === 'tools/call' && params?.name === 'mail.sender') return fail(id, -32602, `This sender requires a private destination. Run ${senderCommand()}.`);
    const upstream = await connection();
    if (method === 'initialize') {
     const { capabilities, instructions } = upstream.initialized;

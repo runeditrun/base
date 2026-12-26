@@ -16,6 +16,50 @@ const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
 const dispatcher = fileURLToPath(new URL('../bin/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
+async function checkCallInput({ cwd, env, seen, tools }) {
+ const name = 'plan.draft', path = join(cwd, 'plan.json');
+ const repeated = '{"route_marker":"orchard","route_marker":"harbor"}';
+ const nested = String.raw`{"stops":[{"route_marker":"orchard","route_\u006darker":"harbor"}]}`;
+ await writeFile(path, nested, { mode: 0o600 });
+ const start = seen.length;
+ const deliveries = () => seen.slice(start).filter(r => r.url === '/api/business/mcp')
+  .map(r => JSON.parse(r.body)).filter(r => r.method === 'tools/call').map(r => r.params);
+ const call = (flags, input) => rerBusiness(['call', name, ...flags, '--json'], { cwd, env, input });
+ for (const [flags, input] of [
+  [['--args', repeated]], [['--args-file', path]], [['--args-file', '-'], nested],
+  [['--plan', '[' + nested + ']']], [['--plan', '@' + path]],
+ ]) {
+  const refused = await call(flags, input);
+  assert.deepEqual([refused.code, refused.stdout], [2, '']);
+  assert.match(refused.stderr, /each JSON field name only once/);
+  assert.doesNotMatch(refused.stderr, /route_|orchard|harbor/);
+ }
+ assert.equal(seen.length, start);
+
+ // Names can recur in separate objects. Text resembling JSON stays text.
+ const plan = { stops: [{ route_marker: 'orchard' }, { route_marker: 'harbor' }], note: repeated, ready: false, amount: 1.5, extra: null };
+ tools.push({ name, inputSchema: { type: 'object', properties: { installation_id: { type: 'string' } } } });
+ const corrected = await call(['--args', JSON.stringify(plan), '--app', 'i1']);
+ assert.equal(corrected.code, 0, corrected.stderr);
+ const args = { ...plan, installation_id: 'i1' };
+ assert.deepEqual(deliveries(), [{ name, arguments: args }]);
+
+ // Preserve parse errors and request ids, then accept the correction in the same session.
+ const frame = (id, json) => `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"${name}","arguments":${json}}}`;
+ const input = ['{', 'null', frame(1, nested), frame(2, JSON.stringify(plan))].join('\n') + '\n';
+ const result = await rerBusiness(['mcp'], { cwd, env, input });
+ assert.deepEqual([result.code, result.stderr], [0, '']);
+ const replies = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+ assert.equal(replies.length, 4);
+ assert.deepEqual(replies.filter(r => r.id === null).map(r => r.error.code), [-32700, -32600]);
+ const error = replies.find(r => r.id === 1).error;
+ assert.equal(error.code, -32602);
+ assert.match(error.message, /each JSON field name only once/);
+ assert.doesNotMatch(JSON.stringify(error), /route_|orchard|harbor/);
+ assert.deepEqual(replies.find(r => r.id === 2).result.structuredContent.got, plan);
+ assert.deepEqual(deliveries(), [{ name, arguments: args }, { name, arguments: plan }]);
+}
+
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
@@ -207,6 +251,8 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const fromStdin = await rerBusiness(['call', 'read_handover', '--args-file', '-', '--json'], { cwd, env, input: JSON.stringify(secret) });
  assert.equal(fromStdin.code, 0, fromStdin.stderr);
  assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
+
+ await checkCallInput({ cwd, env, seen, tools });
 
  // A proposal must survive the first JSON read intact, including on the stdio bridge.
  const proposal = amount => String.raw`{"policy_revision":{"document":{"rules":[{},{"max_per_d\u0061y":{"am\u006funt":${amount}}}]}}}`;
