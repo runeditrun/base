@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { aliases } from './agent-table.mjs';
 import { readArgsFile } from './agent-args-file.mjs';
-import { reportProblem } from './report-input.mjs';
+import { callProblem } from './call-input.mjs';
 
 const booleans = new Set(['json', 'help']);
 export class Usage extends Error {}
@@ -14,10 +14,9 @@ function kebab(written) {
 }
 function parseJson(source, tool, flag) {
  const parsed = JSON.parse(source);
- if (tool === 'session.report' && (flag === 'need' || flag === 'args')) {
-  const problem = reportProblem(source, parsed, flag === 'need' ? parsed : parsed?.need);
-  if (problem) throw new Usage(problem);
- }
+ const need = flag === 'need' ? parsed : flag === 'args' ? parsed?.need : undefined;
+ const problem = callProblem(source, parsed, tool, need);
+ if (problem) throw new Usage(problem);
  return parsed;
 }
 
