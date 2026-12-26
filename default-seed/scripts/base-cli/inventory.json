@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.g25f96178",
+  "cliVersion": "0.2.282-dev.ga690e18a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -599,7 +599,7 @@
     },
     "cli/business/agent-output.mjs": {
       "source": "cli/business/agent-output.mjs",
-      "sha256": "55b0acf052afbeee2fe0677df02bc320ad38f012074d9fc329ae28202f588fcf"
+      "sha256": "659ca9d846f527292730ac9f62e3ddaf6dd1dec9a897928e1c74ee9971b62412"
     },
     "cli/business/agent-table.mjs": {
       "source": "cli/business/agent-table.mjs",

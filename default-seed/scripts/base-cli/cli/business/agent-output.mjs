@@ -5,17 +5,29 @@ const refusalHandled = new Set(['status', 'code', 'action', 'message']);
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 export const clean = (value, limit = 300) => redact(typeof value === 'string' ? value : JSON.stringify(value)).replace(/\s+/g, ' ').trim().slice(0, limit);
 
+// Keep each value on one line, including nested JSON. Escape controls that
+// JSON leaves literal and that could split or reorder the displayed fields.
+function displayJSON(value) {
+ return redact(JSON.stringify(value).replace(/[\x7f-\x9f\u2028\u2029\p{Bidi_Control}]/gu,
+  c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
+}
+
+// Only simple names can precede a structural ":" or "=" without quotes.
+function fieldName(key) {
+ const json = displayJSON(key), name = json.slice(1, -1);
+ return /^[\p{L}\p{N}_.-]+$/u.test(name) ? name : json;
+}
+
 /** Keep rows short and print long values once, from the same tool response. */
 export function plain(tool, data) {
  const lines = [], details = [];
  function field(value, limit = 120) {
-  // JSON preserves whitespace, including inside nested values. Escape terminal
-  // controls and line separators that JSON itself leaves literal.
-  const json = redact(JSON.stringify(value).replace(/[\x7f-\x9f\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
-  // Keep simple strings bare. Quote literal references, escapes and significant whitespace.
-  const bare = typeof value === 'string' && value.length > 0 && !value.startsWith('[')
-   && !json.includes('\\') && value === value.trim().replace(/\s+/g, ' ');
-  const text = bare ? json.slice(1, -1) : json;
+  const json = displayJSON(value);
+  // A list item can be a string or a row of name=value fields. Reserve "="
+  // for assignments and "[" and "{" for references and nested JSON.
+  const raw = typeof value === 'string' ? json.slice(1, -1) : '';
+  const bare = raw && !/[=\\[{]/.test(raw) && raw === raw.trim().replace(/\s+/g, ' ');
+  const text = bare ? raw : json;
   if (text.length <= limit) return text;
   details.push(json);
   return `[see #${details.length} below]`;
@@ -23,7 +35,7 @@ export function plain(tool, data) {
  function item(object) {
   if (scalar(object) || Array.isArray(object)) return field(object, 300);
   return Object.entries(object).filter(([, value]) => value !== null && value !== undefined)
-   .map(([key, value]) => `${field(key, Infinity)}=${field(value)}`).join('  ');
+   .map(([key, value]) => `${fieldName(key)}=${field(value)}`).join('  ');
  }
  if (tool === 'installations.list' && Array.isArray(data.installations)) {
   if (!data.installations.length) return ['No apps are installed for this company yet.'];
@@ -33,7 +45,7 @@ export function plain(tool, data) {
   }
  } else for (const [key, value] of Object.entries(data)) {
   if (value === null || value === undefined) continue;
-  const name = field(key, Infinity);
+  const name = fieldName(key);
   if (Array.isArray(value)) {
    lines.push(value.length ? `${name}:` : `${name}: none`);
    for (const entry of value) lines.push(`  - ${item(entry)}`);
