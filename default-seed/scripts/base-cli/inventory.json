@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.g7ed4ab28",
+  "cliVersion": "0.2.282-dev.ge2a0c508",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -611,11 +611,11 @@
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
-      "sha256": "3d0cf2dc0e889a5f961c1eb19678458eebddd06182ea6e4ef2a7ad7b35b3c55c"
+      "sha256": "4f0e24054f06a291740f0192302aaa02d74569844de4ac86f45f8b57bdb78c19"
     },
     "cli/business/call-input.mjs": {
       "source": "cli/business/call-input.mjs",
-      "sha256": "c994a7d6383dbecc33a1b175a38596f7d34f0c75bd250896f8403603e36cb71a"
+      "sha256": "8b7a7a372dfd163b11d7823279d48512b77ab6e93a5f3231e3b37a00a38fcc46"
     },
     "cli/business/carry-files.mjs": {
       "source": "cli/business/carry-files.mjs",

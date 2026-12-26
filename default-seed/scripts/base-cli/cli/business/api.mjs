@@ -134,7 +134,7 @@ export class Api {
    const problem = replyProblem(text, result, value, receipt);
    if (problem === 'id') throw unconfirmed('Business returned an invalid or mismatched MCP reply.');
    if (problem === 'number') throw unconfirmed('Business returned a tool result with a JSON number that would lose precision.');
-   if (problem === 'duplicate') throw unconfirmed('Business returned a tool result with a duplicate JSON field.');
+   if (problem === 'duplicate') throw unconfirmed('Business returned an MCP reply with a duplicate JSON field.');
   }
   return withStatus ? { status: response.status, body: value } : value;
  }

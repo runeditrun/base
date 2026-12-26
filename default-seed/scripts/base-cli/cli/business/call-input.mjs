@@ -62,7 +62,9 @@ function inspectJson(source, root, target, envelope, exactAmounts) {
 export function replyProblem(source, root, reply, receipt) {
  const { ambiguousId, idToken, duplicate, numberChanged } = inspectJson(source, root, receipt, reply);
  if (ambiguousId || typeof reply?.id === 'number' && !sameNumber(idToken, reply.id)) return 'id';
- if (receipt && duplicate) return 'duplicate';
+ // A duplicate can change discovery or turn a receipt into a refusal.
+ // Only the number precision check depends on having a receipt.
+ if (duplicate) return 'duplicate';
  if (receipt && numberChanged) return 'number';
 }
 
