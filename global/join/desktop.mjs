@@ -61,7 +61,7 @@ export async function installDesktop(state, self) {
  const unlock = await lockPairing();
  try {
   const paired = await loadState(), joinId = joinServiceId(state.origin, state.executorId);
-  if (self.state !== 'active' || !self.desktop_management || self.optIns?.installService !== true ||
+  if (self.state !== 'active' || self.desktop_management !== true || self.optIns?.installService !== true ||
       paired?.revoked || paired?.desktopService !== joinId || state.desktopService !== joinId ||
       paired.origin !== state.origin || paired.businessId !== state.businessId || paired.executorId !== state.executorId || paired.workingFolder !== folder) {
    throw Error('The desktop pairing or approval changed. Check this computer in Business settings.');
@@ -79,7 +79,7 @@ export async function installDesktop(state, self) {
    process.stdout.write(`The background helper keeps running as it was; it was not updated. ${error.message}\n`);
    return;
   }
-  // Every step from here can be the last one: the next Connect finishes the rest.
+  // Every step from here can be the last one: an explicit desktop Connect can finish the rest.
   if (installed) await removeService({ joinId, keepReceipt: true });
   else await stopService({ joinId });
   if (ready.staging) await placeHarness(folder, ready.staging);

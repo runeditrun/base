@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.g327517cf",
+  "cliVersion": "0.2.282-dev.g8dd6140a",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -627,7 +627,7 @@
     },
     "cli/business/choices.mjs": {
       "source": "cli/business/choices.mjs",
-      "sha256": "c97e3a564e0e3dc80a052dd81937c35900ef84ec3d57eb0808664c4ae3854676"
+      "sha256": "f96ca4cfcbf5c4b87f2bf70a266eb554580a979d5f7acad46b450391dceedd52"
     },
     "cli/business/command.mjs": {
       "source": "cli/business/command.mjs",
@@ -683,7 +683,7 @@
     },
     "cli/business/local-commands.mjs": {
       "source": "cli/business/local-commands.mjs",
-      "sha256": "8af347b9bd5a2f8844b4756c1361800a74895aaa37f4a8ec4a56993d4fc742a3"
+      "sha256": "5df4ac46b077bc25742e4e7302f19b067e817344ff9aa56cec3487eb21cb333f"
     },
     "cli/business/mail-sender-call.mjs": {
       "source": "cli/business/mail-sender-call.mjs",
@@ -795,7 +795,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "55378a2aa51820a6bc0b576b56d0d8477dc60826d60429b6d18a2d936fd84b34"
+      "sha256": "f61630b0ab613662227606d5c2645721e1846d5c0a267400affc777444beb97f"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",

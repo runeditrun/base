@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepSessionsAwake } from '../../global/join/awake.mjs';
-import { installService, removeService, serviceStatus } from '../business/service.mjs';
+import { installService, removeService, resumeService, serviceStatus } from '../business/service.mjs';
 import { rerBusiness } from './business-platform.mjs';
 
 // Claude Code reads its macOS keychain sign-in by the login name, so the check
@@ -47,10 +47,13 @@ async function awakeChecks(root) {
 // status names only what is really left.
 async function disconnectedChecks(root) {
  const home = join(root, 'disconnected'), stateDir = join(home, '.rer', 'business'), joinId = 'd'.repeat(24);
- const service = { home, joinId, consent: true, run: async (_, args) => ({ code: args[0] === 'print' ? 113 : 0 }) };
+ const service = { home, joinId, platform: 'linux', consent: true, run: async () => ({ code: 0 }) };
  await installService(service);
  await writeFile(join(stateDir, 'state.json'), JSON.stringify({ version: 1, origin: 'https://business.test', businessId: 'biz_1', executorId: 'exe_1', desktopService: joinId, revoked: { leftovers: ['service'] } }), { mode: 0o600 });
- const status = async () => (await rerBusiness(['status'], { cwd: home, env: { HOME: home, PATH: process.env.PATH } })).stdout;
+ await writeFile(join(home, 'systemctl'), '#!/bin/sh\nexit 3\n', { mode: 0o700 });
+ const env = { HOME: home, PATH: home };
+ if (process.platform !== 'linux') env.NODE_OPTIONS = '--import=data:text/javascript,' + encodeURIComponent("Object.defineProperty(process,'platform',{value:'linux'})");
+ const status = async () => (await rerBusiness(['status'], { cwd: home, env })).stdout;
  assert.match(await status(), /revoked on the server; the background service is still installed/);
  await removeService({ ...service, stop: false });
  assert.match(await status(), /^Business: revoked on the server\. Finish with .*disconnect\nService: not installed\./);
@@ -75,6 +78,13 @@ export async function desktopReturnChecks(root) {
   // The owner reads the manager's own reason and code; the same command then finishes the install.
   await assert.rejects(installService({ ...service, run: async (_, args) => args[0] === 'print' ? { code: 113 } : { code: 5, stderr: 'Refused: 5: Input/output error\n' } }), /exit 5: Refused: 5: Input\/output error/);
   const { path } = await installService(service);
+  // A failed status check or an unreadable launchd job is never a stopped service.
+  for (const result of [{ code: -1 }, { code: 5 }, ...(platform === 'darwin' ? [{ code: 0, stdout: 'unknown' }] : [])]) {
+   const probes = [];
+   await assert.rejects(resumeService({ ...service, run: async (_, args) => { probes.push(args); return result; } }), /check the status|confirm/);
+   assert.equal(probes.length, 1);
+   assert.ok(probes[0].includes(platform === 'darwin' ? 'print' : 'is-active'));
+  }
   // An update takes the old service away and starts the new release's.
   const update = { ...service, harnessRevision: 'c'.repeat(40) };
   await assert.rejects(installService(update), /Remove the existing Business service/);

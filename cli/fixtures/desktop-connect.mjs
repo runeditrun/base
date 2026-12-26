@@ -29,6 +29,11 @@ esac
 echo "$*" >> "$HOME/calls"
 case "$2" in
  is-active)
+  if [ "$START" = missed ] && [ -s "$HOME/running" ]; then exit 3; fi
+  if [ "$START" = unknown ] || { [ "$START" = lost ] && [ -s "$HOME/running" ]; }; then
+   echo "manager unavailable" >&2
+   exit 1
+  fi
   read unit < "$HOME/running" && [ "$unit" = "$4" ] || exit 3
   if [ "$START" = ends ]; then : > "$HOME/running"; fi ;;
  daemon-reload) ;;
@@ -69,7 +74,8 @@ async function returnToDesktop(t, root, pkg, desktop) {
  const env = { HOME: home, PATH: bin, RER_HOME: join(cwd, '.rer-home') };
  // Always use the fake Linux manager, including when testing on a Mac.
  if (process.platform !== 'linux') env.NODE_OPTIONS = '--import=data:text/javascript,' + encodeURIComponent("Object.defineProperty(process,'platform',{value:'linux'})");
- const run = (command, START) => rerBusiness(command, { entry: join(pkg, 'global/rer.mjs'), cwd, env: { ...env, START } });
+ const packaged = join(pkg, 'global/rer.mjs'), portable = resolve(import.meta.dirname, '../../default-seed/scripts/rer.mjs');
+ const run = (command, START, entry = packaged) => rerBusiness(command, { entry, cwd, env: { ...env, START } });
  const connect = start => run(args, start);
  const directory = join(env.RER_HOME, 'business');
  const read = path => readFile(path, 'utf8');
@@ -92,6 +98,21 @@ async function returnToDesktop(t, root, pkg, desktop) {
  assert.match(stopped.stderr, /installed.*running.*same .*command/i);
  assert.notEqual((await state()).applied?.installService, true);
  assert.match((await run(['status'])).stdout, /Service: installed, stopped/);
+
+ if (!desktop) {
+  // A stopped unit from an interrupted setup is resumable only with active approval.
+  self.state = 'paused';
+  const before = await calls();
+  for (const entry of [packaged, portable]) {
+   const paused = await run(['connect'], 'running', entry);
+   assert.equal(paused.code, 0, paused.stderr);
+   assert.match(paused.stdout, /no active desktop helper approval/);
+   assert.doesNotMatch(paused.stdout, /helper is running|works tasks|helper is installed/);
+   assert.notEqual((await state()).applied?.installService, true);
+  }
+  assert.doesNotMatch((await calls()).slice(before.length), /stop|disable|enable|started/);
+  self.state = 'active';
+ }
 
  // A fresh process runs the same command. A later return needs no second start.
  for (let visit = 0; visit < 2; visit++) {
@@ -126,12 +147,40 @@ async function returnToDesktop(t, root, pkg, desktop) {
   assert.equal(ended.code, 1);
   assert.doesNotMatch(ended.stdout, /keeps running|helper is running|works tasks/);
  } else {
-  // A previous version could leave applied=true even with a stopped unit.
-  await writeFile(join(home, 'running'), '');
-  const repaired = await connect('running');
-  assert.equal(repaired.code, 0, repaired.stderr);
-  assert.match(repaired.stdout, /desktop helper is running/);
-  assert.equal((await calls()).match(/^started$/gm).length, 2);
+  const files = [join(directory, 'starter.json'), join(directory, 'service.json'), join(units, unit)];
+  const snapshot = () => Promise.all(files.map(read));
+  const installed = await snapshot(), running = join(home, 'running');
+  const recover = ['connect', '--mode', 'desktop'];
+  let starts = 1;
+  for (const entry of [packaged, portable]) {
+   const before = await calls();
+   for (const command of [['connect'], recover]) {
+    const unknown = await run(command, 'unknown', entry);
+    assert.equal(unknown.code, 1);
+    assert.match(unknown.stderr, /manager unavailable/);
+    assert.doesNotMatch(unknown.stdout, /helper is running|updated and started|works tasks/);
+    assert.equal((await read(running)).trim(), unit);
+   }
+   // An old premature success and a local Stop have the same saved state.
+   await writeFile(running, '');
+   const returned = await run(['connect'], 'running', entry);
+   assert.equal(returned.code, 0, returned.stderr);
+   assert.match(returned.stdout, /stopped.*--mode desktop/i);
+   assert.doesNotMatch(returned.stdout, /helper is running|works tasks|checks Business/);
+   assert.equal(await read(running), '');
+   assert.equal((await state()).applied.installService, true);
+   assert.deepEqual(await snapshot(), installed);
+   assert.doesNotMatch((await calls()).slice(before.length), /stop|disable|enable|started|reload/);
+   assert.match((await run(['status'])).stdout, /Service: installed, stopped/);
+
+   const repaired = await run(recover, 'running', entry);
+   assert.equal(repaired.code, 0, repaired.stderr);
+   assert.match(repaired.stdout, /desktop helper is running/);
+   assert.match((await run(['connect'], 'running', entry)).stdout, /desktop helper is running/);
+   assert.equal((await read(running)).trim(), unit);
+   assert.equal((await calls()).match(/^started$/gm).length, ++starts);
+   assert.deepEqual(await snapshot(), installed);
+  }
  }
 
  if (desktop) self.desktop_management = false;
@@ -143,6 +192,33 @@ async function returnToDesktop(t, root, pkg, desktop) {
  else await assert.rejects(read(join(units, unit)), { code: 'ENOENT' });
  assert.doesNotMatch(withdrawn.stdout, /helper is running|works tasks|checks Business/);
  assert.doesNotMatch((await calls()).slice(before.length), /enable|started/);
+ if (!desktop) {
+  // Renewed approval starts a helper, but its confirmation fails. The last
+  // applied choice is still false when the owner withdraws again.
+  for (const entry of [packaged, portable]) {
+   assert.equal((await state()).applied.installService, false);
+   self.optIns.installService = true;
+   const lost = await connect(entry === packaged ? 'lost' : 'missed');
+   assert.equal(lost.code, 1);
+   assert.match(lost.stderr, /may already/);
+   assert.match(lost.stderr, entry === packaged ? /manager unavailable/ : /could not be confirmed running/);
+   assert.doesNotMatch(lost.stdout, /helper is running|works tasks|helper is installed/);
+   assert.equal((await state()).applied.installService, false);
+   assert.match((await run(['status'])).stdout, /Service: running/);
+   self.optIns.installService = false;
+   const previous = await calls();
+   const removed = await run(['connect'], 'running', entry);
+   assert.equal(removed.code, 0, removed.stderr);
+   assert.match(removed.stdout, /no service installed/);
+   assert.equal(await read(join(home, 'running')), '');
+   await assert.rejects(read(join(units, unit)), { code: 'ENOENT' });
+   assert.match((await run(['status'])).stdout, /Service: not installed/);
+   assert.equal((await run(['connect'], 'running', entry)).code, 0);
+   const changes = (await calls()).slice(previous.length);
+   assert.equal(changes.match(/ disable --now /g).length, 1);
+   assert.doesNotMatch(changes, /enable|started/);
+  }
+ }
  const saved = await state();
  assert.equal(saved.executorId, paired.executorId);
  assert.equal(saved.desktopService, paired.desktopService);
@@ -151,4 +227,5 @@ async function returnToDesktop(t, root, pkg, desktop) {
  assert.equal(await read(work), 'unfinished work');
  assert.equal(seen.filter(request => request.url.endsWith('/device-pairings')).length, 1);
  assert.equal(polls(), 1);
+ assert.ok(seen.every(request => /\/(?:self|device-pairings(?:\/poll)?)$/.test(request.url)));
 }

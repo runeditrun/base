@@ -93,12 +93,29 @@ export async function checkJoinService() {
  if (result.code !== 0) throw serviceError('reach the service manager for', binary, args, result);
 }
 
+// Only 113 means launchd does not know the job. A refused or unreadable
+// query must not turn into permission to bootstrap or replace it.
+async function launchdJob(o, target) {
+ const args = ['print', target], result = await o.run('/bin/launchctl', args);
+ if (result.code === 113) return null;
+ if (result.code !== 0) throw serviceError('check the status of', '/bin/launchctl', args, result);
+ return result;
+}
+
+function launchdRunning(job) {
+ if (!job) return false;
+ const state = job.stdout?.match(/^\s*state = (.+)$/m)?.[1].trim();
+ if (state === 'running') return true;
+ if (['not running', 'waiting', 'exited'].includes(state)) return false;
+ throw Error('Could not confirm the Business background service state from launchd. Check the service in your own login.');
+}
+
 // bootout answers while launchd still ends the service; until it is gone the
 // same service can be neither started nor called stopped.
 async function bootOut(o, target) {
  await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
  for (let wait = 0; wait < 120; wait++) {
-  if ((await o.run('/bin/launchctl', ['print', target])).code !== 0) return;
+  if (!await launchdJob(o, target)) return;
   await pause(250);
  }
  throw serviceError('stop', '/bin/launchctl', ['bootout', target], { code: -1, stderr: 'the service was still running 30 seconds later' });
@@ -109,9 +126,9 @@ async function activateService(o, path, startStopped = false) {
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}`;
   // A repeated connect can reuse the already-loaded, exactly-owned service.
-  const loaded = await o.run('/bin/launchctl', ['print', `${target}/${label}`]);
-  if (loaded.code !== 0) await checkedRun(o.run, '/bin/launchctl', ['bootstrap', target, path], 'start');
-  else if (startStopped && !/state = (?:running|starting)\b/.test(loaded.stdout ?? '')) await checkedRun(o.run, '/bin/launchctl', ['kickstart', `${target}/${label}`], 'restart');
+  const loaded = await launchdJob(o, `${target}/${label}`);
+  if (!loaded) await checkedRun(o.run, '/bin/launchctl', ['bootstrap', target, path], 'start');
+  else if (startStopped && !launchdRunning(loaded)) await checkedRun(o.run, '/bin/launchctl', ['kickstart', `${target}/${label}`], 'restart');
  } else {
   await checkedRun(o.run, 'systemctl', ['--user', 'daemon-reload'], 'reload');
   await checkedRun(o.run, 'systemctl', ['--user', 'enable', '--now', unit], 'start');
@@ -120,9 +137,11 @@ async function activateService(o, path, startStopped = false) {
 
 // A manager can accept a start request without keeping the helper running.
 export async function confirmDesktopService(input) {
- const { installed, running } = await serviceStatus(input);
+ const { installed, running } = await serviceStatus(input).catch(error => {
+  throw Error(`This computer is paired. The desktop helper may already be running. ${error.message}`);
+ });
  if (!installed || !running) {
-  const problem = installed ? 'is installed but could not be confirmed running' : 'has no installed service file';
+  const problem = installed ? 'is installed but could not be confirmed running. It may already have started' : 'has no installed service file';
   throw Error(`This computer is paired. The desktop helper ${problem}. Run the same Connect command again in this folder.`);
  }
 }
@@ -183,8 +202,7 @@ export async function removeService(input = {}) {
  if (receipt.version !== 1 || receipt.platform !== o.platform || receipt.path !== path || existing !== null && digest(existing) !== receipt.hash) throw new Error('The Business service file changed outside rer; it was left intact.');
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${label}`;
-  const loaded = stop && await o.run('/bin/launchctl', ['print', target]);
-  if (loaded?.code === 0) await bootOut(o, target);
+  if (stop && await launchdJob(o, target)) await bootOut(o, target);
  } else if (existing !== null || stop) {
   await checkedRun(o.run, 'systemctl', ['--user', 'disable', ...(stop ? ['--now'] : []), unit], 'stop');
  }
@@ -207,9 +225,7 @@ export async function stopService(input = {}) {
  const o = options(input);
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${o.label}`;
-  const result = await o.run('/bin/launchctl', ['print', target]);
-  if (result.code === 0) await bootOut(o, target);
-  else if (result.code !== 113) throw serviceError('check', '/bin/launchctl', ['print', target], result);
+  if (await launchdJob(o, target)) await bootOut(o, target);
  } else {
   const stopped = await o.run('systemctl', ['--user', '--no-block', 'stop', o.unit]);
   if (stopped.code !== 0) {
@@ -229,8 +245,16 @@ export async function serviceStatus(input = {}) {
  if (raw === null) return { installed: false, running: false };
  const receipt = JSON.parse(raw), path = servicePath(o), existing = await readOptional(path);
  if (receipt.version !== 1 || receipt.path !== path || receipt.platform !== o.platform || existing !== null && digest(existing) !== receipt.hash) throw new Error('The Business service file changed outside rer.');
- const result = o.platform === 'darwin'
-  ? await o.run('/bin/launchctl', ['print', `gui/${process.getuid()}/${label}`])
-  : await o.run('systemctl', ['--user', 'is-active', '--quiet', unit]);
- return { installed: existing !== null, running: result.code === 0 && (o.platform !== 'darwin' || /(?:^|\n)\s*state = running\s*(?:\n|$)/.test(result.stdout ?? '')) };
+ const installed = existing !== null;
+ if (o.platform === 'darwin') {
+  const job = await launchdJob(o, `gui/${process.getuid()}/${label}`);
+  return { installed, running: launchdRunning(job) };
+ }
+ const args = ['--user', 'is-active', '--quiet', unit], result = await o.run('systemctl', args);
+ // systemctl uses 3 for inactive and 4 for a missing unit. A manager
+ // failure (including a timeout) tells us nothing about a running helper.
+ if (result.code !== 0 && result.code !== 3 && !(result.code === 4 && !installed)) {
+  throw serviceError('check the status of', 'systemctl', args, result);
+ }
+ return { installed, running: result.code === 0 };
 }

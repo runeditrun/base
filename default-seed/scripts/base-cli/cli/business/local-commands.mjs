@@ -39,13 +39,16 @@ export async function paired() {
  return { state, credential, api: pairedApi(state, credential) };
 }
 
+// If the manager is unreachable, retain the service in the cleanup record.
+const remainingService = state => serviceStatus({ joinId: state.joinService ?? state.desktopService }).catch(() => ({ installed: true }));
+
 // What a revoked computer still keeps here, in the words a person reads.
 const leftoverWords = { credential: 'the local credential is still stored', vendorKeys: 'vendor keys are still stored', service: 'the background service is still installed', permissions: 'the added Claude Code rules are still in place' };
 export async function revokedText(state, { cause = false } = {}) {
  let left = (state.revoked?.leftovers ?? []).filter(item => Object.hasOwn(leftoverWords, item));
  // The helper notes its service as left before it removes it, as its last act.
  if (left.includes('service')) {
-  const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService }).catch(() => ({ installed: true }));
+  const service = await remainingService(state);
   if (!service.installed && !service.running) left = left.filter(item => item !== 'service');
  }
  if (!left.length) return state.joinService ? 'revoked on the server and disconnected here.' : `revoked on the server. Finish with ${businessCommand('disconnect')}`;
@@ -99,7 +102,7 @@ export async function revokedByServer(state) {
  try { await createCredentialStore().delete(deviceCredentialHandle(state)); }
  catch (error) { leftovers.push('credential'); cause = error.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${error.osStatus ?? 'unknown'}).` : describe(error); }
  if (state.vendorHandles?.length) leftovers.push('vendorKeys');
- if ((await serviceStatus({ joinId: state?.joinService ?? state?.desktopService })).installed) leftovers.push('service');
+ if ((await remainingService(state)).installed) leftovers.push('service');
  if (await permissionsAdded()) leftovers.push('permissions');
  const saved = { ...state, revoked: { at: new Date().toISOString(), leftovers, ...(cause ? { cause } : {}) } };
  await saveState(saved);

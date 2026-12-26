@@ -78,7 +78,7 @@ export async function applyChoices(api, state, { connecting = false, reconnectin
  // unfinished scan as missing consent. Do not persist paths from the response.
  state.localScan = self?.local_scan ? { allowed: self.local_scan.allowed === true, state: self.local_scan.state } : undefined;
  const carried = await carryCheckIn(state, self, { summarize: true });
- const desktopApproved = self?.desktop_management && self.state === 'active' && self.optIns?.installService === true;
+ const desktopApproved = self?.desktop_management === true && self.state === 'active' && self.optIns?.installService === true;
  if (desktop && !desktopApproved) throw Error('This pairing has no active desktop helper approval. Check this computer in Business settings.');
  if (self?.desktop_management && self.optIns?.installService === true && !state.desktopService) {
   state.desktopService = joinServiceId(state.origin, state.executorId);
@@ -100,28 +100,40 @@ export async function applyChoices(api, state, { connecting = false, reconnectin
   }
   const choice = decided[name];
   if (choice === null) continue;
-  const checkDesktop = name === 'installService' && (desktop || connecting && desktopApproved);
-  if (applied[name] === choice) {
-   if (!checkDesktop) continue;
-   // A past Connect could record success before startup. Without --mode
-   // desktop, repair a stopped helper but leave a running version alone.
-   if (!desktop) {
-    const status = await serviceStatus({ joinId: state.desktopService });
-    if (status.installed && status.running) { serviceInstalled = true; continue; }
+  const desktopId = name === 'installService' && state.desktopService;
+  if (desktopId && choice && !desktopApproved) {
+   if (connecting) process.stdout.write('This computer has no active desktop helper approval. The helper was left unchanged.\n');
+   continue;
+  }
+  if (applied[name] === choice && !(desktopId && desktop)) {
+   if (!desktopId || !connecting) continue;
+   const { installed, running } = await serviceStatus({ joinId: desktopId });
+   if (choice) {
+    // A local Stop and an older install that recorded success before
+    // startup look alike. An ordinary Connect only reports what it sees.
+    serviceInstalled = installed && running;
+    if (!serviceInstalled) {
+     const problem = installed ? 'is stopped. This may be a local Stop or an interrupted setup' : 'has no installed service file';
+     process.stdout.write(`The desktop helper ${problem}. It was left unchanged. To start it, use the packaged Connect command with --mode desktop in this folder.\n`);
+    }
+    continue;
    }
+   // A reapproved start may have taken effect without confirmation. Its
+   // receipt still owns the service even if the last applied choice is false.
+   if (!installed && !running) continue;
   }
   try {
-   if (name === 'installService' && state.desktopService) {
+   if (desktopId) {
     if (choice) {
      if (desktopInstaller) await desktopInstaller(state, self);
-     else if (!await resumeService({ joinId: state.desktopService })) throw Error('Install the desktop helper with the packaged rer in the Business Connect command.');
-    } else await removeService({ joinId: state.desktopService, keepReceipt: true });
+     else if (!await resumeService({ joinId: desktopId })) throw Error('Install the desktop helper with the packaged rer in the Business Connect command.');
+    } else await removeService({ joinId: desktopId, keepReceipt: true });
    } else await effects[name][choice]();
    applied[name] = choice;
    if (name === 'installService' && choice) serviceInstalled = true;
-   const message = name === 'installService' && state.desktopService && choice ? 'allowed; the desktop helper is installed' : said[name][choice];
+   const message = desktopId && choice ? 'allowed; the desktop helper is installed' : said[name][choice];
    lines.push(`  - ${choices[name]}: ${message}\n`);
-  } catch (error) { if (checkDesktop) throw error; refused.push({ name, error }); }
+  } catch (error) { if (desktopId && connecting) throw error; refused.push({ name, error }); }
  }
  state.applied = applied;
  state.awakeConsent = applied.awakeConsent === true;

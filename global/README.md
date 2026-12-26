@@ -849,8 +849,11 @@ such as Claude Code rules in `~/.claude` from inside an agent sandbox, is named
 with its cause and tried again at the next check-in. The first
 device-authenticated request happens after both the credential and local
 pairing state are stored, so a storage failure cannot activate the computer.
-On a computer with the desktop helper, running the Connect command again with a
-newer rer updates the helper and its manager harness and starts it again. A
+Once the desktop installation choice has been applied, plain `business connect`
+leaves a stopped helper stopped. A local Stop and an older setup interrupted
+before startup can look the same. To start the helper again with active owner
+approval, run the Connect command with `--mode desktop` in the paired folder.
+With a newer packaged rer this updates the helper and its manager harness. A
 session that was running is stopped and its work goes on in a new one. The
 company's files, the manager's memory and its own skills are left alone. If the
 update cannot be fetched or checked, the running helper is left as it is.
