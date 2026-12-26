@@ -22,9 +22,9 @@ function sameNumber(token, value) {
 // JSON.parse has checked the grammar. Walk the same text in wire order so we
 // see even overwritten names. Keep the envelope ID token separate from
 // numbers in tool arguments and results, including their own id fields.
-function inspectJson(source, root, target, envelope, exactAmounts) {
+function inspectJson(source, root, { target, envelope, exactAmounts, refusal }) {
  const stack = [];
- let numberChanged = false, duplicate = false, idToken;
+ let numberChanged = false, duplicate = false, idToken, codeToken;
  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s",:{}\[\]]+/g);
  for (const [token] of tokens) {
   if (token === '}' || token === ']') { stack.pop(); continue; }
@@ -43,35 +43,45 @@ function inspectJson(source, root, target, envelope, exactAmounts) {
    }
    parent.keys.add(key);
    if (isId) idToken = start;
+   if (key === 'code' && parent.value === envelope?.error) codeToken = start;
   } else if (parent) {
    value = parent.value?.[parent.index++];
   }
   const selected = parent?.selected || value === target;
   if (start === '{') stack.push({ value, selected, keys: new Set() });
   if (start === '[') stack.push({ value, selected, index: 0 });
-  if (!duplicate && selected && typeof value === 'number') {
+  if (duplicate || typeof value !== 'number') continue;
+  if (refusal && key !== undefined && (parent.value === refusal || parent.value === refusal.structuredContent)) {
+   // toolRefusal merges these two sets of scalars. Null is omitted but
+   // still shadows an outer field and cannot make malformed content valid.
+   if (!sameNumber(start, value)) parent.value[key] = null;
+  } else if (selected) {
    if (!sameNumber(start, value)) numberChanged = true;
    else if (key === 'amount' && Number.isSafeInteger(value) && value >= 0) exactAmounts?.add(parent.value);
   }
  }
- return { idToken, duplicate, numberChanged };
+ return { idToken, codeToken, duplicate, numberChanged };
 }
 
-// checkedResponse compares the parsed ID. First make sure parsing did
-// not round a different wire ID into a match, even on a refusal.
-export function replyProblem(source, root, reply, receipt) {
- const { ambiguousId, idToken, duplicate, numberChanged } = inspectJson(source, root, receipt, reply);
+// A rounded ID can look like a match and a rounded error code can look
+// like an integer. Check their wire values before checkedResponse.
+export function replyProblem(source, root, reply, method) {
+ const result = method === 'tools/call' ? reply?.result : undefined;
+ const refusal = result?.isError === true ? result : undefined;
+ const { ambiguousId, idToken, codeToken, duplicate, numberChanged } = inspectJson(source, root, {
+  envelope: reply, target: refusal ? undefined : result, refusal,
+ });
  if (ambiguousId || typeof reply?.id === 'number' && !sameNumber(idToken, reply.id)) return 'id';
  // A duplicate can change discovery or turn a receipt into a refusal.
- // Only the number precision check depends on having a receipt.
  if (duplicate) return 'duplicate';
- if (receipt && numberChanged) return 'number';
+ if (typeof reply?.error?.code === 'number' && !sameNumber(codeToken, reply.error.code)) return 'code';
+ if (numberChanged) return 'number';
 }
 
 export function inspectCall(source, root, { tool, need, args = root, envelope }) {
  const rules = tool === 'session.report' ? need?.policy_revision?.document?.rules : undefined;
  const exactAmounts = Array.isArray(rules) ? new WeakSet() : null;
- const scan = inspectJson(source, root, args, envelope, exactAmounts);
+ const scan = inspectJson(source, root, { target: args, envelope, exactAmounts });
  return { idToken: scan.idToken, ambiguousId: scan.ambiguousId, problem: callProblem(scan, rules, exactAmounts) };
 }
 

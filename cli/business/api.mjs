@@ -130,9 +130,9 @@ export class Api {
   try { result = JSON.parse(text); } catch { throw unconfirmed('Business server returned an invalid response.'); }
   const value = result && Object.hasOwn(result, 'data') ? result.data : result;
   if (path === '/api/business/mcp' && body?.id !== undefined) {
-   const receipt = body.method === 'tools/call' && !value?.result?.isError ? value?.result : undefined;
-   const problem = replyProblem(text, result, value, receipt);
+   const problem = replyProblem(text, result, value, body.method);
    if (problem === 'id') throw unconfirmed('Business returned an invalid or mismatched MCP reply.');
+   if (problem === 'code') throw unconfirmed('Business returned an invalid MCP error.');
    if (problem === 'number') throw unconfirmed('Business returned a tool result with a JSON number that would lose precision.');
    if (problem === 'duplicate') throw unconfirmed('Business returned an MCP reply with a duplicate JSON field.');
   }

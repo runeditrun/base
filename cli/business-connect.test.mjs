@@ -139,7 +139,7 @@ async function checkCallReceipts({ cwd, env, responses }) {
  };
  const exact = '{"revision":170e-1,"counts":[0.10,1e-8,9007199254740992],"id":"9007199254740993"}';
  const expected = { revision: 17, counts: [0.1, 1e-8, 9007199254740992], id: '9007199254740993' };
- const mismatched = ['rounded', 'wrapped', 'duplicate'];
+ const mismatched = ['rounded', 'wrapped', 'duplicate', 'heldMismatch'];
  // Neither the last flag nor the last server sentence can decide the outcome.
  const duplicates = {
   lastTrue: '"result":{"isError":false,"structuredContent":{"accepted":true},"isError":true}',
@@ -148,7 +148,16 @@ async function checkCallReceipts({ cwd, env, responses }) {
   lastOrchard: String.raw`"error":{"code":-32011,"mess\u0061ge":"harbor","message":"orchard"}`,
   nested: '"result":{"isError":true,"structuredContent":{"code":"orchard","code":"harbor"}}',
  };
- const invalid = [...Object.keys(lossy), ...mismatched, ...Object.keys(duplicates)];
+ const badCodes = { fractional: '-32000.0000000000001', adjacentCode: '9007199254740993', tinyCode: '1e-400' };
+ const invalid = [...Object.keys(lossy), ...mismatched, ...Object.keys(duplicates), ...Object.keys(badCodes), 'malformed'];
+ // A structured field shadows the outer value even if we cannot print it.
+ const held = '"result":{"isError":true,"balance":42,"attempt":1e400,"structuredContent":{"code":"held","message":"Review 1e-400. orchard","secret":"orchard","current_revision":9007199254740993,"balance":1e-400,"count":170e-1,"fee":0.10}}';
+ const safe = { code: 'held', message: 'Review 1e-400. [credential]', count: 17, fee: 0.1 };
+ const protocol = code => String.raw`"error":{"c\u006fde":${code},"message":"Check the draft.","data":{"code":1e400}}`;
+ const refusals = {
+  held, heldMismatch: held, protocol: protocol('-320110e-1'),
+  malformed: '"result":{"isError":true,"structuredContent":1e400}',
+ };
  const content = text => [{ type: 'text', text }];
  responses.set('tools/call', (response, { id, params }) => {
   const { sample } = params.arguments;
@@ -163,15 +172,17 @@ async function checkCallReceipts({ cwd, env, responses }) {
   const wireId = sample === 'exact' ? `${id}0e-1`
    : sample === 'duplicate' ? `${id + 1},"id":${id}`
    : mismatched.includes(sample) ? `${id}.00000000000000001` : id;
-  const outcome = duplicates[sample] ?? `"result":${result}`;
+  const outcome = duplicates[sample] ?? refusals[sample] ?? (badCodes[sample] ? protocol(badCodes[sample]) : `"result":${result}`);
   const reply = String.raw`{"jsonrpc":"2.0","i\u0064":${wireId},${outcome}}`;
   response.writeHead(200, { 'content-type': 'application/json' });
-  response.end(sample === 'tiny' || sample === 'wrapped' || sample === 'nested' ? `{"data":${reply}}` : reply);
+  response.end(['tiny', 'wrapped', 'nested', 'held', 'fractional'].includes(sample) ? `{"data":${reply}}` : reply);
  });
  const unconfirmed = (message, sample) => {
   if (duplicates[sample]) assert.match(message, /duplicate JSON field/i);
+  else if (badCodes[sample]) assert.match(message, /invalid MCP error/i);
+  else if (sample === 'malformed') assert.match(message, /unusable tool result/i);
   else assert.match(message, mismatched.includes(sample) ? /mismatched MCP reply/i : /JSON number/i);
-  assert.doesNotMatch(message, /refused|accepted|orchard|harbor/i);
+  assert.doesNotMatch(message, /refused|accepted|orchard|harbor|check the draft|review 1e-400/i);
   assert.doesNotMatch(message, /00000000000000001/);
   assert.match(message, /outcome unknown.*do not repeat.*authoritative Business state/i);
   assert.doesNotMatch(message, /private draft|revision|steps|count|900719925474099[23]|17|1e-?400/);
@@ -189,19 +200,28 @@ async function checkCallReceipts({ cwd, env, responses }) {
  assert.deepEqual(await call('exact', '--json'), { code: 0, stdout: JSON.stringify(expected) + '\n', stderr: '' });
  assert.deepEqual(calls.splice(0), ['exact', 'exact']);
 
- const samples = [...invalid, 'exact', 'text'];
+ const refused = await call('held', '--json');
+ assert.equal(refused.code, 1);
+ assert.deepEqual(JSON.parse(refused.stdout), safe);
+ assert.equal(refused.stderr, 'Business refused: Review 1e-400. [credential] (held)\ncount: 17\nfee: 0.1\n');
+ assert.deepEqual(await call('protocol', '--json'), { code: 1, stdout: '', stderr: 'Business MCP refused plan.draft. The server said: Check the draft.\n' });
+ assert.deepEqual(calls.splice(0), ['held', 'protocol']);
+
+ const samples = [...invalid, 'held', 'protocol', 'exact', 'text'];
  const input = samples.map(sample => ({ jsonrpc: '2.0', id: sample, method: 'tools/call', params: { name, arguments: { sample } } }));
  const bridge = await rerBusiness(['mcp'], { cwd, env, input });
  assert.equal(bridge.code, 0);
  assert.deepEqual(calls, samples);
  const replies = bridge.stdout.trim().split('\n').map(line => JSON.parse(line));
  assert.deepEqual(replies.map(reply => reply.id), samples);
- for (const reply of replies.slice(0, -2)) {
+ for (const reply of replies.slice(0, invalid.length)) {
   assert.equal(reply.error.code, -32000);
   assert.ok(!('result' in reply));
   unconfirmed(reply.error.message, reply.id);
  }
- assert.equal(bridge.stderr.trim(), replies.slice(0, -2).map(reply => reply.error.message).join('\n'));
+ assert.equal(bridge.stderr.trim(), replies.slice(0, invalid.length).map(reply => reply.error.message).join('\n'));
+ assert.deepEqual(replies.at(-4).result, { isError: true, content: content('Business refused. The server said: Review 1e-400. [credential].'), structuredContent: safe });
+ assert.deepEqual(replies.at(-3).error, { code: -32011, message: 'Business MCP refused tools/call. The server said: Check the draft.' });
  assert.deepEqual(replies.at(-2).result, { content: content(exact), structuredContent: expected });
  assert.deepEqual(replies.at(-1).result, { content: content(lossy.adjacent) });
  responses.delete('tools/call');
