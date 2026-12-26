@@ -57,7 +57,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
    const rpc = JSON.parse(body);
    if (responses.has(rpc.method)) {
     const reply = responses.get(rpc.method);
-    if (typeof reply === 'function') return reply(response);
+    if (typeof reply === 'function') return reply(response, rpc);
     return typeof reply === 'number' ? json(reply, {}) : json(200, { jsonrpc: '2.0', id: rpc.id, result: reply });
    }
    // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.

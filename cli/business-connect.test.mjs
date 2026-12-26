@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rerBusiness, platform } from './fixtures/business-platform.mjs';
+import { toolDiscoveryChecks } from './fixtures/tool-discovery.mjs';
 import { senderHandoff } from './fixtures/sender-handoff.mjs';
 import { createServer } from 'node:http';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -234,6 +235,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.equal(upper.code, 2); assert.match(upper.stderr, /Unknown flag --Grant_Id\. Use --grant-id\./);
  const twice = await rerBusiness(['call', 'read_handover', '--grant_id', 'a', '--grant-id', 'b'], { cwd, env });
  assert.equal(twice.code, 2); assert.match(twice.stderr, /Repeated flag --grant-id/);
+ await toolDiscoveryChecks({ cwd, env, responses, seen });
  // A request reply names the agent the starter selected for the command, once the Business declares agent_kind for it.
  const reply = async (selected, flags = []) => {
   const before = replies.length, sent = await rerBusiness(['call', 'request.reply', '--request-id', 'r1', '--session', 's1', '--state', 'done', '--words', 'Done.', ...flags, '--json'], { cwd, env: { ...env, ...selected } });

@@ -1,17 +1,24 @@
 import { refusalView, serverSaid } from './refusal.mjs';
 
+// Bound even a server that keeps issuing fresh cursors. Only a terminal page completes discovery.
+const maxPages = 1024;
+const lookupFailure = reason => Error(`Tool lookup failed before the tool call. ${reason}`);
+
 /** Every tool the Business MCP lists, across its pages. */
 export async function fetchTools(session) {
- const tools = [];
+ const tools = [], seen = new Set();
  let cursor;
- for (let page = 0; page < 20; page++) {
-  const response = await session.exchange('tools/list', cursor ? { cursor } : {});
-  if (response.error) throw Error(`Business MCP refused tools/list.${serverSaid(refusalView(response.error).sentence)}`);
-  tools.push(...response.result.tools);
-  cursor = response.result?.nextCursor;
-  if (!cursor) break;
+ for (let page = 0; page < maxPages; page++) {
+  const { result, error } = await session.exchange('tools/list', cursor === undefined ? {} : { cursor });
+  if (error) throw lookupFailure(`Business MCP refused tools/list.${serverSaid(refusalView(error).sentence)}`);
+  for (const tool of result.tools) tools.push(tool);
+  cursor = result.nextCursor;
+  if (cursor === undefined) return tools;
+  if (typeof cursor !== 'string') throw lookupFailure('Business MCP returned an invalid tools/list cursor.');
+  if (seen.has(cursor)) throw lookupFailure('Business MCP repeated a tools/list cursor.');
+  seen.add(cursor);
  }
- return tools;
+ throw lookupFailure(`Business MCP tools/list exceeded ${maxPages} pages.`);
 }
 
 /** A request reply names the agent that wrote it: the one its starter selected for this command (RER_AGENT_KIND, claude
