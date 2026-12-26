@@ -29,7 +29,8 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
   try {
    if (method === 'ping') return send({ id, result: {} });
    if (method === 'tools/call') {
-    const problem = callProblem(source, message, params?.name, params?.arguments?.need);
+    const args = params?.arguments ?? null;
+    const problem = callProblem(source, message, { tool: params?.name, need: args?.need, args });
     if (problem) return fail(id, -32602, problem);
     if (params?.name === 'mail.sender') return fail(id, -32602, `This sender requires a private destination. Run ${senderCommand()}.`);
    }
