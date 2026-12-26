@@ -1,13 +1,26 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const rer = fileURLToPath(new URL('../../global/rer.mjs', import.meta.url));
 
 export function rerBusiness(args, { cwd, env, input, entry = rer }) {
  return new Promise((resolve, reject) => {
-  const child = spawn(process.execPath, ['--', entry, 'business', ...args], { cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-  if (input !== undefined) child.stdin.end(input);
+  const child = spawn(process.execPath, ['--', entry, 'business', ...args], {
+   cwd, env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: Array.isArray(input) ? 30_000 : 0,
+  });
+  if (Array.isArray(input)) {
+   // Send the next MCP request only after receiving the previous reply.
+   const frames = input.values();
+   const next = () => {
+    const frame = frames.next();
+    if (frame.done) child.stdin.end();
+    else child.stdin.write(JSON.stringify(frame.value) + '\n');
+   };
+   createInterface({ input: child.stdout }).on('line', next);
+   next();
+  } else if (input !== undefined) child.stdin.end(input);
   let stdout = '', stderr = '';
   child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });
   child.on('error', reject);
@@ -57,7 +70,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
    const rpc = JSON.parse(body);
    if (responses.has(rpc.method)) {
     const reply = responses.get(rpc.method);
-    if (typeof reply === 'function') return reply(response);
+    if (typeof reply === 'function') return reply(response, rpc);
     return typeof reply === 'number' ? json(reply, {}) : json(200, { jsonrpc: '2.0', id: rpc.id, result: reply });
    }
    // Every request.reply sent, and a task bearer that expires once in flight: rer mints another and sends the same body.

@@ -84,6 +84,66 @@ async function checkCallInput({ cwd, env, seen, tools }) {
  assert.deepEqual(deliveries(), [{ name, arguments: args }, { name, arguments: expected }]);
 }
 
+async function checkCallReceipts({ cwd, env, responses }) {
+ const name = 'plan.draft', calls = [];
+ const lossy = {
+  adjacent: '{"revision":9007199254740993,"note":"private draft"}',
+  fraction: '{"steps":[{"count":17.0000000000000001}]}',
+  tiny: '{"count":1e-400}',
+  huge: '{"count":1e400}',
+ };
+ const exact = '{"revision":170e-1,"counts":[0.10,1e-8,9007199254740992],"id":"9007199254740993"}';
+ const expected = { revision: 17, counts: [0.1, 1e-8, 9007199254740992], id: '9007199254740993' };
+ const content = text => [{ type: 'text', text }];
+ responses.set('tools/call', (response, { id, params }) => {
+  const { sample } = params.arguments;
+  calls.push(sample);
+  const receipt = sample === 'exact' ? exact : lossy[sample];
+  // Write the original number tokens directly. A paired text block keeps
+  // the same digits even when a JS parse would round the structured copy.
+  const result = sample === 'text' ? JSON.stringify({ content: content(lossy.adjacent) })
+   : sample === 'fraction' ? `{"structuredContent":${receipt}}`
+   : `{"content":${JSON.stringify(content(receipt))},"structuredContent":${receipt}}`;
+  const reply = `{"jsonrpc":"2.0","id":${id},"result":${result}}`;
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(sample === 'tiny' ? `{"data":${reply}}` : reply);
+ });
+ const unconfirmed = message => {
+  assert.match(message, /JSON number/i);
+  assert.match(message, /outcome unknown.*do not repeat.*authoritative Business state/i);
+  assert.doesNotMatch(message, /private draft|revision|steps|count|900719925474099[23]|17|1e-?400/);
+ };
+ const call = (sample, ...flags) => rerBusiness(['call', name, '--sample', sample, ...flags], { cwd, env });
+ for (const sample of Object.keys(lossy)) {
+  for (const flags of [[], ['--json']]) {
+   const result = await call(sample, ...flags);
+   assert.deepEqual([result.code, result.stdout], [1, '']);
+   unconfirmed(result.stderr);
+   assert.deepEqual(calls.splice(0), [sample]);
+  }
+ }
+ assert.deepEqual(await call('exact'), { code: 0, stdout: 'revision: 17\ncounts:\n  - 0.1\n  - 1e-8\n  - 9007199254740992\nid: 9007199254740993\n', stderr: '' });
+ assert.deepEqual(await call('exact', '--json'), { code: 0, stdout: JSON.stringify(expected) + '\n', stderr: '' });
+ assert.deepEqual(calls.splice(0), ['exact', 'exact']);
+
+ const samples = [...Object.keys(lossy), 'exact', 'text'];
+ const input = samples.map(sample => ({ jsonrpc: '2.0', id: sample, method: 'tools/call', params: { name, arguments: { sample } } }));
+ const bridge = await rerBusiness(['mcp'], { cwd, env, input });
+ assert.equal(bridge.code, 0);
+ assert.deepEqual(calls, samples);
+ const replies = bridge.stdout.trim().split('\n').map(line => JSON.parse(line));
+ assert.deepEqual(replies.map(reply => reply.id), samples);
+ for (const reply of replies.slice(0, -2)) {
+  assert.equal(reply.error.code, -32000);
+  assert.ok(!('result' in reply));
+  unconfirmed(reply.error.message);
+ }
+ assert.equal(bridge.stderr.trim(), replies.slice(0, -2).map(reply => reply.error.message).join('\n'));
+ assert.deepEqual(replies.at(-2).result, { content: content(exact), structuredContent: expected });
+ assert.deepEqual(replies.at(-1).result, { content: content(lossy.adjacent) });
+ responses.delete('tools/call');
+}
+
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
  const root = await realpath(await mkdtemp(join(tmpdir(), 'rer-business-connect-')));
  t.after(() => rm(root, { recursive: true, force: true }));
@@ -277,6 +337,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
 
  await checkCallInput({ cwd, env, seen, tools });
+ await checkCallReceipts({ cwd, env, responses });
 
  // A proposal must survive the first JSON read intact, including on the stdio bridge.
  const proposal = amount => String.raw`{"policy_revision":{"document":{"rules":[{},{"max_per_d\u0061y":{"am\u006funt":${amount}}}]}}}`;
