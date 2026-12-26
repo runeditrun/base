@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.g0e2d4248",
+  "cliVersion": "0.2.282-dev.g59b295f8",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -607,7 +607,7 @@
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "b74bd8ce268f4c22eaaf982c29a8e222107b441578210ee03092424c0f9c3a73"
+      "sha256": "e913fbeec713c8c1186bffb1f23eb22ac419e17d51e8714a2e07abc2619715dc"
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
@@ -695,7 +695,7 @@
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
-      "sha256": "39dcf584c265fe6eb61009b6dcc9c608c5737cc865d12bd5d573363884826115"
+      "sha256": "a8ce39bf7f8993117d22102b4914687c94f00db44c676ab347ebfacf1c7c0aa3"
     },
     "cli/business/mcp-response.mjs": {
       "source": "cli/business/mcp-response.mjs",

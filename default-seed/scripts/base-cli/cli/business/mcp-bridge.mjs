@@ -17,7 +17,7 @@ export async function bridge({ input = process.stdin, output = process.stdout, e
  let session;
  const connection = () => session ??= (async () => {
   const { state, api } = await paired();
-  return mcpClient(api, state);
+  return mcpClient(api, state, { sessionOnly: Boolean(process.env.RER_BUSINESS_CREDENTIAL_DIR) });
  })().catch(error => { session = undefined; throw error; });
  const send = message => output.write(redact(JSON.stringify({ jsonrpc: '2.0', ...message })) + '\n');
  const fail = (id, code, text) => send({ id, error: { code, message: text } });

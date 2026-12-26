@@ -19,6 +19,63 @@ const rer = fileURLToPath(new URL('../global/rer.mjs', import.meta.url));
 const dispatcher = fileURLToPath(new URL('../bin/rer.mjs', import.meta.url));
 const mode = async path => (await stat(path)).mode & 0o777;
 
+async function checkDiscovery(t, cwd) {
+ const { origin, seen, tools } = await platform(t);
+ const state = join(cwd, 'discovery');
+ const env = { PATH: process.env.PATH, HOME: join(cwd, 'discovery-home'), RER_BUSINESS_STATE_DIR: state };
+ const sealed = { ...env, RER_BUSINESS_CREDENTIAL_DIR: join(state, 'credentials') };
+ const readOnly = { ...sealed, NODE_OPTIONS: '--permission --allow-fs-read=*' };
+ const connected = await rerBusiness(['connect', '--business', 'biz_1', '--origin', origin, '--timeout', '30'], { cwd, env: sealed });
+ assert.equal(connected.code, 0, connected.stderr);
+ const name = 'read_handover';
+ tools.push({ name, inputSchema: { type: 'object', properties: {} } });
+ const input = [
+  { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+  { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+  { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: {} } },
+ ];
+ const snapshot = async () => Promise.all((await readdir(state, { recursive: true })).sort().map(async path => {
+  const { ino, ctimeNs } = await stat(join(state, path), { bigint: true });
+  return [ino, ctimeNs];
+ }));
+ async function discover(environment, verb, { cached = false } = {}) {
+  const start = seen.length, bridge = verb === 'mcp';
+  const result = await rerBusiness(bridge ? ['mcp'] : ['tools', '--json'], { cwd, env: environment, input: bridge ? input : undefined });
+  assert.equal(result.code, 0, result.stderr);
+  if (bridge) {
+   const replies = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+   assert.deepEqual(replies.map(reply => reply.id), [1, 2, 3]);
+   assert.equal(replies[0].result.protocolVersion, '2025-11-25');
+   assert.deepEqual(replies[1].result.tools, tools);
+   assert.equal(replies[2].result.structuredContent.hand_off, 'connect Cloudflare next');
+  } else assert.deepEqual(JSON.parse(result.stdout), { tools });
+  const requests = seen.slice(start).map(({ url, body }) => url === '/api/business/mcp' ? JSON.parse(body).method : url);
+  const expected = ['initialize', 'notifications/initialized', 'tools/list'];
+  if (!cached) expected.unshift('/api/business/executors/token');
+  if (bridge) expected.push('tools/call');
+  assert.deepEqual(requests, expected);
+ }
+ // Each process mints once, even on restart. All three bridge frames share that session.
+ const original = await snapshot();
+ const call = await rerBusiness(['call', name, '--json'], { cwd, env: readOnly });
+ assert.equal(call.code, 0, call.stderr);
+ assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ for (const environment of [sealed, readOnly]) {
+  for (const verb of ['tools', 'mcp']) {
+   await discover(environment, verb);
+   assert.deepEqual(await snapshot(), original, `business ${verb} changed the pairing folder`);
+  }
+ }
+ // Ordinary discovery shares its disk cache across processes. Sealed discovery ignores it.
+ await discover(env, 'tools');
+ const cached = await snapshot();
+ assert.equal(cached.length, original.length + 1);
+ await discover(readOnly, 'tools');
+ await discover(readOnly, 'mcp');
+ await discover(env, 'mcp', { cached: true });
+ assert.deepEqual(await snapshot(), cached);
+}
+
 async function checkCallInput({ cwd, env, seen, tools }) {
  const name = 'plan.draft', path = join(cwd, 'plan.json');
  const repeated = '{"route_marker":"orchard","route_marker":"harbor"}';
@@ -358,6 +415,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
  await desktopReturnChecks(root);
+ await checkDiscovery(t, root);
  const sender = senderHandoff(root);
  // The Business gives a day-long Cloudflare key to a rer that asks with the header, and a day-long tool bearer.
  const lease = (body, hours) => ({ lease_id: body.lease_id, grant_id: body.grant_id, business_id: 'biz_1', executor_id: 'exe_1', account_id: 'a'.repeat(32),
