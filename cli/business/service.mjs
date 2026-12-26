@@ -279,6 +279,8 @@ export async function serviceStatus(input = {}) {
  if (o.checkExit) {
   const state = await systemdState(o);
   if (state === 'inactive' || state === 'active') return { installed, running: state === 'active' };
+  // Failure is terminal for Connect, but only inactive confirms removal.
+  if (state === 'failed') return { installed, running: false, failed: true };
   return { installed, running: false, pending: true, stopping: state === 'deactivating' };
  }
  const args = ['--user', 'is-active', '--quiet', unit], result = await o.run('systemctl', args);

@@ -109,15 +109,24 @@ export async function applyChoices(api, state, { connecting = false, reconnectin
   if (unchanged && !(desktopId && (connecting || desktop))) continue;
   try {
    if (desktopId && choice && !desktop) {
-    const { installed, running } = await serviceStatus({ joinId: desktopId });
+    const { installed, running, pending, stopping, failed } = await serviceStatus({ joinId: desktopId, checkExit: true });
+    // A retained receipt can outlast the unit file while Stop is still
+    // in progress. Don't fall through to setup on renewed approval.
+    if (pending) {
+     if (connecting) {
+      const problem = stopping ? 'is still stopping' : 'has a pending state change';
+      process.stdout.write(`The desktop helper ${problem}. It was left unchanged. Wait a moment, then run ${businessCommand('status')} in this folder.\n`);
+     }
+     continue;
+    }
     // A start can take effect before Connect saves the choice. Even with
     // false or no record, a stopped unit may be a local Stop. A receipt
     // alone also survives withdrawal, so allow setup when the unit is gone.
     if (running && !installed) throw Error('The desktop helper is running without its service file. Check the service before running Connect again.');
-    if (installed || unchanged) {
+    if (installed || unchanged || failed) {
      serviceInstalled = running;
      if (connecting && !running) {
-      const problem = installed ? 'is stopped. This may be a local Stop or an interrupted setup' : 'has no installed service file';
+      const problem = failed ? 'failed' : installed ? 'is stopped. This may be a local Stop or an interrupted setup' : 'has no installed service file';
       process.stdout.write(`The desktop helper ${problem}. It was left unchanged. To start it, use the packaged Connect command with --mode desktop in this folder.\n`);
      }
      continue;

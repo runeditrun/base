@@ -42,7 +42,7 @@ export async function paired() {
 // A service can outlive its unit file. An unreadable manager cannot
 // clear the last record of it, either.
 const remainingService = state => serviceStatus({ joinId: state.joinService ?? state.desktopService, checkExit: true }).catch(() => ({ unknown: true }));
-const serviceLeft = service => service.installed || service.running || service.pending || service.unknown;
+const serviceLeft = service => service.installed || service.running || service.pending || service.failed || service.unknown;
 
 // What a revoked computer still keeps here, in the words a person reads.
 export async function revokedText(state, { cause = false, service } = {}) {
@@ -56,6 +56,7 @@ export async function revokedText(state, { cause = false, service } = {}) {
   if (!serviceLeft(service)) delete words.service;
   else if (service.installed) words.service = 'the background service is still installed';
   else if (service.running) words.service = 'the background service is still running';
+  else if (service.failed) words.service = 'the background service failed';
   else if (service.pending) words.service = 'the background service has not finished stopping';
  }
  const left = leftovers.filter(item => Object.hasOwn(words, item)).map(item => words[item]);

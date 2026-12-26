@@ -30,11 +30,15 @@ echo "$*" >> "$HOME/calls"
 case "$2" in
  show)
   if [ "$START" = unknown ]; then echo "manager unavailable" >&2; exit 1; fi
-  if [ ! -f "$HOME/.config/systemd/user/$5" ]; then echo LoadState=not-found; echo ActiveState=inactive; exit 4; fi
+  if [ ! -f "$HOME/.config/systemd/user/$5" ]; then
+   echo LoadState=not-found
+   if [ "$START" = deactivating ]; then echo ActiveState=deactivating; else echo ActiveState=inactive; fi
+   exit 4
+  fi
   echo LoadState=loaded
   case "$START" in
    malformed) exit 0 ;;
-   deactivating|activating) echo ActiveState="$START" ;;
+   deactivating|activating|failed) echo ActiveState="$START" ;;
    *) if [ -s "$HOME/running" ] && read unit < "$HOME/running" && [ "$unit" = "$5" ]; then
        echo ActiveState=active
       else echo ActiveState=inactive; fi ;;
@@ -108,6 +112,7 @@ async function returnToDesktop(t, root, pkg, desktop) {
  assert.match(interrupted.stderr, /exit 5/);
  const paired = await state();
  const unit = 'rer-business-' + paired.desktopService + '.service';
+ const show = `--user show --property=LoadState --property=ActiveState ${unit}\n`;
  const units = join(home, '.config/systemd/user');
  assert.deepEqual(await readdir(units), [unit]);
  const running = join(home, 'running');
@@ -140,13 +145,27 @@ async function returnToDesktop(t, root, pkg, desktop) {
    assert.equal(view.revoked, undefined);
    assert.equal(view.service, expected);
   }
-  assert.equal((await calls()).slice(before.length), `--user show --property=LoadState --property=ActiveState ${unit}\n`.repeat(2));
+  assert.equal((await calls()).slice(before.length), show.repeat(2));
   assert.equal(seen.length, requests);
+ }
+ async function checkReturn(entry, phase, words, command = ['connect']) {
+  const before = await calls(), saved = await state(), requests = seen.length;
+  const result = await run(command, phase, entry);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, words);
+  assert.match(result.stdout, /This computer is connected to Business/);
+  assert.doesNotMatch(result.stdout, /helper is running|works tasks|check Business|helper is installed|stopped/);
+  if (phase !== 'deactivating') assert.doesNotMatch(result.stdout, /stopping|stop pending/);
+  if (phase === 'failed') assert.doesNotMatch(result.stdout, /pending/);
+  else assert.doesNotMatch(result.stdout, /--mode desktop/);
+  assert.equal((await calls()).slice(before.length), show);
+  assert.deepEqual(await state(), saved);
+  assert.deepEqual(seen.slice(requests).map(r => [r.method, r.url]), [['GET', '/api/business/executors/self']]);
  }
  async function staysStopped(entry, applied) {
   const before = await calls(), installed = await snapshot();
   for (const command of [['connect'], args]) {
-   const returned = await run(command, 'running', entry);
+   const returned = await run(command, 'inactive', entry);
    assert.equal(returned.code, 0, returned.stderr);
    assert.match(returned.stdout, /stopped.*--mode desktop/i);
    assert.doesNotMatch(returned.stdout, /helper is running|works tasks|checks Business|helper is installed/);
@@ -154,7 +173,7 @@ async function returnToDesktop(t, root, pkg, desktop) {
    assert.equal((await state()).applied?.installService, applied);
    assert.deepEqual(await snapshot(), installed);
   }
-  assert.equal((await calls()).slice(before.length), `--user is-active --quiet ${unit}\n`.repeat(2));
+  assert.equal((await calls()).slice(before.length), show.repeat(2));
  }
 
  if (!desktop) {
@@ -243,10 +262,20 @@ async function returnToDesktop(t, root, pkg, desktop) {
    await localStop();
    const saved = await state();
    await checkStatus(entry, 'deactivating', 'pending', 'stop pending');
+   await checkReturn(entry, 'deactivating', /still stopping.*business status/);
    await checkStatus(entry, 'deactivating', 'pending', 'stop pending');
+   await checkReturn(entry, 'deactivating', /still stopping.*business status/, args);
    await checkStatus(entry, 'activating', 'pending', 'pending');
+   await checkReturn(entry, 'activating', /pending.*business status/);
    await checkStatus(entry, 'unknown', null, /manager unavailable/);
    await checkStatus(entry, 'malformed', null, /could not confirm/i);
+   const prior = await calls(), malformed = await run(['connect'], 'malformed', entry);
+   assert.equal(malformed.code, 1);
+   assert.match(malformed.stderr, /could not confirm/i);
+   assert.doesNotMatch(malformed.stdout, /stopped|running|--mode desktop/);
+   assert.equal((await calls()).slice(prior.length), show);
+   await checkStatus(entry, 'failed', 'stopped', 'installed, stopped');
+   await checkReturn(entry, 'failed', /failed.*--mode desktop/);
    await checkStatus(entry, 'inactive', 'stopped', 'installed, stopped');
    assert.deepEqual(await state(), saved);
    assert.deepEqual(await snapshot(), installed);
@@ -279,6 +308,10 @@ async function returnToDesktop(t, root, pkg, desktop) {
   for (const entry of [packaged, portable]) {
    assert.equal((await state()).applied.installService, false);
    self.optIns.installService = true;
+   // A receipt survives withdrawal. The old helper may still be ending
+   // even though the unit file is gone and approval has returned.
+   await checkReturn(entry, 'deactivating', /still stopping.*business status/);
+   await assert.rejects(read(join(units, unit)), { code: 'ENOENT' });
    const lost = await connect(entry === packaged ? 'lost' : 'missed');
    assert.equal(lost.code, 1);
    assert.match(lost.stderr, /may already/);
@@ -288,7 +321,7 @@ async function returnToDesktop(t, root, pkg, desktop) {
    assert.match((await run(['status'])).stdout, /Service: running/);
    const active = await calls();
    assert.match((await run(['connect'], 'running', entry)).stdout, /desktop helper is running/);
-   assert.equal((await calls()).slice(active.length), `--user is-active --quiet ${unit}\n`);
+   assert.equal((await calls()).slice(active.length), show);
    assert.equal((await state()).applied.installService, false);
    self.optIns.installService = false;
    const previous = await calls();
