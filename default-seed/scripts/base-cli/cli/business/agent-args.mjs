@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { aliases } from './agent-table.mjs';
+import { agreed } from './tool-list.mjs';
 import { readArgsFile } from './agent-args-file.mjs';
 import { reportProblem } from './report-input.mjs';
 
@@ -92,10 +93,10 @@ export function place(row, parsed) {
 
 /** A short flag goes to the argument the called tool declares under that name; only when the tool declares the long name
  * and not the short one (`--app` on a tool that takes installation_id) does it become the long name. */
-export function alias(argumentsObject, declared) {
+export function alias(argumentsObject, declarations) {
  const out = { ...argumentsObject };
  for (const [short, long] of Object.entries(aliases)) {
-  if (!Object.hasOwn(out, short) || declared.has(short) || !declared.has(long)) continue;
+  if (!Object.hasOwn(out, short) || !agreed(declarations, names => !names.includes(short) && names.includes(long))) continue;
   if (Object.hasOwn(out, long)) throw new Usage(`${long} is given both as --${short} and as ${long}.`);
   out[long] = out[short];
   delete out[short];

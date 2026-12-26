@@ -9,7 +9,7 @@ import { plain, refusalText, clean } from './agent-output.mjs';
 import { agentUsage } from './agent-help.mjs';
 import { toolRefusal } from './refusal.mjs';
 import { issueSender, senderCommand, SenderCallError } from './mail-sender-call.mjs';
-import { fetchTools, withReplyKind } from './tool-list.mjs';
+import { fetchTools, toolProperties, withReplyKind } from './tool-list.mjs';
 
 class Refused extends Error {
  constructor(data) { super(data?.message ?? 'Business refused the action.'); this.data = data; }
@@ -22,16 +22,19 @@ async function invoke(session, tool, args) {
  return result.structuredContent;
 }
 
-// The argument names a row sends, or the ones a called tool's input schema declares (none if the tool is not listed).
-async function declaredBy(row, args, session) {
- if (!Object.keys(aliases).some(short => Object.hasOwn(args, short))) return new Set();
- if (!row.name.startsWith('call ')) return new Set([...(row.required ?? []), row.positional].filter(Boolean));
- const tool = (await fetchTools(session)).find(item => item.name === row.tool);
- return new Set(Object.keys(tool?.inputSchema?.properties ?? {}));
+// Alias expansion and reply attribution must use the same complete listing, even if it changes between requests.
+async function callArguments(row, args, session) {
+ let properties;
+ if (Object.keys(aliases).some(short => Object.hasOwn(args, short))) {
+  if (row.name.startsWith('call ')) properties = await toolProperties(session, row.tool);
+  const declarations = properties?.map(Object.keys) ?? [[...(row.required ?? []), row.positional]];
+  args = alias(args, declarations);
+ }
+ return withReplyKind(session, row.tool, args, process.env, properties);
 }
 
 async function work(row, parsed, session, out) {
- const placed = place(row, parsed), args = await withReplyKind(session, row.tool, alias(placed, await declaredBy(row, placed, session))), absent = missing(row, args), { control } = parsed;
+ const args = await callArguments(row, place(row, parsed), session), absent = missing(row, args), { control } = parsed;
  if (absent.length) throw new Usage(`${row.tool} needs ${absent.map(name => `--${name.replaceAll('_', '-')}`).join(', ')}. Run ${rerInvocation()} business ${row.name.split(' ')[0]} --help.`);
  if (row.tool === 'mail.sender') {
   out.result(row.tool, await issueSender(session, args, control.envFile));

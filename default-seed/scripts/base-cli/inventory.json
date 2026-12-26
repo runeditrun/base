@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.g9c980f78",
+  "cliVersion": "0.2.282-dev.ge9b4293e",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -591,7 +591,7 @@
     },
     "cli/business/agent-args.mjs": {
       "source": "cli/business/agent-args.mjs",
-      "sha256": "b05f2be09e2adafd16ac6bb1976d7b872b0a8791cf6997b7ff68119ebc853f51"
+      "sha256": "86fc5ec4be462095b9a46640d947d099ebd79eba8eeb09b3d7f0a461c66cf741"
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
@@ -607,7 +607,7 @@
     },
     "cli/business/agent-verbs.mjs": {
       "source": "cli/business/agent-verbs.mjs",
-      "sha256": "b74bd8ce268f4c22eaaf982c29a8e222107b441578210ee03092424c0f9c3a73"
+      "sha256": "0ebae3fa75f2f6956da558ab733245a9fe1ab36b67c05c899fc91e16f5f39c29"
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
@@ -815,7 +815,7 @@
     },
     "cli/business/tool-list.mjs": {
       "source": "cli/business/tool-list.mjs",
-      "sha256": "9989314e2c2ed1366c771af9f9b13b37e90721b71ce746318b665f702790cc60"
+      "sha256": "d7e6fe2442a0750073deabbcbff8913cc428ba5a32ba39034bfe196b4f329201"
     },
     "cli/cache-doctor.mjs": {
       "source": "cli/cache-doctor.mjs",
