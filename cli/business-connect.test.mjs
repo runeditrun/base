@@ -86,12 +86,48 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const call = await rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  assert.equal(call.code, 0, call.stderr);
  assert.equal(JSON.parse(call.stdout).hand_off, 'connect Cloudflare next');
+ // A second read may see a different decision. Each row must lead to its complete words in this response.
+ const opening = '北'.repeat(119) + '🧭 Check the manifest at the gate. ';
+ const release = opening + 'Release the crates.', hold = opening + 'Keep the crates here.';
+ const spacing = '  Quai  B\r\n\t留在原地  ';
+ const events = [{ parcel: { note: hold, route: spacing } }, { parcel: { note: release } }];
+ const longId = 'parcel-' + '7'.repeat(310);
+ const board = {
+  requests: [{ ref: 'r8', brief: release }, { ref: 'r9', brief: hold }, { ref: 'r10', brief: 'Ready' }],
+  archive: { events }, changes: [opening.repeat(3) + 'Stop.', spacing], cursor: longId,
+ };
+ const render = async (tool, structuredContent, ...flags) => {
+  responses.set('tools/call', { structuredContent });
+  const before = seen.length;
+  const result = await rerBusiness(['call', tool, ...flags], { cwd, env });
+  const calls = seen.slice(before).filter(r => r.url === '/api/business/mcp').map(r => JSON.parse(r.body)).filter(r => r.method === 'tools/call');
+  assert.deepEqual(calls.map(r => r.params.name), [tool]);
+  assert.deepEqual([result.code, result.stderr], [0, '']);
+  assert.ok(!result.stdout.includes(credential));
+  return result.stdout;
+ };
+ const displayed = await render('dispatch.board', board);
+ assert.ok(!displayed.includes('\uFFFD'));
+ assert.equal(displayed, [
+  'requests:', '  - ref=r8  brief=[see #1 below]', '  - ref=r9  brief=[see #2 below]', '  - ref=r10  brief=Ready',
+  'archive: events=[see #3 below]', 'changes:', '  - [see #4 below]', '  - ' + JSON.stringify(spacing), 'cursor: ' + longId,
+  'Full values (JSON):', ...[release, hold, events, board.changes[0]].map((value, i) => `  #${i + 1} ${JSON.stringify(value)}`), '',
+ ].join('\n'));
+ assert.deepEqual(JSON.parse(await render('dispatch.board', board, '--json')), board);
+ const literal = await render('dispatch.board', { rows: [{ ref: 'r11', body: '[see #1 below]', label: 'a\x1b[2Jb' }] });
+ assert.equal(literal, 'rows:\n  - ref=r11  body="[see #1 below]"  label="a\\u001b[2Jb"\n');
+ const masked = await render('dispatch.board', { rows: [{ a: opening + credential, b: { note: credential + hold } }] });
+ assert.equal(masked.match(/\[credential\]/g)?.length, 2);
+ assert.equal(await render('installations.list', { installations: [{ installation_id: 'i5', name: 'Maps', state: 'ready' }] }), 'i5  Maps  ready\n');
  // Only a failed send of the requested tool can report an HTTP status on nonzero exit.
  const read = () => rerBusiness(['call', 'read_handover', '--json'], { cwd, env });
  const forged = { http_status: 502 };
  responses.set('tools/call', { structuredContent: forged });
  assert.equal((await read()).code, 0);
  responses.set('tools/call', { isError: true, ...forged, structuredContent: { ...forged, code: 'denied' } });
+ const plainDenied = await rerBusiness(['call', 'read_handover'], { cwd, env });
+ assert.deepEqual([plainDenied.code, plainDenied.stdout], [1, '']);
+ assert.match(plainDenied.stderr, /Business refused: .*\(denied\)/);
  const denied = await read();
  assert.equal(denied.code, 1);
  assert.deepEqual(JSON.parse(denied.stdout), { code: 'denied' });
