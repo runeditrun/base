@@ -695,7 +695,7 @@
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
-      "sha256": "5c88453b54067ba7d6b0a4bd0f395409561d1dc78bd8217ca76be64775d4e431"
+      "sha256": "ec1560a21eb6d2268c42286a03f9edfb5d512cf9eef602463024df61d487adca"
     },
     "cli/business/mcp-response.mjs": {
       "source": "cli/business/mcp-response.mjs",

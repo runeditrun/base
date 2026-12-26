@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rerBusiness, platform } from './fixtures/business-platform.mjs';
 import { senderHandoff } from './fixtures/sender-handoff.mjs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { createInterface } from 'node:readline';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,6 +145,59 @@ async function checkCallReceipts({ cwd, env, responses }) {
  assert.deepEqual(replies.at(-2).result, { content: content(exact), structuredContent: expected });
  assert.deepEqual(replies.at(-1).result, { content: content(lossy.adjacent) });
  responses.delete('tools/call');
+}
+
+async function checkBridgeIds({ cwd, env, responses }) {
+ const calls = [], pending = new Map();
+ responses.set('tools/call', (response, { id, params }) => {
+  const { job } = params.arguments;
+  calls.push(job);
+  pending.set(job, outcome => {
+   response.writeHead(200, { 'content-type': 'application/json' });
+   response.end(JSON.stringify({ jsonrpc: '2.0', id, ...outcome }));
+  });
+  if (job !== 'first' && job !== 'second') return pending.get(job)({ result: { structuredContent: { job } } });
+  if (pending.size === 2) pending.get('second')({ error: { code: -32011, message: 'Second declined' } });
+ });
+
+ // Keep both requests in flight. Release the first only after the second reply reaches stdout.
+ const child = spawn(process.execPath, ['--', rer, 'business', 'mcp'], { cwd, env, timeout: 30_000 });
+ const closed = once(child, 'close');
+ const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+ const frame = (id, job, nestedId = '7') => `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"plan.draft","arguments":{"job":"${job}","id":${nestedId}}},"i\\u0064":${id}}\n`;
+ // Reading the wire as ordinary JS numbers would hide the collision from this check too.
+ const read = async () => JSON.parse((await lines.next()).value, (key, value, context) =>
+  key === 'id' && typeof value === 'number' ? BigInt(context.source) : value);
+ try {
+  child.stdin.write(frame('9007199254740992', 'first') + frame('9007199254740993', 'second'));
+  const second = await read();
+  assert.equal(second.id, 9007199254740993n);
+  assert.equal(second.error.code, -32011);
+  assert.match(second.error.message, /Second declined/);
+  pending.get('first')({ result: { structuredContent: { job: 'first' } } });
+  assert.deepEqual(await read(), { jsonrpc: '2.0', id: 9007199254740992n, result: { structuredContent: { job: 'first' } } });
+
+  child.stdin.write(frame('-9007199254740993', 'rounded', '9007199254740993'));
+  const local = await read();
+  assert.equal(local.id, -9007199254740993n);
+  assert.equal(local.error.code, -32602);
+  assert.match(local.error.message, /JSON number/);
+  child.stdin.write(frame('"bz_test_hidden"', 'masked'));
+  const masked = await read();
+  assert.equal(masked.id, null);
+  assert.equal(masked.error.code, -32600);
+  assert.doesNotMatch(masked.error.message, /hidden/);
+
+  child.stdin.end(frame('null', 'notification') + frame('"9007199254740993"', 'next'));
+  assert.deepEqual(await read(), { jsonrpc: '2.0', id: '9007199254740993', result: { structuredContent: { job: 'next' } } });
+  assert.ok((await lines.next()).done);
+  assert.equal((await closed)[0], 0);
+  assert.deepEqual(calls.sort(), ['first', 'next', 'second']);
+ } finally {
+  responses.delete('tools/call');
+  if (child.exitCode === null) child.kill();
+  await closed;
+ }
 }
 
 test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the folder\'s .rer-home (credential an owner-only file, nothing in HOME, no Keychain) and later calls there find it; a refusing Keychain falls back in one line; no network exits 69 with one line; --timeout stops only between polls, so an approval answered after it is stored; the pairing reports the agent that answers', async t => {
@@ -338,6 +394,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
 
  await checkCallInput({ cwd, env, seen, tools });
  await checkCallReceipts({ cwd, env, responses });
+ await checkBridgeIds({ cwd, env, responses });
 
  // A proposal must survive the first JSON read intact, including on the stdio bridge.
  const proposal = amount => String.raw`{"policy_revision":{"document":{"rules":[{},{"max_per_d\u0061y":{"am\u006funt":${amount}}}]}}}`;
