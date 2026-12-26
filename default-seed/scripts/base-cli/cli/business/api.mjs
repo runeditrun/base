@@ -128,8 +128,14 @@ export class Api {
   if (text.length > 2_000_000) throw unconfirmed('Business response exceeded the limit.');
   let result;
   try { result = JSON.parse(text); } catch { throw unconfirmed('Business server returned an invalid response.'); }
-  const value = result && Object.hasOwn(result, 'data') ? result.data : result;
+  const wrapped = result && Object.hasOwn(result, 'data');
+  const value = wrapped ? result.data : result;
   if (path === '/api/business/mcp' && body?.id !== undefined) {
+   // A wrapper may carry metadata, but an outer JSON-RPC reply competes
+   // with the reply in data. Neither can establish the outcome.
+   if (wrapped && result.jsonrpc === '2.0' && Object.hasOwn(result, 'id')
+    && (Object.hasOwn(result, 'result') || Object.hasOwn(result, 'error')))
+    throw unconfirmed('Business returned an ambiguous MCP reply.');
    const problem = replyProblem(text, result, value, body.method);
    if (problem === 'id') throw unconfirmed('Business returned an invalid or mismatched MCP reply.');
    if (problem === 'code') throw unconfirmed('Business returned an invalid MCP error.');

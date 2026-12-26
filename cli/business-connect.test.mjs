@@ -129,6 +129,71 @@ async function checkReplyCatalog({ cwd, env, responses, replies }) {
  assert.deepEqual(replies.slice(before), expected);
 }
 
+async function checkMixedReplies({ cwd, env, responses }) {
+ const selected = { ...env, RER_AGENT_KIND: 'codex' }, name = 'request.reply';
+ const invalid = ['lookup', 'outerError', 'outerResult'], valid = ['wrapped', 'direct'];
+ const samples = [...invalid, ...valid];
+ const calls = [];
+ let lookups = 0;
+ const refusal = id => ({ jsonrpc: '2.0', id, error: { code: -32011, message: 'Declined' } });
+ const receipt = { data: refusal(7) };
+ const send = (response, body) => {
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(JSON.stringify(body));
+ };
+ // The first request of each run must stop at discovery, before tools/call.
+ responses.set('tools/list', (response, { id }) => {
+  const catalog = { jsonrpc: '2.0', id, result: { tools: [] } };
+  send(response, ++lookups === 1 ? { ...refusal(id), data: catalog } : catalog);
+ });
+ responses.set('tools/call', (response, { id, params }) => {
+  const { sample } = params.arguments;
+  calls.push(sample);
+  const success = { jsonrpc: '2.0', id, result: { structuredContent: { done: true } } };
+  if (sample === 'outerError') return send(response, { ...refusal(id), data: success });
+  if (sample === 'outerResult') return send(response, { ...success, data: refusal(id) });
+  // Neither wrapper metadata nor a user's data field is a second reply.
+  const reply = { jsonrpc: '2.0', id, result: { structuredContent: receipt } };
+  send(response, sample === 'wrapped' ? { id: 'trace', error: null, requestId: 'local', data: reply } : reply);
+ });
+ const failed = (sample, message) => {
+  assert.match(message, /ambiguous MCP reply/i);
+  assert.doesNotMatch(message, /refused|declined|done|32011/i);
+  if (sample === 'lookup') {
+   assert.match(message, /tool lookup failed before the tool call/i);
+   assert.doesNotMatch(message, /outcome unknown|do not repeat/i);
+  } else assert.match(message, /outcome unknown.*do not repeat.*authoritative Business state/i);
+ };
+ for (const sample of samples) {
+  const result = await rerBusiness(['call', name, '--sample', sample, '--json'], { cwd, env: selected });
+  if (valid.includes(sample)) assert.deepEqual(result, { code: 0, stdout: JSON.stringify(receipt) + '\n', stderr: '' });
+  else {
+   assert.deepEqual([result.code, result.stdout], [1, '']);
+   failed(sample, result.stderr);
+  }
+ }
+ assert.equal(lookups, samples.length);
+ assert.deepEqual(calls.splice(0), samples.slice(1));
+ lookups = 0;
+ const input = samples.map(sample => ({ jsonrpc: '2.0', id: sample, method: 'tools/call', params: { name, arguments: { sample } } }));
+ const bridge = await rerBusiness(['mcp'], { cwd, env: selected, input });
+ responses.delete('tools/list');
+ responses.delete('tools/call');
+ assert.equal(bridge.code, 0);
+ assert.equal(lookups, samples.length);
+ assert.deepEqual(calls, samples.slice(1));
+ const frames = bridge.stdout.trim().split('\n').map(line => JSON.parse(line));
+ assert.deepEqual(frames.map(frame => frame.id), samples);
+ const errors = frames.slice(0, invalid.length);
+ for (const frame of errors) {
+  assert.equal(frame.error.code, -32000);
+  assert.ok(!('result' in frame));
+  failed(frame.id, frame.error.message);
+ }
+ assert.equal(bridge.stderr.trim(), errors.map(frame => frame.error.message).join('\n'));
+ assert.deepEqual(frames.slice(invalid.length), valid.map(id => ({ jsonrpc: '2.0', id, result: { structuredContent: receipt } })));
+}
+
 async function checkCallReceipts({ cwd, env, responses }) {
  const name = 'plan.draft', calls = [];
  const lossy = {
@@ -480,6 +545,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
 
  await checkCallInput({ cwd, env, seen, tools });
  await checkReplyCatalog({ cwd, env, responses, replies });
+ await checkMixedReplies({ cwd, env, responses });
  await checkCallReceipts({ cwd, env, responses });
  await checkBridgeIds({ cwd, env, responses });
 
