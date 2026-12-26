@@ -97,31 +97,38 @@ async function checkCallReceipts({ cwd, env, responses }) {
  };
  const exact = '{"revision":170e-1,"counts":[0.10,1e-8,9007199254740992],"id":"9007199254740993"}';
  const expected = { revision: 17, counts: [0.1, 1e-8, 9007199254740992], id: '9007199254740993' };
+ const mismatched = ['rounded', 'wrapped', 'duplicate'];
+ const invalid = [...Object.keys(lossy), ...mismatched];
  const content = text => [{ type: 'text', text }];
  responses.set('tools/call', (response, { id, params }) => {
   const { sample } = params.arguments;
   calls.push(sample);
-  const receipt = sample === 'exact' ? exact : lossy[sample];
+  const receipt = lossy[sample] ?? exact;
   // Write the original number tokens directly. A paired text block keeps
   // the same digits even when a JS parse would round the structured copy.
   const result = sample === 'text' ? JSON.stringify({ content: content(lossy.adjacent) })
    : sample === 'fraction' ? `{"structuredContent":${receipt}}`
    : `{"content":${JSON.stringify(content(receipt))},"structuredContent":${receipt}}`;
-  const reply = `{"jsonrpc":"2.0","id":${id},"result":${result}}`;
+  // Use raw ID tokens too. An equivalent exponent is fine, a rounded match is not.
+  const wireId = sample === 'exact' ? `${id}0e-1`
+   : sample === 'duplicate' ? `${id + 1},"id":${id}`
+   : mismatched.includes(sample) ? `${id}.00000000000000001` : id;
+  const reply = String.raw`{"jsonrpc":"2.0","i\u0064":${wireId},"result":${result}}`;
   response.writeHead(200, { 'content-type': 'application/json' });
-  response.end(sample === 'tiny' ? `{"data":${reply}}` : reply);
+  response.end(sample === 'tiny' || sample === 'wrapped' ? `{"data":${reply}}` : reply);
  });
- const unconfirmed = message => {
-  assert.match(message, /JSON number/i);
+ const unconfirmed = (message, sample) => {
+  assert.match(message, mismatched.includes(sample) ? /mismatched MCP reply/i : /JSON number/i);
+  assert.doesNotMatch(message, /00000000000000001/);
   assert.match(message, /outcome unknown.*do not repeat.*authoritative Business state/i);
   assert.doesNotMatch(message, /private draft|revision|steps|count|900719925474099[23]|17|1e-?400/);
  };
  const call = (sample, ...flags) => rerBusiness(['call', name, '--sample', sample, ...flags], { cwd, env });
- for (const sample of Object.keys(lossy)) {
+ for (const sample of invalid) {
   for (const flags of [[], ['--json']]) {
    const result = await call(sample, ...flags);
    assert.deepEqual([result.code, result.stdout], [1, '']);
-   unconfirmed(result.stderr);
+   unconfirmed(result.stderr, sample);
    assert.deepEqual(calls.splice(0), [sample]);
   }
  }
@@ -129,7 +136,7 @@ async function checkCallReceipts({ cwd, env, responses }) {
  assert.deepEqual(await call('exact', '--json'), { code: 0, stdout: JSON.stringify(expected) + '\n', stderr: '' });
  assert.deepEqual(calls.splice(0), ['exact', 'exact']);
 
- const samples = [...Object.keys(lossy), 'exact', 'text'];
+ const samples = [...invalid, 'exact', 'text'];
  const input = samples.map(sample => ({ jsonrpc: '2.0', id: sample, method: 'tools/call', params: { name, arguments: { sample } } }));
  const bridge = await rerBusiness(['mcp'], { cwd, env, input });
  assert.equal(bridge.code, 0);
@@ -139,7 +146,7 @@ async function checkCallReceipts({ cwd, env, responses }) {
  for (const reply of replies.slice(0, -2)) {
   assert.equal(reply.error.code, -32000);
   assert.ok(!('result' in reply));
-  unconfirmed(reply.error.message);
+  unconfirmed(reply.error.message, reply.id);
  }
  assert.equal(bridge.stderr.trim(), replies.slice(0, -2).map(reply => reply.error.message).join('\n'));
  assert.deepEqual(replies.at(-2).result, { content: content(exact), structuredContent: expected });
@@ -188,11 +195,17 @@ async function checkBridgeIds({ cwd, env, responses }) {
   assert.equal(masked.error.code, -32600);
   assert.doesNotMatch(masked.error.message, /hidden/);
 
+  // Neither spelling owns this error. Only the concurrent, unambiguous 82 can get a receipt.
+  child.stdin.write(frame('81,"id":82', 'ambiguous') + frame('82', 'legitimate'));
+  const invalid = await read();
+  assert.deepEqual([invalid.id, invalid.error.code], [null, -32600]);
+  assert.deepEqual(await read(), { jsonrpc: '2.0', id: 82n, result: { structuredContent: { job: 'legitimate' } } });
+
   child.stdin.end(frame('null', 'notification') + frame('"9007199254740993"', 'next'));
   assert.deepEqual(await read(), { jsonrpc: '2.0', id: '9007199254740993', result: { structuredContent: { job: 'next' } } });
   assert.ok((await lines.next()).done);
   assert.equal((await closed)[0], 0);
-  assert.deepEqual(calls.sort(), ['first', 'next', 'second']);
+  assert.deepEqual(calls.sort(), ['first', 'legitimate', 'next', 'second']);
  } finally {
   responses.delete('tools/call');
   if (child.exitCode === null) child.kill();

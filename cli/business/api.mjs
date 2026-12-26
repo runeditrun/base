@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { redact, unconfirmed } from './errors.mjs';
 import { appAddress } from '../app-address.mjs';
 import { refusalView, serverSaid } from './refusal.mjs';
-import { jsonProblem } from './call-input.mjs';
+import { replyProblem } from './call-input.mjs';
 
 export function originUrl(value = appAddress) {
  let url;
@@ -129,10 +129,10 @@ export class Api {
   let result;
   try { result = JSON.parse(text); } catch { throw unconfirmed('Business server returned an invalid response.'); }
   const value = result && Object.hasOwn(result, 'data') ? result.data : result;
-  // Check the original text before either CLI output or stdio can present
-  // a rounded receipt. The call has already been sent. Keep refusals intact.
-  if (path === '/api/business/mcp' && body?.method === 'tools/call' && value?.result && !value.result.isError) {
-   const problem = jsonProblem(text, result, value.result);
+  if (path === '/api/business/mcp' && body?.id !== undefined) {
+   const receipt = body.method === 'tools/call' && !value?.result?.isError ? value?.result : undefined;
+   const problem = replyProblem(text, result, value, receipt);
+   if (problem === 'id') throw unconfirmed('Business returned an invalid or mismatched MCP reply.');
    if (problem === 'number') throw unconfirmed('Business returned a tool result with a JSON number that would lose precision.');
    if (problem === 'duplicate') throw unconfirmed('Business returned a tool result with a duplicate JSON field.');
   }
