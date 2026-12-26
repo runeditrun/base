@@ -45,7 +45,7 @@ export async function platform(t, { holdMs = 0, approve = true, sender, cloudfla
   if (method === 'GET' && url === '/api/business/executors/self') return json(200, responses.get('self') ?? {
    business: { id: 'biz_1', name: 'Riverside Accounting', legal_name: null }, local_scan: { state: 'done' },
   });
-  if (method === 'DELETE' && url === '/api/business/executors/self') return json(200, { revoked: true });
+  if (method === 'DELETE' && url === '/api/business/executors/self') return json(responses.get('revoke') ?? 200, { revoked: true });
   if (url === '/api/business/executors/token') return json(200, { access_token: 'bz_task_' + 't'.repeat(43), token_type: 'Bearer', audience: `${origin}/api/business/mcp`, task_id: null, expires_in: tokenSeconds, expires_at: new Date(Date.now() + tokenSeconds * 1000).toISOString() });
   if (cloudflare && method === 'POST' && url === '/api/business/executors/cloudflare-token') {
    const answer = cloudflare({ headers: request.headers, body: JSON.parse(body) });

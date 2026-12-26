@@ -16,11 +16,11 @@ const unitValue = value => `"${String(value).replace(/[%\\"\n\r\t]/g, char => ({
 
 // A sandbox's refusal to start a program is thrown, not called back.
 const notStarted = error => ({ code: -1, stderr: localCause(error) ?? error.message });
-function execute(binary, args) {
- return new Promise(resolve => execFile(binary, args, { timeout: 30000, maxBuffer: 65536 }, (error, stdout, stderr) => {
+function execute(binary, args, timeout = 30_000) {
+ return new Promise(resolve => execFile(binary, args, { timeout, killSignal: 'SIGKILL', maxBuffer: 65536 }, (error, stdout, stderr) => {
   const exited = !error || typeof error.code === 'number';
   resolve({ code: exited ? error?.code ?? 0 : -1, stdout: stdout ?? '',
-   stderr: exited ? stderr ?? '' : localCause(error) ?? (error.killed ? 'no answer within 30 seconds' : `ended by ${error.signal}`) });
+   stderr: exited ? stderr ?? '' : localCause(error) ?? (error.killed ? `no answer within ${Math.ceil(timeout / 1000)} seconds` : `ended by ${error.signal}`) });
  })).catch(notStarted);
 }
 // The manager's own words and code, then what the owner can do about them.
@@ -95,8 +95,8 @@ export async function checkJoinService() {
 
 // Only 113 means launchd does not know the job. A refused or unreadable
 // query must not turn into permission to bootstrap or replace it.
-async function launchdJob(o, target) {
- const args = ['print', target], result = await o.run('/bin/launchctl', args);
+async function launchdJob(o, target, timeout) {
+ const args = ['print', target], result = await o.run('/bin/launchctl', args, timeout);
  if (result.code === 113) return null;
  if (result.code !== 0) throw serviceError('check the status of', '/bin/launchctl', args, result);
  return result;
@@ -110,15 +110,40 @@ function launchdRunning(job) {
  throw Error('Could not confirm the Business background service state from launchd. Check the service in your own login.');
 }
 
-// bootout answers while launchd still ends the service; until it is gone the
-// same service can be neither started nor called stopped.
-async function bootOut(o, target) {
- await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
- for (let wait = 0; wait < 120; wait++) {
-  if (!await launchdJob(o, target)) return;
+// is-active exits 3 even during shutdown and restart. Removing the unit
+// can change LoadState to not-found while ActiveState is still active.
+async function systemdState(o, timeout) {
+ const args = ['--user', 'show', '--property=LoadState', '--property=ActiveState', o.unit];
+ const result = await o.run('systemctl', args, timeout);
+ const lines = result.stdout?.trim().split('\n') ?? [];
+ const load = lines.find(line => line.startsWith('LoadState='))?.slice('LoadState='.length);
+ const active = lines.find(line => line.startsWith('ActiveState='))?.slice('ActiveState='.length);
+ if (result.code !== 0 && !(result.code === 4 && load === 'not-found')) {
+  throw serviceError('check the status of', 'systemctl', args, result);
+ }
+ if (lines.length !== 2 || !['loaded', 'not-found'].includes(load) || !active) throw Error('Could not confirm the Business background service state from systemd.');
+ return active;
+}
+
+// Probe immediately. A slow manager consumes the same budget as the pauses.
+async function waitForExit(check, seconds) {
+ const deadline = performance.now() + seconds * 1000;
+ for (;;) {
+  const remaining = Math.ceil(deadline - performance.now());
+  if (remaining <= 0) break;
+  if (await check(remaining)) return;
+  const delay = deadline - performance.now();
+  if (delay <= 250) break;
   await pause(250);
  }
- throw serviceError('stop', '/bin/launchctl', ['bootout', target], { code: -1, stderr: 'the service was still running 30 seconds later' });
+ throw Error(`Could not confirm that the Business background service stopped within ${seconds} seconds.`);
+}
+
+// bootout answers while launchd still ends the service. Only a missing job
+// proves removal, even if the loaded job no longer reports a running process.
+async function bootOut(o, target, wait = true) {
+ await checkedRun(o.run, '/bin/launchctl', ['bootout', target], 'stop');
+ if (wait) await waitForExit(async timeout => !await launchdJob(o, target, timeout), 30);
 }
 
 async function activateService(o, path, startStopped = false) {
@@ -219,22 +244,21 @@ export async function removeService(input = {}) {
  return { removed: true };
 }
 
-/** Ends a service whose files removeService({ stop: false }) already removed.
- * When this process runs inside it, this is the last thing it does. */
+/** A helper stopping itself must be able to leave immediately. Foreground
+ * disconnect asks for confirmation before discarding the service receipt. */
 export async function stopService(input = {}) {
  const o = options(input);
  if (o.platform === 'darwin') {
   const target = `gui/${process.getuid()}/${o.label}`;
-  if (await launchdJob(o, target)) await bootOut(o, target);
+  if (await launchdJob(o, target)) await bootOut(o, target, o.waitForExit);
  } else {
-  const stopped = await o.run('systemctl', ['--user', '--no-block', 'stop', o.unit]);
+  const args = ['--user', '--no-block', 'stop', o.unit];
+  const stopped = await o.run('systemctl', args);
   if (stopped.code !== 0) {
-   // is-active also fails for a service that is starting or restarting.
-   const state = await o.run('systemctl', ['--user', 'show', '--property=LoadState', '--property=ActiveState', o.unit]);
-   const properties = new Set(state.stdout?.split('\n'));
-   if (!(state.code === 0 || properties.has('LoadState=not-found')) || !properties.has('ActiveState=inactive')) {
-    throw serviceError('stop', 'systemctl', ['--user', 'stop', o.unit], stopped);
-   }
+   // A retry can find that the previous stop already finished.
+   if (await systemdState(o) !== 'inactive') throw serviceError('stop', 'systemctl', args, stopped);
+  } else if (o.waitForExit) {
+   await waitForExit(async timeout => await systemdState(o, timeout) === 'inactive', 5);
   }
  }
 }
@@ -248,7 +272,14 @@ export async function serviceStatus(input = {}) {
  const installed = existing !== null;
  if (o.platform === 'darwin') {
   const job = await launchdJob(o, `gui/${process.getuid()}/${label}`);
-  return { installed, running: launchdRunning(job) };
+  const running = launchdRunning(job);
+  if (o.checkExit && !installed && job && !running) return { installed, running, pending: true };
+  return { installed, running };
+ }
+ if (o.checkExit) {
+  const state = await systemdState(o);
+  if (state === 'inactive' || state === 'active') return { installed, running: state === 'active' };
+  return { installed, running: false, pending: true };
  }
  const args = ['--user', 'is-active', '--quiet', unit], result = await o.run('systemctl', args);
  // systemctl uses 3 for inactive and 4 for a missing unit. A manager

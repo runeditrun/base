@@ -39,20 +39,29 @@ export async function paired() {
  return { state, credential, api: pairedApi(state, credential) };
 }
 
-// If the manager is unreachable, retain the service in the cleanup record.
-const remainingService = state => serviceStatus({ joinId: state.joinService ?? state.desktopService }).catch(() => ({ installed: true }));
+// A service can outlive its unit file. An unreadable manager cannot
+// clear the last record of it, either.
+const remainingService = state => serviceStatus({ joinId: state.joinService ?? state.desktopService, checkExit: true }).catch(() => ({ unknown: true }));
+const serviceLeft = service => service.installed || service.running || service.pending || service.unknown;
 
 // What a revoked computer still keeps here, in the words a person reads.
-const leftoverWords = { credential: 'the local credential is still stored', vendorKeys: 'vendor keys are still stored', service: 'the background service is still installed', permissions: 'the added Claude Code rules are still in place' };
-export async function revokedText(state, { cause = false } = {}) {
- let left = (state.revoked?.leftovers ?? []).filter(item => Object.hasOwn(leftoverWords, item));
- // The helper notes its service as left before it removes it, as its last act.
- if (left.includes('service')) {
-  const service = await remainingService(state);
-  if (!service.installed && !service.running) left = left.filter(item => item !== 'service');
+export async function revokedText(state, { cause = false, service } = {}) {
+ const words = {
+  credential: 'the local credential is still stored', vendorKeys: 'vendor keys are still stored',
+  service: 'the background service may still be running', permissions: 'the added Claude Code rules are still in place',
+ };
+ const { leftovers = [], localOnly } = state.revoked ?? {};
+ if (leftovers.includes('service')) {
+  service ??= await remainingService(state);
+  if (!serviceLeft(service)) delete words.service;
+  else if (service.installed) words.service = 'the background service is still installed';
+  else if (service.running) words.service = 'the background service is still running';
+  else if (service.pending) words.service = 'the background service has not finished stopping';
  }
- if (!left.length) return state.joinService ? 'revoked on the server and disconnected here.' : `revoked on the server. Finish with ${businessCommand('disconnect')}`;
- return `revoked on the server; ${left.map(item => leftoverWords[item]).join(', ')}.${cause && state.revoked.cause ? `\n${state.revoked.cause}` : ''}\nRemove ${left.length === 1 ? 'it' : 'them'} with this one command, run outside the agent sandbox or in your own terminal:\n  ${businessCommand('disconnect')}`;
+ const left = leftovers.filter(item => Object.hasOwn(words, item)).map(item => words[item]);
+ const outcome = localOnly ? 'left without a local credential. Server revocation was not confirmed' : 'revoked on the server';
+ if (!left.length) return state.joinService && !localOnly ? 'revoked on the server and disconnected here.' : `${outcome}. Finish with ${businessCommand('disconnect')}`;
+ return `${outcome}; ${left.join(', ')}.${cause && state.revoked.cause ? `\n${state.revoked.cause}` : ''}\nRun this command in your own terminal to finish cleanup.\n  ${businessCommand('disconnect')}`;
 }
 
 /** After the server revoked this computer, remove what this session can and
@@ -60,9 +69,16 @@ export async function revokedText(state, { cause = false } = {}) {
  * (outside an agent sandbox) finishes. Returns the leftovers. A joined
  * computer's service may be running this very command (its starter's
  * business call), so its files go first and it is stopped last. */
-export async function forgetLocally(state, { stopRun = true } = {}) {
- const leftovers = [], store = state?.origin ? pairingStore(state) : null, joinId = state?.joinService ?? state?.desktopService;
- const attempt = async (item, work) => { try { await work(); } catch (error) { leftovers.push(item); return error; } };
+export async function forgetLocally(state, { stopRun = true, selfRemoving = false, localOnly = false } = {}) {
+ const leftovers = new Set(), store = state?.origin ? pairingStore(state) : null, joinId = state?.joinService ?? state?.desktopService;
+ const attempt = async (item, work) => {
+  try { await work(); }
+  catch (error) {
+   if (item === 'service' && joinId && !selfRemoving) process.stderr.write(describe(error) + '\n');
+   leftovers.add(item);
+   return error;
+  }
+ };
  const directory = stateDirectory();
  if (stopRun) await stopSupervisor(directory);
  let removal;
@@ -73,20 +89,22 @@ export async function forgetLocally(state, { stopRun = true } = {}) {
  const refused = store ? await attempt('credential', () => store.delete(deviceCredentialHandle(state))) : undefined;
  await removeCarries();
  const cause = refused && (refused.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${refused.osStatus ?? 'unknown'}).` : describe(refused));
- const remember = items => saveState({ ...state, vendorHandles: vendorKeys, revoked: { at: new Date().toISOString(), leftovers: [...new Set(items)], ...(cause ? { cause } : {}) } });
- if (joinId && removal?.removed) {
-  // Keep ownership and the revoked identity until the manager accepts stop.
-  // The manager may end the cleanup process along with its service.
-  await remember([...leftovers, 'service']);
-  await attempt('service', () => stopService({ joinId }));
- }
- const unique = [...new Set(leftovers)];
- if (!unique.length) await removeStateDirectory({ keep: joinId ? ['pairing.lock'] : [] });
- else {
-  await remember(unique);
+ const remember = async items => {
+  const revoked = { at: new Date().toISOString(), leftovers: items, ...(localOnly ? { localOnly } : {}), ...(cause ? { cause } : {}) };
+  await saveState({ ...state, vendorHandles: vendorKeys, revoked });
   await removeWorkFiles(joinId ? ['state.json', 'permissions.json', 'service.json', 'pairing.lock'] : undefined);
+ };
+ if (joinId && removal?.removed) {
+  // The manager may end this very process. Leave a complete retry record
+  // before requesting stop, and only retire it on a confirmed exit.
+  const pending = [...leftovers, 'service'];
+  await remember(pending);
+  const failure = await attempt('service', () => stopService({ joinId, waitForExit: !selfRemoving }));
+  if (selfRemoving || failure) return pending;
  }
- return unique;
+ if (!leftovers.size) await removeStateDirectory({ keep: joinId ? ['pairing.lock'] : [] });
+ else await remember([...leftovers]);
+ return [...leftovers];
 }
 
 /** The server answered 401 to this computer's own credential: it was revoked
@@ -94,7 +112,7 @@ export async function forgetLocally(state, { stopRun = true } = {}) {
  * is left so status says revoked and disconnect finishes the rest. */
 export async function revokedByServer(state) {
  if (state.joinService) {
-  const leftovers = await forgetLocally(state, { stopRun: false });
+  const leftovers = await forgetLocally(state, { stopRun: false, selfRemoving: true });
   return await loadState() ?? { ...state, revoked: { leftovers } };
  }
  const leftovers = [];
@@ -102,7 +120,7 @@ export async function revokedByServer(state) {
  try { await createCredentialStore().delete(deviceCredentialHandle(state)); }
  catch (error) { leftovers.push('credential'); cause = error.sandboxRefused ? `macOS Keychain refused to remove it inside this agent sandbox (security exited with status ${error.osStatus ?? 'unknown'}).` : describe(error); }
  if (state.vendorHandles?.length) leftovers.push('vendorKeys');
- if ((await remainingService(state)).installed) leftovers.push('service');
+ if (serviceLeft(await remainingService(state))) leftovers.push('service');
  if (await permissionsAdded()) leftovers.push('permissions');
  const saved = { ...state, revoked: { at: new Date().toISOString(), leftovers, ...(cause ? { cause } : {}) } };
  await saveState(saved);
@@ -137,7 +155,7 @@ async function revoke(origin, credential) {
  * credential. When this session may not remove something (macOS refuses
  * Keychain changes inside an agent sandbox), the computer is still revoked:
  * say so, keep a record so status says revoked, name the one command that
- * finishes outside the sandbox, and exit 0. */
+ * finishes outside the sandbox. An unconfirmed helper stop exits 1. */
 export async function disconnect(address) {
  const saved = async () => {
   const state = await loadState() ?? recoverJoinIdentity(await loadJoinPending(), address);
@@ -145,8 +163,8 @@ export async function disconnect(address) {
   return state;
  };
  const state = await saved();
- if (!state?.joinService) return disconnectState(state);
- const unlock = await lockPairing();
+ if (!state?.joinService && !state?.desktopService) return disconnectState(state);
+ const unlock = await lockPairing(AbortSignal.timeout(30_000));
  try { return await disconnectState(await saved()); }
  finally { await unlock(); }
 }
@@ -164,12 +182,15 @@ async function disconnectState(state) {
   return;
  }
  if (revocation === 'unconfirmed') throw Error(`Business did not confirm revocation. This computer kept its credentials. Revocation may have taken effect. Do not repeat it. Check this computer in ${page}. A change may still be pending.`);
- const wasRevoked = Boolean(state?.revoked);
- const leftovers = await forgetLocally(state, { stopRun: !state?.joinService });
+ const wasRevoked = Boolean(state?.revoked && !state.revoked.localOnly);
+ const localOnly = revocation === 'not_sent' && !wasRevoked;
+ const leftovers = await forgetLocally(state, { stopRun: !state?.joinService, localOnly });
  if (leftovers.length) {
   const saved = await loadState();
-  const message = `R${(await revokedText(saved, { cause: true })).slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.`;
-  if (state?.joinService && leftovers.includes('service')) throw Error(message);
+  // Never turn a failed stop into success with a second, later observation.
+  const detail = await revokedText(saved, { cause: true, service: { unknown: true } });
+  const message = localOnly ? `This computer was ${detail}` : `R${detail.slice(1)}\nUntil then, status says revoked; this computer can no longer reach Business.`;
+  if ((state?.joinService || state?.desktopService) && leftovers.includes('service')) throw Error(message);
   process.stdout.write(message + '\n');
   return;
  }
@@ -191,13 +212,17 @@ export async function status({ json = false } = {}) {
  const store = pairingStore(state);
  const stored = !state.revoked && state.origin && await store.get(deviceCredentialHandle(state));
  const kept = stored ? store.location : location;
- const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService });
+ const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService, checkExit: Boolean(state.revoked) }).catch(async error => {
+  if (!state.revoked?.leftovers?.includes('service')) throw error;
+  throw Error(`Business: ${await revokedText(state, { service: { unknown: true } })}\n${describe(error)}`);
+ });
+ const serviceState = service.pending ? 'pending' : service.running ? 'running' : service.installed ? 'stopped' : 'not_installed';
  const active = state.revoked ? null : (await loadProgress()).current;
  if (json) {
-  process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked ? { revoked: true } : {}), service: service.running ? 'running' : service.installed ? 'stopped' : 'not_installed', current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
+  process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked && !state.revoked.localOnly ? { revoked: true } : {}), service: serviceState, current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
   return;
  }
- process.stdout.write(`Business: ${state.revoked ? await revokedText(state) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
+ process.stdout.write(`Business: ${state.revoked ? await revokedText(state, { service }) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.pending ? 'stop pending' : service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
  process.stdout.write(`Task: ${supportsTaskKind(active?.kind) ? active.kind : 'none'}.\n`);
  process.stdout.write(`Checkpoint: ${active?.checkpoint ? 'saved' : 'none'}${Number.isSafeInteger(active?.uploadedBytes) ? `; ${active.uploadedBytes} bytes uploaded` : ''}.\n`);
  process.stdout.write(`Credential storage: ${kept}.\n`);

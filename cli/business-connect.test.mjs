@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { desktopConnectChecks } from './fixtures/desktop-connect.mjs';
+import { desktopDisconnectChecks } from './fixtures/desktop-disconnect.mjs';
 import { desktopReturnChecks } from './fixtures/desktop-return.mjs';
 import { grantChildChecks } from './fixtures/grant-child.mjs';
 import { createCredentialStore } from './business/keychain.mjs';
@@ -24,6 +25,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  t.after(() => rm(guard, { recursive: true, force: true }));
  await grantChildChecks(guard);
  await desktopReturnChecks(root);
+ await desktopDisconnectChecks(t, root);
  await desktopConnectChecks(t, root);
  const sender = senderHandoff(root);
  // The Business gives a day-long Cloudflare key to a rer that asks with the header, and a day-long tool bearer.

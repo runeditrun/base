@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { keepSessionsAwake } from '../../global/join/awake.mjs';
-import { installService, removeService, resumeService, serviceStatus } from '../business/service.mjs';
+import { installService, removeService, resumeService, serviceStatus, stopService } from '../business/service.mjs';
 import { rerBusiness } from './business-platform.mjs';
 
 // Claude Code reads its macOS keychain sign-in by the login name, so the check
@@ -50,7 +50,13 @@ async function disconnectedChecks(root) {
  const service = { home, joinId, platform: 'linux', consent: true, run: async () => ({ code: 0 }) };
  await installService(service);
  await writeFile(join(stateDir, 'state.json'), JSON.stringify({ version: 1, origin: 'https://business.test', businessId: 'biz_1', executorId: 'exe_1', desktopService: joinId, revoked: { leftovers: ['service'] } }), { mode: 0o600 });
- await writeFile(join(home, 'systemctl'), '#!/bin/sh\nexit 3\n', { mode: 0o700 });
+ await writeFile(join(home, 'systemctl'), `#!/bin/sh
+if [ "$2" = show ]; then
+ if [ -f "$HOME/.config/systemd/user/$5" ]; then echo LoadState=loaded; echo ActiveState=inactive; exit 0; fi
+ echo LoadState=not-found; echo ActiveState=inactive; exit 4
+fi
+exit 3
+`, { mode: 0o700 });
  const env = { HOME: home, PATH: home };
  if (process.platform !== 'linux') env.NODE_OPTIONS = '--import=data:text/javascript,' + encodeURIComponent("Object.defineProperty(process,'platform',{value:'linux'})");
  const status = async () => (await rerBusiness(['status'], { cwd: home, env })).stdout;
@@ -59,11 +65,39 @@ async function disconnectedChecks(root) {
  assert.match(await status(), /^Business: revoked on the server\. Finish with .*disconnect\nService: not installed\./);
 }
 
+// A helper inside the job can request bootout and exit. A separate
+// disconnect must see the job disappear, even after its plist is gone.
+async function launchdExitChecks(home) {
+ const joinId = 'c'.repeat(24), target = `gui/${process.getuid()}/com.runeditrun.business.${joinId}`;
+ const service = { home, joinId, platform: 'darwin', consent: true, run: async (_, args) => ({ code: args[0] === 'print' ? 113 : 0 }) };
+ await installService(service);
+ await removeService({ ...service, stop: false });
+ const calls = [];
+ let known = true;
+ service.run = async (_, args) => {
+  calls.push(args);
+  assert.equal(args[1], target);
+  if (args[0] === 'bootout') return { code: 0 };
+  if (!known) return { code: 113 };
+  if (calls.length === 3) known = false;
+  return { code: 0, stdout: 'state = waiting' };
+ };
+ await stopService({ ...service, waitForExit: false });
+ assert.deepEqual(calls.map(args => args[0]), ['print', 'bootout']);
+ assert.equal((await serviceStatus({ ...service, checkExit: true })).pending, true);
+ calls.length = 0;
+ known = true;
+ await stopService({ ...service, waitForExit: true });
+ assert.deepEqual(calls.map(args => args[0]), ['print', 'bootout', 'print', 'print']);
+ await assert.rejects(stopService({ ...service, waitForExit: true, run: async () => ({ code: 5 }) }), /check the status/);
+}
+
 // Exercise both unit formats without registering a job on the test host.
 export async function desktopReturnChecks(root) {
  await signInChecks(root);
  await awakeChecks(root);
  await disconnectedChecks(root);
+ await launchdExitChecks(join(root, 'launchd-exit'));
  for (const platform of ['darwin', 'linux']) {
   const home = join(root, platform), calls = [];
   // launchd still knows the service for a moment after bootout has answered.

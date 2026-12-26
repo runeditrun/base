@@ -83,7 +83,7 @@ async function serve(file, revision) {
  } catch (error) {
   if (!error.deviceUnauthorized) throw error;
   await stopChildren();
-  // The service goes first, so the record of what is left here does not name it.
+  // Keep the service receipt until a later command can confirm our exit.
   try { await removeFiles(); } finally { await revokedByServer(state); }
   remove = true;
  } finally {
@@ -91,7 +91,7 @@ async function serve(file, revision) {
   process.off('SIGTERM', finish); process.off('SIGINT', finish);
  }
  // The manager ends this process with its service.
- if (remove) await stopService({ joinId: state.desktopService });
+ if (remove) await stopService({ joinId: state.desktopService, waitForExit: false });
  else if (ended) throw Error('The company starter stopped. The service manager will restart the helper.');
 }
 
