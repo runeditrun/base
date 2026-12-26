@@ -105,24 +105,28 @@ export async function applyChoices(api, state, { connecting = false, reconnectin
    if (connecting) process.stdout.write('This computer has no active desktop helper approval. The helper was left unchanged.\n');
    continue;
   }
-  if (applied[name] === choice && !(desktopId && desktop)) {
-   if (!desktopId || !connecting) continue;
-   const { installed, running } = await serviceStatus({ joinId: desktopId });
-   if (choice) {
-    // A local Stop and an older install that recorded success before
-    // startup look alike. An ordinary Connect only reports what it sees.
-    serviceInstalled = installed && running;
-    if (!serviceInstalled) {
-     const problem = installed ? 'is stopped. This may be a local Stop or an interrupted setup' : 'has no installed service file';
-     process.stdout.write(`The desktop helper ${problem}. It was left unchanged. To start it, use the packaged Connect command with --mode desktop in this folder.\n`);
-    }
-    continue;
-   }
-   // A reapproved start may have taken effect without confirmation. Its
-   // receipt still owns the service even if the last applied choice is false.
-   if (!installed && !running) continue;
-  }
+  const unchanged = applied[name] === choice;
+  if (unchanged && !(desktopId && (connecting || desktop))) continue;
   try {
+   if (desktopId && choice && !desktop) {
+    const { installed, running } = await serviceStatus({ joinId: desktopId });
+    // A start can take effect before Connect saves the choice. Even with
+    // false or no record, a stopped unit may be a local Stop. A receipt
+    // alone also survives withdrawal, so allow setup when the unit is gone.
+    if (running && !installed) throw Error('The desktop helper is running without its service file. Check the service before running Connect again.');
+    if (installed || unchanged) {
+     serviceInstalled = running;
+     if (connecting && !running) {
+      const problem = installed ? 'is stopped. This may be a local Stop or an interrupted setup' : 'has no installed service file';
+      process.stdout.write(`The desktop helper ${problem}. It was left unchanged. To start it, use the packaged Connect command with --mode desktop in this folder.\n`);
+     }
+     continue;
+    }
+   } else if (desktopId && !choice && unchanged) {
+    // Withdrawal still removes an unconfirmed start, even with false saved.
+    const { installed, running } = await serviceStatus({ joinId: desktopId });
+    if (!installed && !running) continue;
+   }
    if (desktopId) {
     if (choice) {
      if (desktopInstaller) await desktopInstaller(state, self);

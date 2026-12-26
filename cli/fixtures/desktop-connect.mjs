@@ -37,7 +37,12 @@ case "$2" in
   read unit < "$HOME/running" && [ "$unit" = "$4" ] || exit 3
   if [ "$START" = ends ]; then : > "$HOME/running"; fi ;;
  daemon-reload) ;;
- disable|--no-block) : > "$HOME/running" ;;
+ stop)
+  read current < "$HOME/running" && [ "$current" = "$3" ] || exit 6
+  : > "$HOME/running" ;;
+ disable|--no-block)
+  if [ -s "$HOME/running" ]; then read current < "$HOME/running" && [ "$current" = "$4" ] || exit 6; fi
+  : > "$HOME/running" ;;
  enable)
   [ -f "$HOME/.config/systemd/user/$4" ] || exit 6
   case "$START" in
@@ -77,6 +82,8 @@ async function returnToDesktop(t, root, pkg, desktop) {
  const packaged = join(pkg, 'global/rer.mjs'), portable = resolve(import.meta.dirname, '../../default-seed/scripts/rer.mjs');
  const run = (command, START, entry = packaged) => rerBusiness(command, { entry, cwd, env: { ...env, START } });
  const connect = start => run(args, start);
+ const recover = ['connect', '--mode', 'desktop'];
+ const retry = start => run(desktop ? args : [...args, '--mode', 'desktop'], start);
  const directory = join(env.RER_HOME, 'business');
  const read = path => readFile(path, 'utf8');
  const state = async () => JSON.parse(await read(join(directory, 'state.json')));
@@ -92,14 +99,50 @@ async function returnToDesktop(t, root, pkg, desktop) {
  const unit = 'rer-business-' + paired.desktopService + '.service';
  const units = join(home, '.config/systemd/user');
  assert.deepEqual(await readdir(units), [unit]);
- const stopped = await connect('stopped');
+ const running = join(home, 'running');
+ const files = [join(directory, 'starter.json'), join(directory, 'service.json'), join(units, unit)];
+ const snapshot = () => Promise.all(files.map(read));
+ async function localStop() {
+  assert.equal((await read(running)).trim(), unit);
+  const before = await calls();
+  execFileSync(join(bin, 'systemctl'), ['--user', 'stop', unit], { cwd, env });
+  assert.equal((await calls()).slice(before.length), `--user stop ${unit}\n`);
+  assert.equal(await read(running), '');
+ }
+ async function staysStopped(entry, applied) {
+  const before = await calls(), installed = await snapshot();
+  for (const command of [['connect'], args]) {
+   const returned = await run(command, 'running', entry);
+   assert.equal(returned.code, 0, returned.stderr);
+   assert.match(returned.stdout, /stopped.*--mode desktop/i);
+   assert.doesNotMatch(returned.stdout, /helper is running|works tasks|checks Business|helper is installed/);
+   assert.equal(await read(running), '');
+   assert.equal((await state()).applied?.installService, applied);
+   assert.deepEqual(await snapshot(), installed);
+  }
+  assert.equal((await calls()).slice(before.length), `--user is-active --quiet ${unit}\n`.repeat(2));
+ }
+
+ if (!desktop) {
+  // The first start can take effect before any choices have been saved.
+  const missed = await run(recover, 'missed', portable);
+  assert.equal(missed.code, 1);
+  assert.match(missed.stderr, /could not be confirmed running/);
+  assert.equal((await state()).applied, undefined);
+  await localStop();
+  await staysStopped(packaged, undefined);
+  await staysStopped(portable, undefined);
+ }
+ const stopped = await retry('stopped');
  assert.equal(stopped.code, 1, stopped.stderr);
  assert.doesNotMatch(stopped.stdout, /works tasks|checks Business|updated and started|helper is running/);
- assert.match(stopped.stderr, /installed.*running.*same .*command/i);
+ assert.match(stopped.stderr, /installed.*running.*same .*command.*--mode desktop/i);
  assert.notEqual((await state()).applied?.installService, true);
  assert.match((await run(['status'])).stdout, /Service: installed, stopped/);
 
  if (!desktop) {
+  // No boot at all looks just like a local Stop.
+  await staysStopped(packaged, undefined);
   // A stopped unit from an interrupted setup is resumable only with active approval.
   self.state = 'paused';
   const before = await calls();
@@ -107,6 +150,9 @@ async function returnToDesktop(t, root, pkg, desktop) {
    const paused = await run(['connect'], 'running', entry);
    assert.equal(paused.code, 0, paused.stderr);
    assert.match(paused.stdout, /no active desktop helper approval/);
+   const denied = await run(recover, 'running', entry);
+   assert.equal(denied.code, 1);
+   assert.match(denied.stderr, /no active desktop helper approval/);
    assert.doesNotMatch(paused.stdout, /helper is running|works tasks|helper is installed/);
    assert.notEqual((await state()).applied?.installService, true);
   }
@@ -114,16 +160,16 @@ async function returnToDesktop(t, root, pkg, desktop) {
   self.state = 'active';
  }
 
- // A fresh process runs the same command. A later return needs no second start.
- for (let visit = 0; visit < 2; visit++) {
-  const result = await connect('running');
+ // A fresh process retries explicitly. A later return needs no second start.
+ for (const attempt of [retry, connect]) {
+  const result = await attempt('running');
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /desktop helper is running/);
   assert.equal((await read(join(home, 'running'))).trim(), unit);
  }
  const log = await calls();
- assert.equal(log.match(/ enable /g).length, 3);
- assert.equal(log.match(/^started$/gm).length, 1);
+ assert.equal(log.match(/ enable /g).length, desktop ? 3 : 4);
+ assert.equal(log.match(/^started$/gm).length, desktop ? 1 : 2);
  assert.deepEqual(await readdir(units), [unit]);
  const ready = await state();
  assert.equal(ready.awakeConsent, true);
@@ -147,11 +193,8 @@ async function returnToDesktop(t, root, pkg, desktop) {
   assert.equal(ended.code, 1);
   assert.doesNotMatch(ended.stdout, /keeps running|helper is running|works tasks/);
  } else {
-  const files = [join(directory, 'starter.json'), join(directory, 'service.json'), join(units, unit)];
-  const snapshot = () => Promise.all(files.map(read));
-  const installed = await snapshot(), running = join(home, 'running');
-  const recover = ['connect', '--mode', 'desktop'];
-  let starts = 1;
+  const installed = await snapshot();
+  let starts = 2;
   for (const entry of [packaged, portable]) {
    const before = await calls();
    for (const command of [['connect'], recover]) {
@@ -161,16 +204,10 @@ async function returnToDesktop(t, root, pkg, desktop) {
     assert.doesNotMatch(unknown.stdout, /helper is running|updated and started|works tasks/);
     assert.equal((await read(running)).trim(), unit);
    }
-   // An old premature success and a local Stop have the same saved state.
-   await writeFile(running, '');
-   const returned = await run(['connect'], 'running', entry);
-   assert.equal(returned.code, 0, returned.stderr);
-   assert.match(returned.stdout, /stopped.*--mode desktop/i);
-   assert.doesNotMatch(returned.stdout, /helper is running|works tasks|checks Business/);
-   assert.equal(await read(running), '');
-   assert.equal((await state()).applied.installService, true);
-   assert.deepEqual(await snapshot(), installed);
    assert.doesNotMatch((await calls()).slice(before.length), /stop|disable|enable|started|reload/);
+   await localStop();
+   await staysStopped(entry, true);
+   assert.deepEqual(await snapshot(), installed);
    assert.match((await run(['status'])).stdout, /Service: installed, stopped/);
 
    const repaired = await run(recover, 'running', entry);
@@ -205,6 +242,10 @@ async function returnToDesktop(t, root, pkg, desktop) {
    assert.doesNotMatch(lost.stdout, /helper is running|works tasks|helper is installed/);
    assert.equal((await state()).applied.installService, false);
    assert.match((await run(['status'])).stdout, /Service: running/);
+   const active = await calls();
+   assert.match((await run(['connect'], 'running', entry)).stdout, /desktop helper is running/);
+   assert.equal((await calls()).slice(active.length), `--user is-active --quiet ${unit}\n`);
+   assert.equal((await state()).applied.installService, false);
    self.optIns.installService = false;
    const previous = await calls();
    const removed = await run(['connect'], 'running', entry);
@@ -218,6 +259,23 @@ async function returnToDesktop(t, root, pkg, desktop) {
    assert.equal(changes.match(/ disable --now /g).length, 1);
    assert.doesNotMatch(changes, /enable|started/);
   }
+
+  // Reapproval after real withdrawal can leave false saved even after the
+  // manager started the helper. Stop that unit before any ordinary return.
+  self.optIns.installService = true;
+  const lost = await connect('lost');
+  assert.equal(lost.code, 1);
+  assert.match(lost.stderr, /may already.*manager unavailable/);
+  assert.equal((await state()).applied.installService, false);
+  await localStop();
+  self.optIns.awakeConsent = false;
+  await staysStopped(portable, false);
+  assert.equal((await state()).awakeConsent, false);
+  self.optIns.awakeConsent = true;
+  await staysStopped(packaged, false);
+  assert.equal((await state()).awakeConsent, true);
+  assert.match((await run(recover, 'running', portable)).stdout, /desktop helper is running/);
+  assert.equal((await state()).applied.installService, true);
  }
  const saved = await state();
  assert.equal(saved.executorId, paired.executorId);

@@ -142,7 +142,7 @@ export async function confirmDesktopService(input) {
  });
  if (!installed || !running) {
   const problem = installed ? 'is installed but could not be confirmed running. It may already have started' : 'has no installed service file';
-  throw Error(`This computer is paired. The desktop helper ${problem}. Run the same Connect command again in this folder.`);
+  throw Error(`This computer is paired. The desktop helper ${problem}. To start it, run the same Connect command with --mode desktop in this folder.`);
  }
 }
 
