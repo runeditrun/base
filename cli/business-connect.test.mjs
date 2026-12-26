@@ -87,6 +87,48 @@ async function checkCallInput({ cwd, env, seen, tools }) {
  assert.deepEqual(deliveries(), [{ name, arguments: args }, { name, arguments: expected }]);
 }
 
+async function checkReplyCatalog({ cwd, env, responses, replies }) {
+ const selected = { ...env, RER_AGENT_KIND: 'codex' };
+ const name = 'request.reply', args = { request_id: 'r1', session: 's1', state: 'done', words: 'Done.', agent_kind: 'claude' };
+ const declared = '"properties":{"agent_kind":{"enum":["codex"]}}', empty = String.raw`"propert\u0069es":{}`;
+ const ambiguous = [`${declared},${empty}`, `${empty},${declared}`];
+ const before = replies.length;
+ // Write the catalog directly so neither spelling is lost to JSON.stringify.
+ const catalogs = [];
+ responses.set('tools/list', (response, { id }) => {
+  response.writeHead(200, { 'content-type': 'application/json' });
+  response.end(`{"jsonrpc":"2.0","id":${id},"result":{"tools":[{"name":"request.reply","inputSchema":{${catalogs.shift()}}}]}}`);
+ });
+ const lookupFailed = message => {
+  assert.match(message, /tool lookup failed before the tool call.*duplicate JSON field/i);
+  assert.doesNotMatch(message, /unknown|refused|agent_kind|properties|claude|codex/i);
+ };
+ for (const fields of ambiguous) {
+  catalogs.push(fields);
+  const result = await rerBusiness(['call', name, '--args', JSON.stringify(args), '--json'], { cwd, env: selected });
+  assert.deepEqual([result.code, result.stdout, replies.length], [1, '', before], fields);
+  lookupFailed(result.stderr);
+ }
+ // The same bridge can still use both an old catalog and a current one.
+ catalogs.push(...ambiguous, empty, declared);
+ const input = ['first', 'second', 'old', 'current'].map(id => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }));
+ const bridge = await rerBusiness(['mcp'], { cwd, env: selected, input });
+ responses.delete('tools/list');
+ assert.equal(bridge.code, 0);
+ assert.equal(catalogs.length, 0);
+ const frames = bridge.stdout.trim().split('\n').map(line => JSON.parse(line));
+ assert.deepEqual(frames.map(frame => frame.id), input.map(frame => frame.id));
+ for (const frame of frames.slice(0, 2)) {
+  assert.equal(frame.error.code, -32000);
+  assert.ok(!('result' in frame));
+  lookupFailed(frame.error.message);
+ }
+ assert.equal(bridge.stderr.trim(), frames.slice(0, 2).map(frame => frame.error.message).join('\n'));
+ const expected = [args, { ...args, agent_kind: 'codex' }];
+ assert.deepEqual(frames.slice(2).map(frame => frame.result.structuredContent.got), expected);
+ assert.deepEqual(replies.slice(before), expected);
+}
+
 async function checkCallReceipts({ cwd, env, responses }) {
  const name = 'plan.draft', calls = [];
  const lossy = {
@@ -98,7 +140,15 @@ async function checkCallReceipts({ cwd, env, responses }) {
  const exact = '{"revision":170e-1,"counts":[0.10,1e-8,9007199254740992],"id":"9007199254740993"}';
  const expected = { revision: 17, counts: [0.1, 1e-8, 9007199254740992], id: '9007199254740993' };
  const mismatched = ['rounded', 'wrapped', 'duplicate'];
- const invalid = [...Object.keys(lossy), ...mismatched];
+ // Neither the last flag nor the last server sentence can decide the outcome.
+ const duplicates = {
+  lastTrue: '"result":{"isError":false,"structuredContent":{"accepted":true},"isError":true}',
+  lastFalse: '"result":{"isError":true,"structuredContent":{"accepted":true},"isError":false}',
+  lastHarbor: String.raw`"error":{"code":-32011,"message":"orchard","mess\u0061ge":"harbor"}`,
+  lastOrchard: String.raw`"error":{"code":-32011,"mess\u0061ge":"harbor","message":"orchard"}`,
+  nested: '"result":{"isError":true,"structuredContent":{"code":"orchard","code":"harbor"}}',
+ };
+ const invalid = [...Object.keys(lossy), ...mismatched, ...Object.keys(duplicates)];
  const content = text => [{ type: 'text', text }];
  responses.set('tools/call', (response, { id, params }) => {
   const { sample } = params.arguments;
@@ -113,12 +163,15 @@ async function checkCallReceipts({ cwd, env, responses }) {
   const wireId = sample === 'exact' ? `${id}0e-1`
    : sample === 'duplicate' ? `${id + 1},"id":${id}`
    : mismatched.includes(sample) ? `${id}.00000000000000001` : id;
-  const reply = String.raw`{"jsonrpc":"2.0","i\u0064":${wireId},"result":${result}}`;
+  const outcome = duplicates[sample] ?? `"result":${result}`;
+  const reply = String.raw`{"jsonrpc":"2.0","i\u0064":${wireId},${outcome}}`;
   response.writeHead(200, { 'content-type': 'application/json' });
-  response.end(sample === 'tiny' || sample === 'wrapped' ? `{"data":${reply}}` : reply);
+  response.end(sample === 'tiny' || sample === 'wrapped' || sample === 'nested' ? `{"data":${reply}}` : reply);
  });
  const unconfirmed = (message, sample) => {
-  assert.match(message, mismatched.includes(sample) ? /mismatched MCP reply/i : /JSON number/i);
+  if (duplicates[sample]) assert.match(message, /duplicate JSON field/i);
+  else assert.match(message, mismatched.includes(sample) ? /mismatched MCP reply/i : /JSON number/i);
+  assert.doesNotMatch(message, /refused|accepted|orchard|harbor/i);
   assert.doesNotMatch(message, /00000000000000001/);
   assert.match(message, /outcome unknown.*do not repeat.*authoritative Business state/i);
   assert.doesNotMatch(message, /private draft|revision|steps|count|900719925474099[23]|17|1e-?400/);
@@ -406,6 +459,7 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  assert.deepEqual(JSON.parse(fromStdin.stdout).got, secret);
 
  await checkCallInput({ cwd, env, seen, tools });
+ await checkReplyCatalog({ cwd, env, responses, replies });
  await checkCallReceipts({ cwd, env, responses });
  await checkBridgeIds({ cwd, env, responses });
 
