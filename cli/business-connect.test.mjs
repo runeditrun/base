@@ -114,6 +114,30 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
   'Full values (JSON):', ...[release, hold, events, board.changes[0]].map((value, i) => `  #${i + 1} ${JSON.stringify(value)}`), '',
  ].join('\n'));
  assert.deepEqual(JSON.parse(await render('dispatch.board', board, '--json')), board);
+ // A returned decision belongs to one row. Swapping the values must change the rows themselves.
+ const decision = { approved: false, count: 0, note: null }, words = { approved: 'false', count: '0' };
+ const decisionRows = (first, second) => ({ rows: [{ id: 17, ...first }, { id: 23, ...second }] });
+ assert.equal(await render('dispatch.board', decisionRows(decision, words)), [
+  'rows:', '  - id=17  approved=false  count=0  note=null', '  - id=23  approved="false"  count="0"', '',
+ ].join('\n'));
+ assert.equal(await render('dispatch.board', decisionRows(words, decision)), [
+  'rows:', '  - id=17  approved="false"  count="0"', '  - id=23  approved=false  count=0  note=null', '',
+ ].join('\n'));
+ const mixed = {
+  ...decision, label: 'null', enabled: 'true', empty: [], text: 'none',
+  prior: { ...words, 'note: old': null, detail: { flag: true, label: 'true' } },
+  values: [true, 'true', false, 'false', null, 'null', 0, '0', {}, '{}', [0, '0'], { 'a=b': '0' }],
+  numbers: [-2.5, '-2.5', 1e-7, '1e-7', '1E+21', '007', '+3', '.5', '-0', ' 0 ', '17 crates', 'r17'],
+ };
+ assert.equal(await render('dispatch.board', mixed), [
+  'approved: false', 'count: 0', 'note: null', 'label: "null"', 'enabled: "true"', 'empty: none', 'text: "none"',
+  'prior: approved="false"  count="0"  "note: old"=null  detail={"flag":true,"label":"true"}',
+  'values:', '  - true', '  - "true"', '  - false', '  - "false"', '  - null', '  - "null"', '  - 0', '  - "0"',
+  '  - {}', '  - "{}"', '  - [0,"0"]', '  - "a=b"="0"',
+  'numbers:', '  - -2.5', '  - "-2.5"', '  - 1e-7', '  - "1e-7"', '  - "1E+21"', '  - "007"',
+  '  - "+3"', '  - ".5"', '  - "-0"', '  - " 0 "', '  - 17 crates', '  - r17', '',
+ ].join('\n'));
+ assert.equal(await render('dispatch.board', mixed, '--json'), JSON.stringify(mixed) + '\n');
  const literal = await render('dispatch.board', { rows: [{ ref: 'r11', body: '[see #1 below]', label: 'a\x1b[2Jb' }] });
  assert.equal(literal, 'rows:\n  - ref=r11  body="[see #1 below]"  label="a\\u001b[2Jb"\n');
  // Swapping an object with a literal copy of its printed row used to leave all of stdout identical.
@@ -124,6 +148,10 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
   ].join('\n'));
  };
  const long = 'L'.repeat(121), mimic = 'a=[see #1 below]';
+ // The quotes count towards the inline limit. Keep every digit in the referenced string.
+ const digits = '9'.repeat(119);
+ await checkRows([{ id: 17, code: digits }, { id: 23, code: '[see #1 below]' }],
+  ['id=17  code=[see #1 below]', 'id=23  code="[see #1 below]"'], [digits]);
  await checkRows([{ a: long }, mimic], [mimic, JSON.stringify(mimic)], [long]);
  await checkRows([mimic, { a: long }], [JSON.stringify(mimic), mimic], [long]);
  // Both assignments have the same two details in the same order. Only the real fields bind them.
