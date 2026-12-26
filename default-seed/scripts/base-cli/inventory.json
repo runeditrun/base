@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.gc105ebcf",
+  "cliVersion": "0.2.282-dev.g9c980f78",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -815,7 +815,7 @@
     },
     "cli/business/tool-list.mjs": {
       "source": "cli/business/tool-list.mjs",
-      "sha256": "b6a68f59105cea4d5e018867839192b5566d4ffae1e775f38ca89fa7bd393e8c"
+      "sha256": "9989314e2c2ed1366c771af9f9b13b37e90721b71ce746318b665f702790cc60"
     },
     "cli/cache-doctor.mjs": {
       "source": "cli/cache-doctor.mjs",
