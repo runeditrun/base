@@ -20,11 +20,11 @@ function sameNumber(token, value) {
 }
 
 // JSON.parse has checked the grammar. Walk the same text in wire order so we
-// see even overwritten names. Only check numbers within the selected value
-// (the arguments or tool result), leaving strings and RPC metadata alone.
-export function jsonProblem(source, root, target, exactAmounts) {
+// see even overwritten names. Keep the envelope ID token separate from
+// numbers in tool arguments and results, including their own id fields.
+function inspectJson(source, root, target, envelope, exactAmounts) {
  const stack = [];
- let numberChanged = false;
+ let numberChanged = false, duplicate = false, idToken;
  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s",:{}\[\]]+/g);
  for (const [token] of tokens) {
   if (token === '}' || token === ']') { stack.pop(); continue; }
@@ -32,31 +32,50 @@ export function jsonProblem(source, root, target, exactAmounts) {
   let start = token, value = root, key;
   if (parent?.keys) {
    key = JSON.parse(token);
-   if (parent.keys.has(key)) return 'duplicate';
-   parent.keys.add(key);
    start = tokens.next().value[0];
    value = parent.value != null && Object.hasOwn(parent.value, key) ? parent.value[key] : undefined;
+   const isId = envelope && parent.value === envelope && key === 'id';
+   if (parent.keys.has(key)) {
+    // A duplicate ID or data wrapper makes attribution impossible. Keep
+    // looking after other duplicates in case an ambiguous ID comes later.
+    if (isId || envelope && value === envelope) return { ambiguousId: true };
+    duplicate = true;
+   }
+   parent.keys.add(key);
+   if (isId) idToken = start;
   } else if (parent) {
    value = parent.value?.[parent.index++];
   }
   const selected = parent?.selected || value === target;
   if (start === '{') stack.push({ value, selected, keys: new Set() });
   if (start === '[') stack.push({ value, selected, index: 0 });
-  if (selected && typeof value === 'number') {
+  if (!duplicate && selected && typeof value === 'number') {
    if (!sameNumber(start, value)) numberChanged = true;
    else if (key === 'amount' && Number.isSafeInteger(value) && value >= 0) exactAmounts?.add(parent.value);
   }
  }
- if (numberChanged) return 'number';
+ return { idToken, duplicate, numberChanged };
 }
 
-export function callProblem(source, root, { tool, need, args = root }) {
+// checkedResponse compares the parsed ID. First make sure parsing did
+// not round a different wire ID into a match, even on a refusal.
+export function replyProblem(source, root, reply, receipt) {
+ const { ambiguousId, idToken, duplicate, numberChanged } = inspectJson(source, root, receipt, reply);
+ if (ambiguousId || typeof reply?.id === 'number' && !sameNumber(idToken, reply.id)) return 'id';
+ if (receipt && duplicate) return 'duplicate';
+ if (receipt && numberChanged) return 'number';
+}
+
+export function inspectCall(source, root, { tool, need, args = root, envelope }) {
  const rules = tool === 'session.report' ? need?.policy_revision?.document?.rules : undefined;
  const exactAmounts = Array.isArray(rules) ? new WeakSet() : null;
- const problem = jsonProblem(source, root, args, exactAmounts);
+ const scan = inspectJson(source, root, args, envelope, exactAmounts);
+ return { idToken: scan.idToken, ambiguousId: scan.ambiguousId, problem: callProblem(scan, rules, exactAmounts) };
+}
 
+function callProblem({ duplicate, numberChanged }, rules, exactAmounts) {
  // Keep the more specific duplicate and policy diagnostics ahead of a general number error.
- if (problem === 'duplicate') return 'Duplicate JSON field. Use each JSON field name only once per object, including escaped spellings.';
+ if (duplicate) return 'Duplicate JSON field. Use each JSON field name only once per object, including escaped spellings.';
  if (exactAmounts) for (const [index, rule] of rules.entries()) {
   for (const field of ['max', 'max_per_day']) {
    const limit = rule?.[field];
@@ -65,5 +84,5 @@ export function callProblem(source, root, { tool, need, args = root }) {
    }
   }
  }
- if (problem === 'number') return 'A JSON number would change in transit. Check its precision and range. Use a string for an ID if the tool accepts one.';
+ if (numberChanged) return 'A JSON number would change in transit. Check its precision and range. Use a string for an ID if the tool accepts one.';
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.gb086f6e2",
+  "cliVersion": "0.2.282-dev.g7ed4ab28",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -591,7 +591,7 @@
     },
     "cli/business/agent-args.mjs": {
       "source": "cli/business/agent-args.mjs",
-      "sha256": "53cb371b1888355cce1a8ad182d30c2fcab37e7d9500c9324583ff4a17a6f9c1"
+      "sha256": "b6120458a77360e8aef60f9c1e14af65fc97c024edb5ea354059268f6c34884a"
     },
     "cli/business/agent-help.mjs": {
       "source": "cli/business/agent-help.mjs",
@@ -611,11 +611,11 @@
     },
     "cli/business/api.mjs": {
       "source": "cli/business/api.mjs",
-      "sha256": "7c58c8f9e661fadf04a6e1f0b003369fd36236bdff8569e8bf0517c2a0b8c608"
+      "sha256": "3d0cf2dc0e889a5f961c1eb19678458eebddd06182ea6e4ef2a7ad7b35b3c55c"
     },
     "cli/business/call-input.mjs": {
       "source": "cli/business/call-input.mjs",
-      "sha256": "0c2b21314415dff1dc29996cdf59e253f30c2b2511110247d74c320b6b0c91e9"
+      "sha256": "c994a7d6383dbecc33a1b175a38596f7d34f0c75bd250896f8403603e36cb71a"
     },
     "cli/business/carry-files.mjs": {
       "source": "cli/business/carry-files.mjs",
@@ -695,7 +695,7 @@
     },
     "cli/business/mcp-bridge.mjs": {
       "source": "cli/business/mcp-bridge.mjs",
-      "sha256": "ec1560a21eb6d2268c42286a03f9edfb5d512cf9eef602463024df61d487adca"
+      "sha256": "39dcf584c265fe6eb61009b6dcc9c608c5737cc865d12bd5d573363884826115"
     },
     "cli/business/mcp-response.mjs": {
       "source": "cli/business/mcp-response.mjs",
