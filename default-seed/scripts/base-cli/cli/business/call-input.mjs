@@ -20,11 +20,10 @@ function sameNumber(token, value) {
 }
 
 // JSON.parse has checked the grammar. Walk the same text in wire order so we
-// see even overwritten names in a flag, arguments object or stdio request.
-// On stdio, only check numbers within params.arguments, never the RPC envelope.
-export function callProblem(source, root, { tool, need, args = root }) {
- const rules = tool === 'session.report' ? need?.policy_revision?.document?.rules : undefined;
- const exactAmounts = Array.isArray(rules) ? new WeakSet() : null, stack = [];
+// see even overwritten names. Only check numbers within the selected value
+// (the arguments or tool result), leaving strings and RPC metadata alone.
+export function jsonProblem(source, root, target, exactAmounts) {
+ const stack = [];
  let numberChanged = false;
  const tokens = source.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]|[^\s",:{}\[\]]+/g);
  for (const [token] of tokens) {
@@ -33,23 +32,31 @@ export function callProblem(source, root, { tool, need, args = root }) {
   let start = token, value = root, key;
   if (parent?.keys) {
    key = JSON.parse(token);
-   if (parent.keys.has(key)) return 'Duplicate JSON field. Use each JSON field name only once per object, including escaped spellings.';
+   if (parent.keys.has(key)) return 'duplicate';
    parent.keys.add(key);
    start = tokens.next().value[0];
    value = parent.value != null && Object.hasOwn(parent.value, key) ? parent.value[key] : undefined;
   } else if (parent) {
    value = parent.value?.[parent.index++];
   }
-  const inArgs = parent?.inArgs || value === args;
-  if (start === '{') stack.push({ value, inArgs, keys: new Set() });
-  if (start === '[') stack.push({ value, inArgs, index: 0 });
-  if (inArgs && typeof value === 'number') {
+  const selected = parent?.selected || value === target;
+  if (start === '{') stack.push({ value, selected, keys: new Set() });
+  if (start === '[') stack.push({ value, selected, index: 0 });
+  if (selected && typeof value === 'number') {
    if (!sameNumber(start, value)) numberChanged = true;
    else if (key === 'amount' && Number.isSafeInteger(value) && value >= 0) exactAmounts?.add(parent.value);
   }
  }
+ if (numberChanged) return 'number';
+}
+
+export function callProblem(source, root, { tool, need, args = root }) {
+ const rules = tool === 'session.report' ? need?.policy_revision?.document?.rules : undefined;
+ const exactAmounts = Array.isArray(rules) ? new WeakSet() : null;
+ const problem = jsonProblem(source, root, args, exactAmounts);
 
  // Keep the more specific duplicate and policy diagnostics ahead of a general number error.
+ if (problem === 'duplicate') return 'Duplicate JSON field. Use each JSON field name only once per object, including escaped spellings.';
  if (exactAmounts) for (const [index, rule] of rules.entries()) {
   for (const field of ['max', 'max_per_day']) {
    const limit = rule?.[field];
@@ -58,5 +65,5 @@ export function callProblem(source, root, { tool, need, args = root }) {
    }
   }
  }
- if (numberChanged) return 'A JSON number would change in transit. Check its precision and range. Use a string for an ID if the tool accepts one.';
+ if (problem === 'number') return 'A JSON number would change in transit. Check its precision and range. Use a string for an ID if the tool accepts one.';
 }
