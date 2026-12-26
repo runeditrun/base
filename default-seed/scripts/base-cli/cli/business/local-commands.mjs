@@ -212,7 +212,9 @@ export async function status({ json = false } = {}) {
  const store = pairingStore(state);
  const stored = !state.revoked && state.origin && await store.get(deviceCredentialHandle(state));
  const kept = stored ? store.location : location;
- const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService, checkExit: Boolean(state.revoked) }).catch(async error => {
+ // A local Stop leaves the pairing and service file intact. Check for a
+ // settled state on every read, even when no cleanup is in progress.
+ const service = await serviceStatus({ joinId: state.joinService ?? state.desktopService, checkExit: true }).catch(async error => {
   if (!state.revoked?.leftovers?.includes('service')) throw error;
   throw Error(`Business: ${await revokedText(state, { service: { unknown: true } })}\n${describe(error)}`);
  });
@@ -222,7 +224,8 @@ export async function status({ json = false } = {}) {
   process.stdout.write(JSON.stringify({ paired: Boolean(stored), ...(state.revoked && !state.revoked.localOnly ? { revoked: true } : {}), service: serviceState, current_task: supportsTaskKind(active?.kind) ? active.kind : null, checkpoint: active?.checkpoint ? { saved: true, uploaded_bytes: Number.isSafeInteger(active.uploadedBytes) ? active.uploadedBytes : 0 } : null, credential_storage: kept }) + '\n');
   return;
  }
- process.stdout.write(`Business: ${state.revoked ? await revokedText(state, { service }) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.pending ? 'stop pending' : service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
+ const pending = state.revoked || service.stopping ? 'stop pending' : 'pending';
+ process.stdout.write(`Business: ${state.revoked ? await revokedText(state, { service }) : stored ? 'paired.' : 'credential missing.'}\nService: ${service.pending ? pending : service.running ? 'running' : service.installed ? 'installed, stopped' : 'not installed'}.\n`);
  process.stdout.write(`Task: ${supportsTaskKind(active?.kind) ? active.kind : 'none'}.\n`);
  process.stdout.write(`Checkpoint: ${active?.checkpoint ? 'saved' : 'none'}${Number.isSafeInteger(active?.uploadedBytes) ? `; ${active.uploadedBytes} bytes uploaded` : ''}.\n`);
  process.stdout.write(`Credential storage: ${kept}.\n`);

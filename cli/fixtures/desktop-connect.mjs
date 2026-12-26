@@ -28,6 +28,17 @@ esac
  await tool('systemctl', `
 echo "$*" >> "$HOME/calls"
 case "$2" in
+ show)
+  if [ "$START" = unknown ]; then echo "manager unavailable" >&2; exit 1; fi
+  if [ ! -f "$HOME/.config/systemd/user/$5" ]; then echo LoadState=not-found; echo ActiveState=inactive; exit 4; fi
+  echo LoadState=loaded
+  case "$START" in
+   malformed) exit 0 ;;
+   deactivating|activating) echo ActiveState="$START" ;;
+   *) if [ -s "$HOME/running" ] && read unit < "$HOME/running" && [ "$unit" = "$5" ]; then
+       echo ActiveState=active
+      else echo ActiveState=inactive; fi ;;
+  esac ;;
  is-active)
   if [ "$START" = missed ] && [ -s "$HOME/running" ]; then exit 3; fi
   if [ "$START" = unknown ] || { [ "$START" = lost ] && [ -s "$HOME/running" ]; }; then
@@ -108,6 +119,29 @@ async function returnToDesktop(t, root, pkg, desktop) {
   execFileSync(join(bin, 'systemctl'), ['--user', 'stop', unit], { cwd, env });
   assert.equal((await calls()).slice(before.length), `--user stop ${unit}\n`);
   assert.equal(await read(running), '');
+ }
+ // After Stop, is-active already exits 3. Only show distinguishes the
+ // manager still ending the helper from one that has finished.
+ async function checkStatus(entry, phase, expected, words) {
+  const before = await calls(), requests = seen.length;
+  const plain = await run(['status'], phase, entry);
+  const json = await run(['status', '--json'], phase, entry);
+  for (const result of [plain, json]) {
+   assert.equal(result.code, expected ? 0 : 1, result.stderr);
+   if (!expected) {
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, words);
+   }
+  }
+  if (expected) {
+   assert.ok(plain.stdout.startsWith(`Business: paired.\nService: ${words}.\n`), plain.stdout);
+   const view = JSON.parse(json.stdout);
+   assert.equal(view.paired, true);
+   assert.equal(view.revoked, undefined);
+   assert.equal(view.service, expected);
+  }
+  assert.equal((await calls()).slice(before.length), `--user show --property=LoadState --property=ActiveState ${unit}\n`.repeat(2));
+  assert.equal(seen.length, requests);
  }
  async function staysStopped(entry, applied) {
   const before = await calls(), installed = await snapshot();
@@ -205,7 +239,17 @@ async function returnToDesktop(t, root, pkg, desktop) {
     assert.equal((await read(running)).trim(), unit);
    }
    assert.doesNotMatch((await calls()).slice(before.length), /stop|disable|enable|started|reload/);
+   await checkStatus(entry, 'running', 'running', 'running');
    await localStop();
+   const saved = await state();
+   await checkStatus(entry, 'deactivating', 'pending', 'stop pending');
+   await checkStatus(entry, 'deactivating', 'pending', 'stop pending');
+   await checkStatus(entry, 'activating', 'pending', 'pending');
+   await checkStatus(entry, 'unknown', null, /manager unavailable/);
+   await checkStatus(entry, 'malformed', null, /could not confirm/i);
+   await checkStatus(entry, 'inactive', 'stopped', 'installed, stopped');
+   assert.deepEqual(await state(), saved);
+   assert.deepEqual(await snapshot(), installed);
    await staysStopped(entry, true);
    assert.deepEqual(await snapshot(), installed);
    assert.match((await run(['status'])).stdout, /Service: installed, stopped/);

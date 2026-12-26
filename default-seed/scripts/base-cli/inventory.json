@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.282-dev.gf2019357",
+  "cliVersion": "0.2.282-dev.gef150d65",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -683,7 +683,7 @@
     },
     "cli/business/local-commands.mjs": {
       "source": "cli/business/local-commands.mjs",
-      "sha256": "8c607f0b69a09e5a337cec2e6e5e0e0511cc06bc369afdf0e95ec409b7e6e8eb"
+      "sha256": "71145deef6dbe7effc87d8ee35d52fc84f6b30e62d34234755ea666271b9f607"
     },
     "cli/business/mail-sender-call.mjs": {
       "source": "cli/business/mail-sender-call.mjs",
@@ -795,7 +795,7 @@
     },
     "cli/business/service.mjs": {
       "source": "cli/business/service.mjs",
-      "sha256": "5910908929a6b622b5ade24a5a2d285d20f426a3c58f38a21b16bf0f4c69252d"
+      "sha256": "69a1fdc6d1ca444bf4ea6da93c78e0bfbf9e5413379789a607f15201ea0dc27f"
     },
     "cli/business/setup-command.mjs": {
       "source": "cli/business/setup-command.mjs",

@@ -71,6 +71,18 @@ async function launchdExitChecks(home) {
  const joinId = 'c'.repeat(24), target = `gui/${process.getuid()}/com.runeditrun.business.${joinId}`;
  const service = { home, joinId, platform: 'darwin', consent: true, run: async (_, args) => ({ code: args[0] === 'print' ? 113 : 0 }) };
  await installService(service);
+ // A local Stop keeps the plist. A known idle job can be resumed, but an
+ // unreadable or transitional job must never be reported as stopped.
+ const status = result => serviceStatus({ ...service, checkExit: true, run: async (_, args) => {
+  assert.deepEqual(args, ['print', target]);
+  return result;
+ } });
+ assert.deepEqual(await status({ code: 0, stdout: 'state = running' }), { installed: true, running: true });
+ await assert.rejects(status({ code: 0, stdout: 'state = stopping' }), /could not confirm/i);
+ await assert.rejects(status({ code: 5 }), /check the status/);
+ for (const result of [{ code: 0, stdout: 'state = waiting' }, { code: 113 }]) {
+  assert.deepEqual(await status(result), { installed: true, running: false });
+ }
  await removeService({ ...service, stop: false });
  const calls = [];
  let known = true;

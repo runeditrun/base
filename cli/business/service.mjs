@@ -279,7 +279,7 @@ export async function serviceStatus(input = {}) {
  if (o.checkExit) {
   const state = await systemdState(o);
   if (state === 'inactive' || state === 'active') return { installed, running: state === 'active' };
-  return { installed, running: false, pending: true };
+  return { installed, running: false, pending: true, stopping: state === 'deactivating' };
  }
  const args = ['--user', 'is-active', '--quiet', unit], result = await o.run('systemctl', args);
  // systemctl uses 3 for inactive and 4 for a missing unit. A manager
