@@ -1,5 +1,6 @@
 import { redact } from './errors.mjs';
 import { commandMask } from './run-mask.mjs';
+import { sensitive } from './detector.mjs';
 
 const secretField = /credential|secret|token|password|cookie|authorization|headers|(?:api|private)[_-]?key|(?:user|device)[_-]?code/i;
 const prose = ['message', 'error', 'detail', 'gap'];
@@ -30,15 +31,30 @@ export function refusalView(body, limit = 500, secrets = []) {
 
 export const serverSaid = reason => reason ? ` The server said: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : '';
 
+// Business names up to ten argument problems. Unknown keys can come straight
+// from the caller. Keep only intact field paths, never a problem's other data.
+const fieldPath = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*|\[\d+\])*$/;
+function argumentFields(problems, view) {
+ if (!Array.isArray(problems)) return [];
+ const fields = problems.slice(0, 10).map(problem => typeof problem === 'string' ? problem : problem?.field);
+ return fields.filter(name => typeof name === 'string' && name.length <= 80 && fieldPath.test(name)
+  && !secretField.test(name) && !sensitive(name) && view.line(name) === name);
+}
+
 // Refusal JSON has the same useful status/action/code and reason as the human
 // line, plus the refusal's other top-level scalar fields (a reconnect_url the agent
 // must hand to the owner), without arbitrary nested data or credential-bearing fields.
-const handled = new Set(['status', 'code', 'action', 'message', 'error', 'detail', 'gap', 'isError']);
+const handled = new Set(['status', 'code', 'action', 'message', 'error', 'detail', 'gap', 'isError', 'fields']);
 export function refusalData(body) {
  const view = refusalView(body);
+ const problems = body?.status === 'invalid_arguments' ? body.fields : undefined;
+ const fields = argumentFields(problems, view);
+ // The explanation can echo even a rejected key. Do not reintroduce it in prose.
+ const message = problems === undefined || (Array.isArray(problems) && fields.length === problems.length) ? view.sentence : '';
  return Object.fromEntries([
   ...['status', 'code', 'action'].filter(key => typeof body?.[key] === 'string').map(key => [key, view.line(body[key]).slice(0, 80)]),
-  ...(view.sentence ? [['message', view.sentence]] : []),
+  ...(message ? [['message', message]] : []),
+  ...(fields.length ? [['fields', [...new Set(fields)]]] : []),
   ...Object.entries(body ?? {}).filter(([key, value]) => !handled.has(key) && !secretField.test(key) && value !== null && ['string', 'number', 'boolean'].includes(typeof value) && !(typeof value === 'string' && !view.line(value))).map(([key, value]) => [key, typeof value === 'string' ? view.line(value) : value]),
  ]);
 }

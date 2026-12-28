@@ -97,6 +97,16 @@ test('inside Codex\'s sandbox with nothing set, connect keeps all of rer in the 
  const denied = await read();
  assert.equal(denied.code, 1);
  assert.deepEqual(JSON.parse(denied.stdout), { code: 'denied' });
+ // A manager can locate each bad argument without copying the submitted values,
+ // credential-bearing names or arbitrary problem objects into the transcript.
+ const invalid = { status: 'invalid_arguments', code: 'agent_tool_arguments_invalid' };
+ const fields = [{ field: 'words', expected: 'required' }, { field: 'need.deadline', value: 'private note' },
+  'need.about', { field: 'need.access_token' }, { field: 'echoed', secret: 'echoed' }, { field: ['nested'] }];
+ responses.set('tools/call', { isError: true, structuredContent: { ...invalid, fields, message: 'Bad key need.access_token' } });
+ const invalidReport = await rerBusiness(['call', 'session.report', '--json', '--need', '{"deadline":"today","about":"time"}'], { cwd, env });
+ assert.equal(invalidReport.code, 1);
+ assert.deepEqual(JSON.parse(invalidReport.stdout), { ...invalid, fields: ['words', 'need.deadline', 'need.about'] });
+ assert.doesNotMatch(invalidReport.stderr, /private note|access_token|echoed|nested/);
  responses.set('tools/call', 502);
  const failed = await read();
  assert.equal(failed.code, 1);
