@@ -113,7 +113,10 @@ export default withFirstRun(worker, { content: firstRun.content, apply: applyFir
 ```
 
 `apply(env, content)` writes the seed's rows as the installer, idempotently, and leaves anything the
-owner already changed. It runs once per distinct content per database, never in a demo.
+owner already changed. It runs once per distinct content per database, never in a demo. A completed
+archive restore skips this hook even if the archive is empty or the company answers later change.
+Keep the destination closed until the restore completes or you abort it. An unfinished import
+does not count as a completed restore.
 
 Keep `src/first-run.json` private to the Worker. The reference and new foundation seeds
 include `**/src/first-run.json` in Vite's `server.fs.deny` and register `firstRunInput()`

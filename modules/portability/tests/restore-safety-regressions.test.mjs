@@ -147,12 +147,22 @@ test('restore replaces installer rows while protecting owner changes, and a larg
   const ddl=['CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT)',
     'CREATE TABLE oa_sessions(id TEXT PRIMARY KEY,tenant TEXT REFERENCES tenants(id) ON DELETE CASCADE)'];
   const policy={product:'fixture'},source=await database(t,ddl,policy);
+  const empty=await bundle(source.service);
   await source.db.prepare("INSERT INTO tenants VALUES('t','restored')").run();
   const archive=await bundle(source.service);
-  const workerFor=DB=>withFirstRun({fetch(){return new Response('ok');}},{
-    content:{name:'bootstrap'},
+  const workerFor=(DB,name='bootstrap')=>withFirstRun({fetch(){return new Response('ok');}},{
+    content:{name},
     async apply({DB},content){await DB.prepare("INSERT INTO tenants VALUES('t',?)").bind(content.name).run();},
   }).fetch(new Request('https://fixture.test'),{DB});
+  // Restore before the first request. A deleted tenant must stay deleted
+  // even after erasure clears the transfer history and setup answers change.
+  const fresh=await database(t,ddl,policy);
+  await fresh.service.imports.finalize(await stage(fresh.service,empty),{archiveHash:empty.closing.archiveHash});
+  await workerFor(fresh.db);
+  assert.equal(await fresh.db.prepare('SELECT name FROM tenants').first(),null);
+  await fresh.db.batch(await fresh.service.invalidateTransfersStatements());
+  await workerFor(fresh.db,'new answers');
+  assert.equal(await fresh.db.prepare('SELECT name FROM tenants').first(),null);
   const target=await database(t,ddl,policy), edited=await database(t,ddl,policy);
   for(const {db} of [target,edited]) await workerFor(db);
   await requireEmptyTables({db:target.db,policy});
