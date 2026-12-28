@@ -3906,7 +3906,10 @@ For legacy completed calls without a completion time, backfill from `created_at`
 (as in reference migration `0039_agent_replay_window.sql`) without extending
 retention at upgrade. Install the alias-delete trigger from the schema.
 `expireReplayCalls(rt)` purges expired calls on door admission; adopters also
-invoke it from their native scheduled cleanup for idle installations. The trigger
+invoke it from their native scheduled cleanup for idle installations. Each run
+deletes at most 500 rows of a kind. Usage rows and claims that never got a horizon
+go in the scheduled run alone, so run it often enough for the calls a day brings:
+every ten minutes clears 72,000. The trigger
 deletes each call's aliases in the same transaction, including native cleanup.
 At the horizon a matching alias ceases to apply. An old key is a NEW request
 under current authorization, never a re-execution of the erased call or recovery

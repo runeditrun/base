@@ -86,6 +86,13 @@ export function countsTowardDailyLimit(rt: Runtime, document: PolicyDocument, pr
     && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency)))
 }
 
+/** The part of a policy whose daily sums a decision reads. */
+export const cappedRules = (document: PolicyDocument): PolicyDocument => ({ ...document, rules: document.rules.filter(rule => rule.max_per_day !== undefined) })
+/** The part of a policy that can decide a call of these classes: `decide` reads no other rule, so it answers the same from it. The
+ * audit row of a read or of admitted work that ran without a person keeps this part instead of a copy of the whole policy. */
+export const rulesFor = (document: PolicyDocument, classes: ClassAndFacts[]): PolicyDocument =>
+  ({ ...document, rules: document.rules.filter(rule => rule.class === '*' || classes.some(item => item.class === rule.class)) })
+
 interface MutationReplay { request: AuditRow; original: AuditRow; result: CallResult }
 
 /** The pipeline has matched the claim and obtained a completed mutation result.
@@ -126,8 +133,8 @@ async function receiptCharge(rt: Runtime, principal: Principal, { request, origi
   return id
 }
 
-/** Audit records the day's usage for every rule and declared class, even when the
- * current decision needs no daily cap. Return sums from D1, independent of the
+/** The day's use for every rule given and declared class, which the audit row records. A read and
+ * admitted work give only the rules with a daily limit (`cappedRules`). Return sums from D1, independent of the
  * number of reservations made today. Scope is matched against each counted call. */
 export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay | { fixedRead: string } | { counted: string }) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
