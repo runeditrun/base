@@ -10,7 +10,7 @@ import { validateOwnerMigrations } from './owner-ledgers.mjs';
 import { installationSeals } from '../dependencies/installation-seals/declaration.mjs';
 
 const entryKeys = {
-  d1: ['binding','ownerMigrations'], r2: ['binding','locationHint'], kv: ['binding'],
+  d1: ['binding','ownerMigrations'], r2: ['binding','locationHint','optional'], kv: ['binding'],
   queues: ['binding','consumer','deadLetterQueue'],
   durableObjects: ['binding','className','storage'],
   secrets: ['binding','environment','verifyStandIn','optional','default'],

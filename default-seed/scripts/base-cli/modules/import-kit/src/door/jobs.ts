@@ -11,7 +11,7 @@ import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshot
 import { text } from './uploads.ts';
 import { approvalCaption, failedPlan, recordApplyFailure, requireNewPlan } from './failures.ts';
 import { sizeLimitError } from './limits.ts';
-import { undoRefusal } from './undo-refusals.ts';
+import { retiredImport, undoRefusal } from './undo-refusals.ts';
 import { newerFiles, supersededFile } from './newer-files.ts';
 import { D1RequestLimitError } from '../d1/budget.ts';
 
@@ -28,7 +28,8 @@ async function reviewedJob(request: DoorRequest, row: DoorPlanRow, job: Record<s
  * the reviewed fingerprint. */
 async function jobContext(request: DoorRequest, row: DoorPlanRow & {job_id: string}) {
   const job = await request.options.database.prepare('SELECT id,namespace,mapping_version,destination,principal_id,operation_key,fingerprint,plan_json FROM ik_jobs WHERE id=?').bind(row.job_id).first();
-  if (!job || job.destination !== request.options.destination || job.principal_id !== request.options.ownerPrincipalId
+  if (!job) throw await retiredImport(request,row.job_id) ?? new DoorError('plan_custody_mismatch',409);
+  if (job.destination !== request.options.destination || job.principal_id !== request.options.ownerPrincipalId
     || job.operation_key !== 'door:' + row.id || !await reviewedJob(request,row,job)) throw new DoorError('plan_custody_mismatch', 409);
   return {...kitContext(request, {id: row.id, kitNamespace: job.namespace, plan: {mappingVersion: job.mapping_version} as DoorSnapshot['plan']}), reviewedFingerprint: undefined};
 }

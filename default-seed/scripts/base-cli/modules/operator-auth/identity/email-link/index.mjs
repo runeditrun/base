@@ -83,10 +83,11 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     console.warn('Sign-in mail goes without its kind: refresh modules/mail, whose copy here refuses it', JSON.stringify({ deliveryId: message.deliveryId }));
     return mailSender.send(message);
   }
-  // A company name that cannot be read leaves the mail without it, never unsent.
+  // A company name that cannot be read leaves the mail without it, never unsent. The warning is fixed words: an error's
+  // name is whatever threw it chose, so it can carry a provider's words.
   async function company() {
     try { return await companyName?.(); }
-    catch (error) { console.warn('Sign-in mail goes without the company name', JSON.stringify({ error: error instanceof Error ? error.name : typeof error })); }
+    catch { console.warn('Sign-in mail goes without the company name: reading it failed. The link does not depend on it. If this keeps happening, check that the app can read its settings from its database.'); }
   }
   // The email link: the app's own proof that a person holds an address.
   async function sendLink(email, token, revoke = () => store.revokeLink(token.id, clock())) {

@@ -404,8 +404,9 @@ company is the name in `businessSettings`, or what `companyName()` answers. An
 invitation that no signed-in person pressed, from the Business team list or an
 agent, says “Cedar Works invites you to Example”. Where no company is known, or
 the product is named after it, the mail leaves it out, down to “You're invited to
-Example”. Sign-in and confirmation mail name the company the same way. A name
-with invisible or direction-changing characters is left out, and a person's name
+Example”. Sign-in and confirmation mail name the company the same way. When the name
+cannot be read, the mail goes without it and the Worker log says so in fixed
+words, never the error's. A name with invisible or direction-changing characters is left out, and a person's name
 that could pass for an address or a link gives way to their address. Nothing the
 invited person or an anonymous visitor typed is in a mail. No subject includes a
 credential. Every name is escaped in HTML and is plain text in the subject

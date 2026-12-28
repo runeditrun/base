@@ -56,14 +56,14 @@ export async function* erasureFragments(selection:ErasureSelection,context:D1Imp
         if(!originals&&!selection.redactedJobs?.has(id)&&!plan.entries.some(entry=>selection.identities.has(entry.identity)))throw new Error('IMPORT_ERASURE_INDEX_MISMATCH');
         if(plan.entries.some(entry=>selection.identities.has(entry.identity)&&!selection.severed?.identities.has(entry.identity)&&entry.effects.some(effect=>effect.targetKind!==selection.kind||effect.targetId!==selection.targetId)))throw new Error('IMPORT_ERASURE_SHARED_SOURCE');
         next=erasePlanRecords(plan,selection.identities,context.originalErasurePolicy,{identities:selection.severed?.identities??new Set(),target:selection.severed?.target??'',originals});
-        if(fields.length)next=redactPlanFields(next,fields,context.originalErasurePolicy).plan;
+        if(fields.length)next=redactPlanFields(next,{fields},context.originalErasurePolicy).plan;
         originalVersions.set(next,originalVersions.get(plan)!);
         const retained=retainPlan(next,id,next.source.artifacts.some(a=>a.original?.status==='available')?undefined:targets.planCodec);
         decisions.push(...next.entries.flatMap((entry,ordinal)=>selection.identities.has(entry.identity)?[{job_id:id,ordinal,identity:entry.identity,source_hash:entry.source.payloadHash,effects_hash:sha256(canonicalJson(entry.effects))}]:[]));
         redactions.push(...next.entries.flatMap((entry,ordinal)=>!entry.erased&&(entry.source.payloadHash!==plan.entries[ordinal].source.payloadHash||canonicalJson(entry.effects)!==canonicalJson(plan.entries[ordinal].effects))?[{job_id:id,ordinal,identity:entry.identity,source_hash:entry.source.payloadHash,effects_hash:sha256(canonicalJson(entry.effects))}]:[]));
         jobs.push({id,body:retained.body,fingerprint:next.fingerprint,erasedRecords:next.entries.filter(entry=>entry.erased).length,policyHash:reversal.binding===null?null:policyHash(id,next.fingerprint,reversal.policy)});
         payload.push(...erasedCustody(plan,next,id,snapshot),...retained.statements,guard(sql('(SELECT count(*) FROM ik_d1_creation_plans WHERE job_id=? AND released=0)=? AND (SELECT count(*) FROM ik_d1_plan_chunks WHERE job_id=?)=?',id,retained.encoded.chunks.length,id,retained.encoded.chunks.length)));
-        if(fields.length)payload.push(...redactedCustody(plan,next,id,snapshot,fields));
+        if(fields.length)payload.push(...redactedCustody(plan,next,id,snapshot,{fields}));
         // Rewriting the index drops the job's indexed fingerprint (a schema trigger); retain it again.
         if(canonicalJson(planIndex(next,id))!==canonicalJson(planIndex(plan,id)))payload.push(changed(sql('DELETE FROM ik_d1_plan_index WHERE job_id=?',id),deleteRows('ik_d1_plan_index',row=>row.job_id===id)),...insertJsonRows('ik_d1_plan_index',['job_id','ordinal','source_identity','target_identity'],planIndex(next,id)),
           changed(sql('INSERT INTO ik_d1_indexed_jobs(job_id,fingerprint) VALUES(?,?)',id,next.fingerprint),putRow('ik_d1_indexed_jobs',{job_id:id,fingerprint:next.fingerprint})));

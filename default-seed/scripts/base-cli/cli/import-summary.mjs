@@ -22,7 +22,7 @@ function erasedSummary({ leftOut, laterArchive, exportedAt }) {
   const records = leftOut.tables.reduce((sum, table) => sum + table.records, 0);
   return [`Left out ${count(records, 'record')}${leftOut.files ? ` and ${count(leftOut.files, 'file')}` : ''} of people erased after this backup was made${records ? ` (${byTable(leftOut.tables)})` : ''}.${leftOut.anonymous ? ` ${count(leftOut.anonymous, 'record')} came back without the erased details, as the later backup has them.` : ''}`,
    leftOut.changed && `Somebody was erased in a way that names no record. These had lost details since, so they came back as the later backup has them: ${byTable(leftOut.changed)}. Ordinary edits can be among them.`,
-   leftOut.unsure && `These are gone from the later backup and held details it has nowhere, so they stayed out: ${byTable(leftOut.unsure)}. Ordinary deletions can be among them; look in the later backup's installation if one is missed.`].filter(Boolean).join('\n');
+   leftOut.unsure && `These are gone from the later backup and held details that may name an erased person, so they stayed out: ${byTable(leftOut.unsure)}. Ordinary deletions can be among them; look in the later backup's installation if one is missed.`].filter(Boolean).join('\n');
  }
  if (!laterArchive && typeof exportedAt === 'string') return `This backup is from ${exportedAt.slice(0, 16).replace('T', ' ')} UTC. Later erasures, restrictions and withdrawals can be missing. Keep the copy isolated until a person verifies these against the stopped original and its audit history. If anything is missing, use the latest verified backup alone in a fresh destination.`;
 }

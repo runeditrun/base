@@ -79,12 +79,15 @@ export interface UndoContext {
   seed: string; origin: string; now(): number; door: 'mcp' | 'embedded'
   emit(type: string, uri: string, data?: Record<string, unknown>): void
 }
-export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, 'allows'> & {
+export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, 'allows' | 'returned'> & {
   /** Bind additional native state, never returned to the Business. No presentation-only identifiers. */
   source?: string
   /** Trusted native predicate for the state behind these words. Compare in the answer and the first native write. */
   guard?: import('./audit.ts').SqlGuard
 }
+
+/** What a tool can say of an earlier call of its own: see `reconcile`. */
+export type Recorded = Omit<Awaited<ReturnType<ToolDefinition['run']>>, 'undo' | 'fixedRead'> | 'nothing' | null
 
 export interface ToolDefinition {
   name: string; title: string; description: string; scope: string; readOnly: boolean
@@ -108,6 +111,11 @@ export interface ToolDefinition {
   /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
    * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  /** What this app's own record says of an approved call whose run ended without an answer: what `run` would have returned; `'nothing'`, where
+   * the record shows that nothing was done; or null while neither is certain. The door calls it a minute or more after the yes, any number
+   * of times, and never runs the call again. It only reads, and finds the call by `ctx.operationId`: the arguments can be gone by then.
+   * An outside service that was or may have been called, and a receipt that is missing, are null. See ADOPTING.md. */
+  reconcile?(ctx: ToolContext): Promise<Recorded>
   /** For a read whose answer holds the company's own figures and settings and no records about people. Its approval covers the
    * answer as it stands at each call: leaving out changed rows, as for named records, would leave totals that do not add up. */
   presentAnswer?: boolean
@@ -207,13 +215,21 @@ export interface AgentDoorOptions {
     verify(input: { kind: string; tool: string; args: Record<string, unknown>; principal: Principal; reference: string }): Promise<boolean>
   }
   /** Read-only native rule evaluation; may only restrict the class policy. */
-  companyPolicy?: { decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision> }
+  companyPolicy?: {
+    decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision>
+    /** Kinds of action where `decide` still asks while no rule of the owner's names them, each as the owner reads that answer:
+     * "Allow, but ask first for prices". The policy form then offers it beside "Allow all without asking". */
+    unnamed?: Partial<Record<ClassId, string>>
+  }
   currentScopes?(principal: Principal): Promise<string[]>
   /** Whether the Business enters this tool or only asks (modules/business-access). Leave it out in an app without that gate. */
   businessAccess?: 'enter' | 'ask' | 'ask-with-words'
   /** What else of this app ends or changes when its owner lets the Business only ask: the sentence its page gives as `alsoEnds`. Anybody can
    * read it, and `rer deploy --business` prints it when it has made that choice. */
   businessAccessEnds?: string
+  /** The address of the page in this app that shows a record (`ToolDefinition.target`), or null where there is none or this person may not
+   * open it. An owner or editor who may not read a request finds what it is about there. Without it their link opens the app. */
+  recordPage?(target: NativeTarget, person: Person): string | null | Promise<string | null>
   /** A section of the app's own on Agents, for its owner. */
   ownerSection?(): string | Promise<string>
   /** For an app that runs AI by itself: one plain sentence on what Pause and Stop mean for it, or null where none is set up. It stands

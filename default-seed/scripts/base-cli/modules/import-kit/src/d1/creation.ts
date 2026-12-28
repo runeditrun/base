@@ -94,7 +94,7 @@ export function preflightD1ImportJob(plan: ImportPlan, context: D1CreatePrefligh
   const queryContext = context as D1ImportContext;
   const mutationExecutions = staged ? stagedCreationCost(queryContext, staged) : atomicCount(queryContext, 'create', creation, 0);
   const totalExecutions = batchExecutions(queryContext, initial.length) + erasedReads.length + reads.length + mutationExecutions;
-  if (totalExecutions > D1_REQUEST_QUERY_LIMIT) throw new Error(`IMPORT_PLAN_TOO_LARGE: D1 creation needs ${totalExecutions} queries; the paid-plan limit is ${D1_REQUEST_QUERY_LIMIT}`);
+  if (totalExecutions > D1_REQUEST_QUERY_LIMIT) throw new Error(`IMPORT_PLAN_TOO_LARGE: D1 creation needs ${totalExecutions} queries; the limit for one request is ${D1_REQUEST_QUERY_LIMIT}`);
   return { mutationStatements: statements.length, totalExecutions, mutationExecutions, totalStatements: all.length,
     maxSqlBytes: Math.max(...all.map(s => Buffer.byteLength(s.sql))),
     maxBoundBytes: Math.max(...all.map(s => (s.params ?? []).reduce((n, p) => n + valueBytes(p), 0))),

@@ -19,6 +19,7 @@ export async function retireD1ImportCustodyStep(person: D1ImportPerson, nativeSt
   for (const value of person.values!) requireText(value, 'person value');
   if (person.target) { requireText(person.target.kind, 'target kind'); requireText(person.target.id, 'target id'); }
   const fields = person.related?.fields ?? [];
+  if (person.related?.rewrite) throw new Error('IMPORT_REWRITE_UNBOUNDED_ONLY');
   if (!person.target && !person.values!.length && !fields.length) throw new Error('IMPORT_RETIREMENT_PERSON_REQUIRED');
   if (person.related && !person.target && (person.related.source || person.related.original || !fields.length)) throw new Error('IMPORT_RETIREMENT_TARGET_REQUIRED');
   const context = erasureRequestContext({ ...input, originalErasurePolicy: input.originalErasurePolicy ?? 'withdraw-affected-artifacts' }, options);

@@ -111,7 +111,7 @@ catch (error) {
  // A populated destination names its table or bucket: schema names, never row data.
  const occupied = error instanceof PortabilityError && /^(target|bucket)_not_empty:/.test(error.code) ? error.code.slice(error.code.indexOf(':') + 1) : undefined;
  // Two archives that cannot be combined name the table where they clash.
- const laterTable = error instanceof PortabilityError && /^later_(columns|row_conflict):/.test(error.code) ? error.code.slice(error.code.indexOf(':') + 1) : undefined;
+ const laterTable = error instanceof PortabilityError && /^later_(columns|file|row_conflict):/.test(error.code) ? error.code.slice(error.code.indexOf(':') + 1) : undefined;
  // Safety diagnostics contain only policy schema names, never source values.
  const identityTable = error instanceof PortabilityError && error.code.startsWith('identity_table_undeclared:') ? error.code.slice('identity_table_undeclared:'.length) : undefined;
  const safety = error instanceof PortabilityError && error.code.startsWith('import_row_') ? error.code.slice(error.code.indexOf(':')+1) : undefined;

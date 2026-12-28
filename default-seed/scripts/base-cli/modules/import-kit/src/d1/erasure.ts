@@ -23,7 +23,7 @@ import { eraseBounded } from './erasure-bounded.ts';
 import { originalVersions, retainedCustodyGuards } from './original-storage.ts';
 import { captureErasureCustody, type ErasureCustody } from './custody-fence.ts';
 import { publishErasure, settleErasure } from './erasure-publication.ts';
-import { fieldRedactions, inRange, redactPlanFields, unmatchedPath } from './field-redaction.ts';
+import { fieldRedactions, inRange, redactPlanFields, redaction, redacts, unmatchedPath } from './field-redaction.ts';
 import { redactedCustody, redactedNativeFields } from './redacted-custody.ts';
 import { supersededEntries } from './erasure-superseded.ts';
 
@@ -66,7 +66,7 @@ export interface ErasureStep { selection: JobSelection; owned?: boolean; matched
  * fenced by its job's custody revision, captured in `fence` before the first read
  * (`custody` are those guards, also in `before`); only a job without a revision
  * has its rows compared in full. */
-export async function targetErasure(target: { kind: string; id: string } | undefined, context: D1ImportContext, related?: D1RelatedErasure, retiring: ReadonlySet<string> = new Set(), step?: ErasureStep, fence?: ErasureCustody): Promise<{ before: D1Sql[]; after: D1Sql[]; final: D1Sql[]; decisions: ErasedDecision[]; jobs: string[]; fieldMatches: D1FieldMatch[]; custody: D1Sql[] }> {
+export async function targetErasure(target: { kind: string; id: string } | undefined, context: D1ImportContext, related?: D1RelatedErasure, retiring: ReadonlySet<string> = new Set(), step?: ErasureStep, fence?: ErasureCustody): Promise<{ before: D1Sql[]; after: D1Sql[]; final: D1Sql[]; decisions: ErasedDecision[]; jobs: string[]; fieldMatches: D1FieldMatch[]; rewrittenRecords: number; custody: D1Sql[] }> {
   const { database: db, targets } = context.storage;
   const kind = target?.kind ?? '', id = target?.id ?? '';
   fence ??= await captureErasureCustody(context);
@@ -98,11 +98,11 @@ export async function targetErasure(target: { kind: string; id: string } | undef
     ...selectedCounts('ik_d1_plan_index', 'source_identity', [...identities], sourceRows),
     ...exactRows('ik_d1_plan_index', ['job_id','ordinal','source_identity','target_identity'], sourceRows)];
   const after: D1Sql[] = [], final: D1Sql[] = [], changedJobs: ErasedJob[] = [], decisions: ErasedDecision[] = [], redactions: ErasedDecision[] = [];
-  const fields = related?.fields ?? [];
-  if (fields.length || related?.snapshot !== undefined) {
+  const taken = redaction(related), { fields } = taken, redacting = redacts(taken);
+  if (redacting || related?.snapshot !== undefined) {
     const range = step?.selection.range;
     const owned = step?.owned ? new Set(snapshot.rows('ik_provenance', 'job_id', ids).filter(row => !row.reversed && inRange(range, row.ordinal)).map(row => `${row.target_kind}\u0000${row.target_id}`)) : undefined;
-    const native = await redactedNativeFields(kind, id, context, fields, scan!.fieldMatches, owned && (row => owned.has(`${row.targetKind}\u0000${row.targetId}`)));
+    const native = await redactedNativeFields(kind, id, context, taken, scan!.fieldMatches, owned && (row => owned.has(`${row.targetKind}\u0000${row.targetId}`)));
     if (related?.snapshot !== undefined && related.snapshot !== fieldSelectionSnapshot([...scan!.guards, ...native.before])) throw new Error('IMPORT_REDACTION_SNAPSHOT_CHANGED');
     for (const earlier of step?.matched ?? []) { const count = scan!.fieldMatches.find(item => canonicalJson(item.path) === canonicalJson(earlier.path)); if (count) count.matches += earlier.matches; }
     if (!step?.owned && unmatchedPath(fields, scan!.fieldMatches)) throw new Error('IMPORT_REDACTION_PATH_UNMATCHED');
@@ -122,12 +122,12 @@ export async function targetErasure(target: { kind: string; id: string } | undef
     const inventory = await inventoryGuards(job, plan, context, snapshot, !!custody);
     if (!custody) before.push(...reversalGuards(job.id, reversal), ...custodyGuards(plan, job.id), ...inventory);
     let next = erasePlanRecords(plan, identities, context.originalErasurePolicy, { ...severed, originals });
-    if (fields.length) next = redactPlanFields(next, fields, context.originalErasurePolicy, step?.selection.range).plan;
+    if (redacting) next = redactPlanFields(next, taken, context.originalErasurePolicy, step?.selection.range).plan;
     const retained = retainPlan(next, job.id, next.source.artifacts.some(a => a.original?.status === 'available') ? undefined : targets.planCodec);
     originalVersions.set(next,originalVersions.get(plan)!);
     changedPlans.set(job.id, next);
     after.push(...erasedCustody(plan, next, job.id, snapshot), ...retained.statements);
-    if (fields.length) after.push(...redactedCustody(plan, next, job.id, snapshot, fields, step?.selection.range));
+    if (redacting) after.push(...redactedCustody(plan, next, job.id, snapshot, taken, step?.selection.range));
     // A severed record's index row moves from its native target (or none) to the erased target.
     // Rewriting the index drops the job's indexed fingerprint (a schema trigger); retain it again.
     if (canonicalJson(planIndex(next, job.id)) !== canonicalJson(planIndex(plan, job.id))) after.push(sql('DELETE FROM ik_d1_plan_index WHERE job_id=?', job.id), ...retainPlanIndex(next, job.id));
@@ -151,7 +151,7 @@ export async function targetErasure(target: { kind: string; id: string } | undef
   before.push(reports.count, ...custody ?? []);
   if (!custody) before.push(...reports.before);
   after.push(...releaseCopies, ...erasureWrites(changedJobs, decisions, redactions), ...reports.after, ...privateErasure.after);
-  if (fields.length || related?.snapshot !== undefined) for (const table of ['ik_d1_staging', 'ik_d1_native_staging', 'ik_d1_preparation_steps']) {
+  if (redacting || related?.snapshot !== undefined) for (const table of ['ik_d1_staging', 'ik_d1_native_staging', 'ik_d1_preparation_steps']) {
     // This erasure's own staged values are still read below; its batch removes them last.
     const scope = `destination=?${table === 'ik_d1_staging' ? ` AND ${notErasureStage}` : ''}`;
     after.push(sql(`DELETE FROM ${table} WHERE ${scope}`, context.destination), guard(sql(`NOT EXISTS(SELECT 1 FROM ${table} WHERE ${scope})`, context.destination)));
@@ -164,7 +164,7 @@ export async function targetErasure(target: { kind: string; id: string } | undef
     before.push(...targetGuards(targets,current ?? null, context.destination, kind, id));
     after.push(...targetGuards(targets,null, context.destination, kind, id));
   } else if (bound && identities.size) after.push(sql('INSERT OR IGNORE INTO ik_d1_erased_targets(destination,identity) VALUES(?,?)', context.destination, bound));
-  return { before, after, final, decisions, jobs: ids, fieldMatches: scan?.fieldMatches ?? [], custody: custody ?? [] };
+  return { before, after, final, decisions, jobs: ids, fieldMatches: scan?.fieldMatches ?? [], rewrittenRecords: redactions.length, custody: custody ?? [] };
 }
 
 /** Index rows whose source is not an erased tombstone already. A tombstone's

@@ -53,6 +53,13 @@ async function privateValues(project) {
  return { privateValues, privateIdentities: await unpublishedIdentities(project.root, privateIdentities, privateSitePaths(project.adapter)) };
 }
 
+// Where the site is published, for its sitemap. Only a deploy needs the
+// declaration, so a build without a valid one goes on and has no sitemap.
+async function siteOrigin(project, site) {
+ const { siteDeclaration } = await import('../modules/deploy-kit/site.mjs');
+ try { return `https://${siteDeclaration(JSON.parse(await readFile(await contained(project.root, site.declaration), 'utf8'))).domain}`; } catch { return undefined; }
+}
+
 /** Render the run site into its declared folder, check it and replace the previous build. */
 export async function buildSite(project, store, signal, { prepare = false, deployment, app } = {}) {
  const site = declaredSite(project);
@@ -68,7 +75,7 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
  try {
   await mkdir(staging);
   const { hosting } = await siteHosting(project, app);
-  try { await store.run('Building the run site', process.execPath, [fileURLToPath(new URL('./site-render.mjs', import.meta.url)), project.root, site.entry, staging, site.config ?? '', JSON.stringify({entries:site.clients ?? {}, config:site.clientConfig, privatePaths:privateSitePaths(project.adapter), hosting, ...(site.runtime ? {runtime:site.runtime, corpus:`${staging}.corpus.json`} : {})})], { cwd: project.root, signal, heavy: false }); }
+  try { await store.run('Building the run site', process.execPath, [fileURLToPath(new URL('./site-render.mjs', import.meta.url)), project.root, site.entry, staging, site.config ?? '', JSON.stringify({entries:site.clients ?? {}, config:site.clientConfig, privatePaths:privateSitePaths(project.adapter), hosting, origin:await siteOrigin(project, site), ...(site.runtime ? {runtime:site.runtime, corpus:`${staging}.corpus.json`} : {})})], { cwd: project.root, signal, heavy: false }); }
   catch (error) {
    const code = await readFile(`${staging}.refusal`, 'utf8').catch(() => '');
    if (code === 'site_private_input') throw new RerError(code, 'Run site client imports a private installation file or a file outside the seed and its declared dependencies.', 4, {cause:error});
@@ -93,7 +100,8 @@ export async function buildSite(project, store, signal, { prepare = false, deplo
   }
   await rm(folder, { recursive: true, force: true });
   await rename(staging, folder);
-  return { folder, ...checked, ...(runtime ? {runtime} : {}) };
+  const sitemap = await readFile(join(folder, 'sitemap.xml'), 'utf8').then(text => text.split('<loc>').length - 1, () => 0);
+  return { folder, ...checked, sitemap, ...(runtime ? {runtime} : {}) };
  } finally { await Promise.all([staging, `${staging}.render`, `${staging}.refusal`, `${staging}.corpus.json`].map(path => rm(path, { recursive: true, force: true }))); }
 }
 
@@ -124,9 +132,10 @@ export async function siteCommand(project, options, store, signal, out) {
   const path = relative(project.root, built.folder);
   if (!options.json) {
    out.human(`Run site written to ${path} (${built.pages} pages, ${built.files} files): ${built.folder}`);
+   out.human(built.sitemap ? `  sitemap: /sitemap.xml, ${built.sitemap} addresses` : `  no sitemap: ${declaration.declaration} names no valid domain, or no page is public there`);
    if (built.runtime) out.human(`  runtime: docs-search; endpoint ${built.runtime.endpoint}; bindings ASSETS, AI; corpus ${built.runtime.corpusHash}; vectors prepared only on a real deploy`);
   }
-  return { site: { folder: built.folder, path, pages: built.pages, files: built.files, references:built.references, ...(built.runtime ? {runtime:runtimeSummary(built.runtime)} : {}) } };
+  return { site: { folder: built.folder, path, pages: built.pages, files: built.files, sitemap: built.sitemap, references:built.references, ...(built.runtime ? {runtime:runtimeSummary(built.runtime)} : {}) } };
  }
  const plan = await siteDeployment(project, options, app.value, built.folder, built.runtime);
  const assets = relative(project.root, plan.assets);

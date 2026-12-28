@@ -72,20 +72,28 @@ export const doorAnswers = {
   // Nobody had answered it, so asking again repeats nothing.
   approval_unbound: { message: 'An update of this app closed this older request: it lacks the original Business authorization. Nothing ran.',
     next: 'Leave this request closed. If the work is still wanted, make the same call again with a new idempotency_key, or without requestState for a read: a person is asked again.' },
-  approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',
-    next: `This approval cannot be renewed. ${reconcile}` },
+  approval_authority_lost: f => ({ message: `The original Business authorization for this approval is no longer valid.${f.started === false ? ' Nothing ran.' : ''}`,
+    next: `This approval cannot be renewed. ${f.started === false ? 'If the work is still wanted, ask for it as new work.' : reconcile}` }),
   approval_executing: { message: 'The decision is in and the action is running.',
     next: 'Wait for the decision record to update. Do not start another action.' },
-  approval_uncertain: { message: 'The app cannot confirm the outcome of this approved action. It may have taken effect.',
-    next: 'Check the native record and audit with the owner. Do not repeat this action.' },
+  approval_uncertain: f => ({ message: `${f.saved ? 'This app saved the approved change once, but lost the rest of its answer.'
+    : `The app cannot confirm the outcome of this approved action${given(f.since, since => `: a person said yes at ${since} and nothing has been reported since`)}. It may have taken effect.`}`,
+    next: `${f.checks ? 'Do not repeat this action. The app looks in its own record each time this request is checked. To check it later, keep the same arguments and the original idempotency_key: that only looks, and runs nothing.'
+      : 'This request cannot find out by itself. Check the native record and audit with the owner. Do not repeat this action.'}` }),
+  approval_interrupted: f => ({ message: `A person said yes, and the app was interrupted${f.started === false ? ' before the action started' : ''}. Nothing was done, and this request is closed.`,
+    next: 'If the work is still wanted, make the same call again with a new idempotency_key: a person is asked again.' }),
   approval_rejected: f => f.reason ? { message: `A person declined this approval request. Their reason: ${f.reason}`,
     next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
     : { message: 'A person declined this approval request.',
       next: 'Respect the decision. Leave this request closed and carry on with other work.' },
   approval_effect_changed: { message: 'A yes to this request no longer does what its page said. Nothing ran and the request still waits.',
     next: 'Wait for the owner to read the request again. Do not start another action.' },
-  standing_approval_withdrawn: { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before it was sent.',
-    next: 'Check the native record. If nothing was sent and it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner.' },
+  // Only the door's own check, before the tool starts, knows that nothing was sent. After that the tool may have refused a send, or lost
+  // the record of one that left.
+  standing_approval_withdrawn: f => f.started === false ? { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before the tool started. This call sent nothing.',
+    next: 'If it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner. If an earlier call with this key left its result unclear, do first what that answer says.' }
+    : { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, while the call was under way. The tool confirmed no result, so something may have been sent.',
+      next: 'Check the record in this app and the service it sends through. If it was sent, or you cannot tell, do not repeat this action, with this key or another one, and tell the owner. Only if nothing was sent and it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner.' },
   no_approver: { message: 'Only an editor could answer this request, and nobody here is one. It is closed and nothing ran.',
     next: 'If it is still wanted, tell the person you work for that the owner has to add an editor or change who approves this. After that, make the same call again with a new idempotency_key, or without requestState for a read.' },
   too_late_to_ask: f => ({ message: `A person must approve this call, and the time it was for has passed${given(f.ended_at, ended => `: ${ended}`)}. Nothing ran and nobody was asked.`,

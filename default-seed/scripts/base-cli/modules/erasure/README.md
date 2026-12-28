@@ -108,8 +108,8 @@ for isolated recovery. The portability adapter must forward
 link that label back to the opaque identity. Root setters must be deterministic
 for their input and must not read or copy personal data.
 
-A hosted Worker invocation admits 1,000 D1 calls (Workers Paid), a batch being
-one. Each preview and step reads the schema and the restore identity once and its
+One invocation is held to 1,000 D1 calls, a batch being one: what hosted D1 allows
+on Workers Free. Workers Paid allows more. Each preview and step reads the schema and the restore identity once and its
 rows in batches, so it makes about 10 to 20 calls whatever the number of tables;
 opening the portability service adds 7. Two things still add calls: each level a
 subject's rows nest (a reply to a reply to a reply), and each stored object, which

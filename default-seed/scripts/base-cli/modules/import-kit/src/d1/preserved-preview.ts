@@ -1,5 +1,5 @@
 import type { D1ImportContext, D1Sql, D1ProvenanceRow } from './types.ts';
-import type { D1UndoEffect, D1PreservedUndoPreview } from './undo-types.ts';
+import type { D1UndoEffect, D1PreservedUndoPreview, D1ReversalReview } from './undo-types.ts';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
 import { requestContext } from './budget.ts';
 import { readAtomic } from './database.ts';
@@ -24,16 +24,21 @@ export class D1ReversalPolicyConversionError extends Error {
 }
 export const unavailable = (reason: string) => new D1ReversalPolicyConversionError('IMPORT_CONVERSION_UNAVAILABLE', reason);
 
+export function reviewedAction({ action = 'undo' }: D1ReversalReview): 'undo' | 'rollback' {
+  if (action !== 'undo' && action !== 'rollback') throw unavailable('action');
+  return action;
+}
+
 /** The same preparation powers review and conversion. Its guards are reused
  * inside the converting transaction, never replaced by a post-write read. */
-export async function preparePreservedPreview(id: string, context: D1ImportContext) {
-  // Undo authority, including its approval predicates, with no assertion writes.
-  await readAtomic(context, [], undefined, 'undo');
-  const current = await stored(id, context, 'undo'), { job, plan } = current, state = reversalState(job);
+export async function preparePreservedPreview(id: string, context: D1ImportContext, action: 'undo' | 'rollback') {
+  // This reversal's authority, including its approval predicates, with no assertion writes.
+  await readAtomic(context, [], undefined, action);
+  const current = await stored(id, context, action), { job, plan } = current, state = reversalState(job);
   if (state.conversionHash === undefined || !await context.storage.database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ik_d1_policy_conversions'").first()) throw unavailable('schema');
-  if (!['completed','undoing'].includes(job.state)) throw unavailable('state');
+  if (!(action === 'undo' ? ['completed','undoing'] : ['rolling_back']).includes(job.state)) throw unavailable('state');
   if (!context.storage.targets.preparePreservedUndo) throw unavailable('unfenceable');
-  const guards: D1Sql[] = [...boundary(job, plan, 'undo'), ...custodyGuards(plan, id)];
+  const guards: D1Sql[] = [...boundary(job, plan, action), ...custodyGuards(plan, id)];
   try { guards.push(await noSuccessors(id, context)); }
   catch (error) { if (error instanceof Error && error.message === 'IMPORT_SUPERSEDED') throw unavailable('superseded'); throw error; }
   await readOriginals(plan, id, context);
@@ -41,7 +46,7 @@ export async function preparePreservedPreview(id: string, context: D1ImportConte
   if (state.policy === 'strict') {
     const batches = (await context.storage.database.prepare('SELECT * FROM ik_batches WHERE job_id=? ORDER BY fence').bind(id).all()).results;
     const applyFence = Math.max(0, ...batches.filter(row => row.action === 'apply').map(row => row.fence));
-    if (job.state === 'undoing') validateReversalJournal(job, batches.filter(row => row.action !== 'apply'), applyFence);
+    if (job.state !== 'completed') validateReversalJournal(job, batches.filter(row => row.action !== 'apply'), applyFence);
     else if (job.fence !== applyFence) throw unavailable('journal');
     guards.push(...exactRows('ik_batches', ['job_id','action','position','end_position','fence'], batches, sql('job_id=?', id)));
   }
@@ -55,7 +60,7 @@ export async function preparePreservedPreview(id: string, context: D1ImportConte
     const effect = plan.entries[raw.ordinal].effects[raw.effect_ordinal];
     const expected = { destination: p.destination, targetKind: p.targetKind, targetId: p.targetId, revision: p.appliedRevision, value: effect.value, ...(effect.attachment ? { attachment: effect.attachment } : {}) };
     if (p.reversed) {
-      if (state.policy === 'strict' && job.state !== 'undoing') throw unavailable('superseded');
+      if (state.policy === 'strict' && job.state === 'completed') throw unavailable('superseded');
       if (state.policy === 'strict') {
         // A strict journal has no effect dispositions. A present replacement
         // could instead be a successor's retained effect: never relabel that
@@ -81,9 +86,9 @@ export async function preparePreservedPreview(id: string, context: D1ImportConte
   return { ...current, guards, nativeGuards, previous, reviewedFingerprint, dispositions, policy: state.policy };
 }
 
-export async function previewD1PreservedUndo(id: string, context: D1ImportContext): Promise<D1PreservedUndoPreview> {
+export async function previewD1PreservedUndo(id: string, context: D1ImportContext, options: D1ReversalReview = {}): Promise<D1PreservedUndoPreview> {
   context = requestContext({ ...context, reversalPolicy: undefined });
-  const prepared = await preparePreservedPreview(id, context);
-  await readAtomic(context, prepared.guards, nativeStagingScope(prepared.job, prepared.plan), 'undo');
+  const action = reviewedAction(options), prepared = await preparePreservedPreview(id, context, action);
+  await readAtomic(context, prepared.guards, nativeStagingScope(prepared.job, prepared.plan), action);
   return { job: prepared.job, policy: prepared.policy, reviewedFingerprint: prepared.reviewedFingerprint, dispositions: prepared.dispositions };
 }

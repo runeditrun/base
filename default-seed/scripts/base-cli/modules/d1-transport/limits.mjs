@@ -6,7 +6,7 @@
  * FROM-clause items, counted with every CTE and view reference expanded in
  * place, reach 100. Local SQLite and Miniflare accept such a statement.
  * Node 22.20.0 ignores DatabaseSync limits options: preflight is mandatory.
- * Queries per Worker invocation (Paid 1000, Free 50, batch counts once) and
+ * Queries per Worker invocation (Free 1000, Paid 10000 by default, batch counts once) and
  * the 30 second query deadline are NOT-ENFORCEABLE-LOCALLY here: a database
  * connection has neither the invocation boundary nor the provider scheduler.
  */
