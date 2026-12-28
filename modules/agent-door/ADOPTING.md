@@ -443,8 +443,9 @@ throw new ToolRefusal('carrier_response', 'The carrier did not confirm parcel 12
   runs nothing.
 - An approved call closes as `uncertain`, with the tool's message, and its key
   answers `approval_uncertain`. The yes is used, and `again_from` has no effect.
-  The owner's page says that it may have been sent or saved, on a later request
-  for the same work too.
+  The owner's page says that it may have been sent or saved. For 30
+  days a later request of the same agent with the same tool says so too, for the
+  same record or recipients, or where the first no longer names them.
 
 Only where the tool looks for what an earlier run did, by its own record or the
 provider's key, before it sends, let the same call run again with the option:

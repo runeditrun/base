@@ -18,6 +18,7 @@ import { ownKeysPage } from './own-keys-page.ts'
 import { actionName, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, businessPerson, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, askingAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
 import { recentActivity } from './activity.ts'
 import { activity, ACTIVITY_PAGE, activityPage } from './activity-page.ts'
+import { REPLAY_WINDOW_MS } from './erasure.ts'
 import { alongside, overtaken, unclearBefore } from './waiting.ts'
 import { attribution, itemNames, uriOf } from './item-names.ts'
 import { elsewherePage, seesRequests, waitingElsewhere } from './elsewhere.ts'
@@ -401,8 +402,8 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   const queue = deciding || approval.state === 'executed' ? (await approvalQueue(rt, person)).items : []
   const later = deciding ? overtaken(queue).get(approval.id) : undefined
   content += newer(later)
-  const doubtful = deciding ? unclearBefore(queue, approval) : undefined
-  if (doubtful) content += `<p class="notice" data-approval-doubtful>The app cannot say what came of <a href="/agents/approvals/${segment(doubtful.id)}">an earlier request for the same item</a>. It may have been sent or saved. Approve this one only when you know that nothing went out then.</p>`
+  const doubtful = deciding ? unclearBefore(queue, approval, rt.now() - REPLAY_WINDOW_MS) : undefined
+  if (doubtful) content += `<p class="notice" data-approval-doubtful>The app cannot say what came of <a href="/agents/approvals/${segment(doubtful.id)}">an earlier request of this kind</a> from the same agent. It may have been sent or saved. If this one is for the same thing, approve it only when you know that nothing went out then.</p>`
   content += requestSummary(rt, approval)
   if (approval.state === 'executed' && approval.summary.withheld && !links?.length && !approval.planned && rt.tools.find(item => item.name === approval.tool)?.readOnly === false) content += '<p class="meta" data-approval-result="unknown">This page does not know where the result can be read.</p>'
   if (deciding && approval.only_closes) content += `<div class="decide"><form action="/agents/api/approvals/${segment(id)}/reject" method="post" data-json-action>${evidence}<p id="dismiss-does" class="meta">Dismiss closes this request. Nothing is done.</p><button type="submit" data-approval-action="reject" aria-describedby="dismiss-does">Dismiss</button></form></div>`

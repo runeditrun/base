@@ -26,10 +26,13 @@ export function overtaken(items: readonly Approval[]): Map<string, Approval> {
   return found
 }
 
-/** The latest earlier request of the same agent for the same action on the same item whose outcome nobody knows. */
-export function unclearBefore(items: readonly Approval[], current: Approval): Approval | undefined {
-  const about = subject(current), from = items.findIndex(item => item.id === current.id)
-  return about === null || from < 0 ? undefined : items.slice(from + 1).find(item => item.state === 'uncertain' && item.tool === current.tool && agentOf(item) === agentOf(current) && subject(item) === about)
+/** The latest earlier request of the same agent for the same action whose outcome nobody knows, given a yes since `since`: on the same item
+ * or to the same people, or one that no longer says which, because a finished request drops names and addresses. */
+export function unclearBefore(items: readonly Approval[], current: Approval, since: number): Approval | undefined {
+  const to = (item: Approval) => subject(item) ?? (item.summary && 'recipients' in item.summary && item.summary.recipients?.length ? JSON.stringify(item.summary.recipients) : null)
+  const about = to(current), from = items.findIndex(item => item.id === current.id)
+  return from < 0 ? undefined : items.slice(from + 1).find(item => item.state === 'uncertain' && item.tool === current.tool && agentOf(item) === agentOf(current)
+    && [about, null].includes(to(item)) && Date.parse((item.approvals as Array<{ at: string }>).at(-1)?.at ?? '') > since)
 }
 
 /** Other requests of the same kind from the same agent that wait beside `current`, oldest first. */
