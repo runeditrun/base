@@ -100,8 +100,9 @@ non-identity columns in that schema. Only opaque IDs survive; root redaction als
 advances portability's redaction checkpoint; completion verifies the replacements
 and preserved structural IDs. Older archives are refused when the destination
 knows that checkpoint, while a post-redaction archive can restore the anonymous
-row. A complete later archive (`rer import --journal LATER`) lets an older one
-restore with its anonymous rows in place of the originals. The portability adapter must forward
+row. The journal comparison can substitute anonymous rows but can omit later audit
+entries. Keep the original evidence and use the latest verified backup alone
+for isolated recovery. The portability adapter must forward
 `redactionStatements()` for this mode.
 `anonymousId` is independent of the audit label, so retained root values cannot
 link that label back to the opaque identity. Root setters must be deterministic
