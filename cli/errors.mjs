@@ -30,15 +30,32 @@ export async function approvedFailureFor(error, root) {
  return (await import(pinned)).approvedFailure?.(error);
 }
 
+async function isPinnedRerError(error, root) {
+ const path = pinnedExport(root, 'errors');
+ if (!path) return false;
+ const { RerError: PinnedError } = await import(path);
+ return typeof PinnedError === 'function' && error instanceof PinnedError;
+}
+
+// Older seed guards give these reasons only in prose. Accept the complete
+// public diagnostic from the checkout's own class. A code or prefix alone
+// could carry archive data, and the original error can have private details.
+const erasedSinceBackup = 'Restore refused (erasure_epoch): somebody was erased after the --input backup was made, and it would bring them back. Nothing was changed. Restore the backup given with --journal instead: rer import --input FILE.';
+const invalidStructure = 'Import refused before restore: invalid archive structure.';
+export async function restoreHookError(error, root, journal) {
+ if (!(error instanceof Error) || error instanceof RerError || error.exitCode !== 4) return error;
+ const { code } = error;
+ const message = code === 'restore_refused' && journal ? erasedSinceBackup : code === 'safety_refusal' ? invalidStructure : undefined;
+ if (!message || error.message !== message || !await isPinnedRerError(error, root)) return error;
+ return new RerError(code, message, 4);
+}
+
 // A deploy run by the launcher can still refuse through the seed's pinned
 // controller. Its own words reach the owner, redacted: recognized by class as well as code.
 export async function deployHookError(error, root, redact) {
  const kinds = { missing_input: missing, invalid_invocation: invalid, safety_refusal: refuse };
  if (error instanceof RerError || !Object.hasOwn(kinds, error?.code ?? '')) return error;
- const path = pinnedExport(root, 'errors');
- if (!path) return error;
- const { RerError: PinnedError } = await import(path);
- return typeof PinnedError === 'function' && error instanceof PinnedError ? kinds[error.code](redact(error.message)) : error;
+ return await isPinnedRerError(error, root) ? kinds[error.code](redact(error.message)) : error;
 }
 
 export async function lifecycleError(error, store, root) {

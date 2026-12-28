@@ -5,7 +5,7 @@ import { stat } from 'node:fs/promises';
 import { basename, relative } from 'node:path';
 import {localDependencyLinks} from './dependency-doctor.mjs';
 import { contained } from './project.mjs';
-import { missing, refuse } from './errors.mjs';
+import { missing, refuse, restoreHookError } from './errors.mjs';
 import { locateExport, locateImport, locateSession } from './archive-path.mjs';
 import { noDeployRecord, remoteEnvironment } from './remote-environment.mjs';
 export async function transfer(project, options, signal, custody) {
@@ -45,12 +45,22 @@ export async function transfer(project, options, signal, custody) {
  await custody.store.step(`${target === 'remote' ? 'Hosted' : 'Local'} ${direction}`);
  // Only now can the seed's Vite configuration load in a checkout that never built.
  await located.unserved(); await legacyOutput?.unserved();
- const operation = direction === 'import' && typeof api.managedDataImport === 'function' && await isManagedDataZip(path) ? api.managedDataImport : api[direction];
+ const managed = direction === 'import' && typeof api.managedDataImport === 'function' && await isManagedDataZip(path);
+ const operation = managed ? api.managedDataImport : api[direction];
+ const localRestore = direction === 'import' && target === 'local' && !managed && !legacyRecovery;
  const signin = async () => {
   if (!record) throw refuse(`${noDeployRecord(options, environment, { session: true })} Nothing was ${direction}ed.`);
   return (await import('./signin.mjs')).mintSignin(project, { ...options, environment, json: true }, undefined, { state });
  };
- const result=await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, ...(environment ? { environment } : {}), sessionFile, signin, signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
+ // Seed preflight commands can print absolute paths before refusing the archive.
+ if (localRestore) custody.store.addSecrets?.([project.root, path, journal]);
+ let result;
+ try {
+  result = await operation.call(api, { root: project.root, target, path, journal, origin: options.origin, ...(environment ? { environment } : {}), sessionFile, signin, signal, platform:options.platform, legacyRecovery, acknowledgeUnverifiedSchemaObjects:options.acknowledgeUnverifiedSchemaObjects, ...custody });
+ } catch (error) {
+  if (!localRestore) throw error;
+  throw await restoreHookError(error, project.root, journal);
+ }
  // The archive's size, for the line a finished export ends with.
  if(direction==='export')return {...result,target,...(environment?{environment}:{}),...(target==='remote'&&options.origin?{origin:new URL(options.origin).origin}:{}),output:result.output??relative(project.root,path),bytes:(await stat(path)).size,captureLog:relative(project.root,custody.store.logPath)};
  if(direction==='import' && target==='local' && (await localDependencyLinks(project.root)).some(link=>link.needs_relink)) {
