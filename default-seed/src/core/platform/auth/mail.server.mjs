@@ -3,10 +3,20 @@ import { localDevelopmentEnabled } from './local.server.mjs'
 import { createBusinessSettings } from '../../../../../modules/business-settings/index.ts'
 import { parseAddress } from '../../../../../modules/mail/src/core/validation.mjs'
 
+// The company name only dresses the From line. When it cannot be read, the mail goes from MAIL_FROM as configured. The
+// warning is fixed words: an error's name or message is whatever threw it chose. Only the read is caught, never the send.
+async function companyName(env) {
+  const settings = createBusinessSettings({ db: env.DB, business: { settings: 1, values: ['display_name'] } })
+  try { return await settings.resolve('display_name', null) }
+  catch {
+    console.warn('Mail goes from the configured address without the company name: reading it failed. If this keeps happening, check that the app can read its settings from its database.')
+    return null
+  }
+}
+
 function businessSender(env, sender) {
   return { async send(message) {
-    const settings = createBusinessSettings({ db: env.DB, business: { settings: 1, values: ['display_name'] } })
-    const name = await settings.resolve('display_name', null)
+    const name = await companyName(env)
     if (typeof name === 'string') {
       // Encode punctuation that the mail facade cannot represent in an unquoted
       // display name. This is RFC 2047 header encoding, not a different value.

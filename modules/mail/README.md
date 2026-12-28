@@ -101,7 +101,7 @@ default-seed/src/core/platform/auth/mail.server.mjs
 default-seed/migrations/core/0004_development_outbox.sql
 ```
 
-`mail.server.mjs` builds the production sender from `MAIL_PROVIDER` (`resend`, `sendgrid`, `cloudflare` or `rer`). Explicit development and demo configuration suppress mail before selecting any configured remote sender. The migration preserves historical local messages.
+`mail.server.mjs` builds the production sender from `MAIL_PROVIDER` (`resend`, `sendgrid`, `cloudflare` or `rer`). Explicit development and demo configuration suppress mail before selecting any configured remote sender. With the company's own provider, the company name is added to the From line; when that name cannot be read, the mail goes from `MAIL_FROM` as configured and the log says so. The migration preserves historical local messages.
 
 For a Business owner-only relay, select `MAIL_PROVIDER=rer` and use
 `createOwnerRelaySender({ownerEmail, relayUrl, apiKey})`. Supply the verified
