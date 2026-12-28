@@ -37,17 +37,54 @@ async function isPinnedRerError(error, root) {
  return typeof PinnedError === 'function' && error instanceof PinnedError;
 }
 
-// Older seed guards give these reasons only in prose. Accept the complete
-// public diagnostic from the checkout's own class. A code or prefix alone
-// could carry archive data, and the original error can have private details.
-const erasedSinceBackup = 'Restore refused (erasure_epoch): somebody was erased after the --input backup was made, and it would bring them back. Nothing was changed. Restore the backup given with --journal instead: rer import --input FILE.';
+// The seed reports these reasons only in prose. Match the whole diagnostic,
+// including the old recovery advice, and render only our own strings.
 const invalidStructure = 'Import refused before restore: invalid archive structure.';
+const erasedSinceBackup = 'Restore refused (erasure_epoch): somebody was erased after the --input backup was made, and it would bring them back. Nothing was changed.';
+const laterStops = new Map([
+ 'the contact or AI settings cannot be compared',
+ 'the later AI stop does not turn replies off',
+ 'Pause has no matching AI stop',
+ 'the later AI mode would allow more replies',
+ 'a later do-not-write mark needs a matching contact and its source message',
+ 'a later AI restriction has no matching project settings',
+ 'agent access or Pause cannot be preserved',
+ 'a journal requires matching current backup formats',
+].map(reason => {
+ const refusal = `Restore refused (later_stops): ${reason}. Nothing was changed.`;
+ return [`${refusal} Restore the later backup by itself with rer import --input FILE.`,
+  `${refusal} Verify the contact restrictions, Pause and AI stops before reopening.`];
+}));
+
+function restoreRefusal(code, message, journal) {
+ if (code === 'safety_refusal' && message === invalidStructure) return invalidStructure;
+ if (code !== 'restore_refused' || !journal) return;
+ if (message === `${erasedSinceBackup} Restore the backup given with --journal instead: rer import --input FILE.`) {
+  return `${erasedSinceBackup} Use the --journal backup only if it passes the checks below.`;
+ }
+ return laterStops.get(message);
+}
+
+const recovery = [
+ 'Keep the source and destination stopped. Never use an older backup.',
+ 'Get an intact, verified copy of the latest backup made after all erasures, or export again from the stopped source and verify the new backup.',
+ 'Restore that backup alone with rer import --input FILE.',
+].join(' ');
 export async function restoreHookError(error, root, journal) {
- if (!(error instanceof Error) || error instanceof RerError || error.exitCode !== 4) return error;
- const { code } = error;
- const message = code === 'restore_refused' && journal ? erasedSinceBackup : code === 'safety_refusal' ? invalidStructure : undefined;
- if (!message || error.message !== message || !await isPinnedRerError(error, root)) return error;
- return new RerError(code, message, 4);
+ const { code, exitCode, message } = error ?? {};
+ if (exitCode !== 4 && code !== 'restore_refused' && code !== 'safety_refusal') return error;
+ const native = error instanceof RerError;
+ const refusal = exitCode === 4 && restoreRefusal(code, message, journal);
+ if (refusal && error instanceof Error && (native || await isPinnedRerError(error, root))) {
+  return new RerError(code, `${refusal}\n${recovery}`, 4);
+ }
+ // Keep other dispatcher failures (such as an occupied target) intact.
+ // A near match from a seed sharing our class still cannot be displayed.
+ if (native) {
+  if (typeof message !== 'string' || ![invalidStructure, erasedSinceBackup, 'Restore refused (later_stops)'].some(prefix => message.startsWith(prefix))) return error;
+ } else if (!pinnedExport(root, 'errors')) return error;
+ // Even a lookalike can carry identifiers in its code or a path in its cause.
+ return new RerError('command_failed', 'Local import failed.', 1);
 }
 
 // A deploy run by the launcher can still refuse through the seed's pinned
