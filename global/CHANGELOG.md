@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.284
+
+**Your manager keeps a booked return when you interrupt it.** A question just before a check could push it back by 15 minutes. If the check falls due while the manager is busy, it still gets a turn when the manager is free. A short message session can bring the check forward. Only a successful full session choosing a different time between 15 minutes and a week from its end can postpone it.
+
+On the computer that runs your manager, run the Business Connect command again with this version in your own window, between sessions. Check that it reports the helper on 0.2.284. Updating the command alone leaves the helper as it was.
+
+**Check earlier commitments with your team.** An appointment already pushed back stays that way, even if the manager's notes still show the original time. Have staff cover the original deadline and ask the manager to book the next check afresh. Allow time for polling, other work and a sleeping or unavailable computer.
+
+This update also changes how the desktop manager works.
+
+- Pause lets work in progress finish and holds new visits until Resume. Stop ends work in progress.
+- The helper can check for changed rules, a colleague's answer in a desk you keep, or changes the manager asked it to watch. A persistent read failure can start a visit. A tool that has already acted on your approval may need no follow-up. Visit counts, costs and response times can vary.
+- Messages alone can start a short session in HappyToHelp's own inbox as well as a desk you keep. The manager is asked to check today's capacity with staff and distinguish a general rule from a one-off exception. With permission to send, it can send a short note about a deadline today while the decision waits for you. If staff alone should reply, keep sending off in the tool. For observation only, allow reads alone. Drafts and private notes change the desk too.
+- The helper uses an agent key you keep locally for a tool when one is present. New session transcripts and their work folders normally expire after 30 days. Older files, unfinished work and files still needed by the record can remain.
+
+Some setup instructions in this manager version mention `rer cloudflare` and choosing a new workers.dev name. This CLI does not yet provide those steps. Keep your current setup.
+
+To return the command to 0.2.283, run `npx -y @runeditrun/rer@0.2.283 cli install`. This leaves a newer desktop helper in place. Returning the helper requires disconnecting and pairing again with your approval. The earlier version can move a booking again.
+
 ## 0.2.283
 
 What is new for you:
