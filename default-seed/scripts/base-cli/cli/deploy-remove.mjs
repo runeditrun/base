@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process';
 import { chmod, readFile, rename, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { locateExport } from './archive-path.mjs';
+import { checkoutWrangler, loginCommand } from './cloudflare-login.mjs';
 import { refuse } from './errors.mjs';
 import { hostedDatabaseExport } from './hosted-export.mjs';
 import { rerInvocation, shared } from './shared.mjs';
+import { loginOf } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { ledgerTables } from '../modules/deploy-kit/migration-ledger.mjs';
 import { query } from '../modules/deploy-kit/migrations.mjs';
 import { ownerResourceName } from '../modules/deploy-kit/owner.mjs';
@@ -35,7 +36,7 @@ export function removalPlanLines(plan) {
   `--remove would delete this from the ${plan.environment} environment. This is a dry run: nothing was deleted.`,
   ...(lines.length ? lines : ['Nothing: the deployment record names no Worker, database, bucket or queue.']).map(line => `  ${line}`),
   plan.providerChecked ? 'Read from the deployment record and from Cloudflare.'
-   : 'Read from the deployment record only: Cloudflare was not asked, because CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not both set. Set them to see sizes, file counts and what still exists.',
+   : `Read from the deployment record only: Cloudflare was not asked, because this computer has no Cloudflare login and CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not both set. Run ${loginCommand()} to see sizes, file counts and what still exists.`,
   ...(plan.d1.length || plan.r2.length ? ['--remove first saves a checked copy of each database in exports/. It copies no files: while a bucket holds any, it stops and deletes nothing unless you add --yes.'] : []),
  ];
 }
@@ -90,17 +91,15 @@ async function saveDatabase({ root, item, api, env, store, signal, binding }) {
  // Wrangler writes into this file and keeps its owner-only mode.
  await writePrivateFile(partial, '');
  try {
-  let manifest;
-  try { manifest = createRequire(join(root, 'package.json')).resolve('wrangler/package.json'); }
-  catch { throw Error(`Wrangler is not installed in this checkout; ${rerInvocation()} install adds it`); }
-  const wrangler = join(dirname(manifest), JSON.parse(await readFile(manifest, 'utf8')).bin.wrangler);
+  const wrangler = await checkoutWrangler(root);
+  if (!wrangler) throw Error(`Wrangler is not installed in this checkout; ${rerInvocation()} install adds it`);
   // Wrangler prints the download's signed address, which opens the data for an hour: show its output only on a failure, without addresses.
   let output = '';
   const view = () => ({ compactLog: true, write(text) { output = (output + text).slice(-16384); return ''; },
    end: ({ code }) => code === 0 ? '' : output = output.replace(/\bhttps?:\/\/\S+/g, '[URL omitted]') });
   try {
    await store.run(`Saving a copy of the database ${item.name}`, process.execPath, [wrangler, ...command.slice(2)], { cwd: root, signal, heavy: false, view, display: command.join(' '),
-    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN, CLOUDFLARE_API_BASE_URL: apiBase(env).href, WRANGLER_WRITE_LOGS: 'false', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } });
+    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN: loginOf(env.CLOUDFLARE_API_TOKEN)?.token ?? env.CLOUDFLARE_API_TOKEN, CLOUDFLARE_API_BASE_URL: apiBase(env).href, WRANGLER_WRITE_LOGS: 'false', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } });
   } catch (error) {
    if (signal?.aborted) throw error;
    throw Error(/\[ERROR\]([\s\S]+?)(?:If you think this is a bug|$)/.exec(output)?.[1].replace(/\s+/g, ' ').trim().slice(0, 400) || `the export command failed (exit ${error.childExitCode ?? 'none'})`);

@@ -11,6 +11,8 @@ export interface OwnerClaimStatusOptions<Env> {
   /** The D1 binding holding operator-auth's owner (default DB). */
   binding?: string;
   importDoor?: (env: Env) => OwnerClaimImportDoor;
+  /** Whether this owner can get in from the app's own sign-in page now; undefined when it cannot tell. Left out, the answer does not say. */
+  ownerCanSignIn?: (env: Env, ownerId: string) => boolean | undefined | Promise<boolean | undefined>;
 }
 export const OWNER_CLAIM_STATUS_PATH: '/api/rer/owner-claim-status';
 export const OWNER_CLAIM_DOOR_HEADER: 'rer-owner-claim-door';

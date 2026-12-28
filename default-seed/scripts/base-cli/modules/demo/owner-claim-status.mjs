@@ -3,6 +3,7 @@
 // Business: it answers only Run Edit Run's signed grant, writes nothing, and is open only when the deploy set
 // RER_OWNER_CLAIM_*.
 import { importState, importSwitch } from '../owner-claim/import-switch.mjs';
+import { OWNER_PROOF_SECRET, ownerAnswer } from '../owner-claim/owner-proof.mjs';
 import { OwnerClaimError, verifyRerGrant } from '../owner-claim/verify.mjs';
 
 /** The one path Run Edit Run's signed owner-claim-status grant is answered on. */
@@ -16,7 +17,7 @@ export const IMPORT_SWITCH_HEADER = 'rer-import-switch';
 
 const SETTINGS = ['RER_OWNER_CLAIM_ISSUER', 'RER_OWNER_CLAIM_INSTALLATION_ID', 'RER_OWNER_CLAIM_APP_ORIGIN', 'RER_OWNER_CLAIM_PUBLIC_KEYS'];
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', [OWNER_CLAIM_DOOR_HEADER]: 'base' };
-const answer = (body, status, extra = {}) => Response.json(body, { status, headers: { ...headers, ...extra } });
+const refuse = (error, status, extra = {}) => Response.json({ error }, { status, headers: { ...headers, ...extra } });
 
 /** The Business trust the deploy carries, or null when it set none of RER_OWNER_CLAIM_* (unpaired: the door is closed).
  * Any one setting opens the door, so a partial or malformed trust is refused 503 rather than silently closed. */
@@ -37,6 +38,12 @@ async function importDoorTables(db) {
   return new Set(results.map(row => row.name));
 }
 
+/** The app's own answer, or undefined when it gives none: a way in that cannot be read is "cannot tell", not a refusal. */
+async function wayIn(ask, env, ownerId) {
+  try { return await ask?.(env, ownerId); }
+  catch { console.error('Owner way in not read'); }
+}
+
 /**
  * POST /api/rer/owner-claim-status: Run Edit Run's app.verify_owner reads this installation's native owner. A grant
  * signed for this exact installation, owner and origin is answered with
@@ -53,17 +60,21 @@ async function importDoorTables(db) {
  * SQL for its switch while no Business link is in place. Without it every revoked key counts, and an app without a link
  * reads open only where a door row is enabled and RER_IMPORT_DOOR is not `off`. A database with no import-kit tables has
  * nothing revoked and no door, so it never reads open, unless the seed names a door of its own with `enabled`.
+ *
+ * `ownerCanSignIn(env, ownerId)` says whether that owner can get in from the app's own sign-in page now; without it, or
+ * where it cannot tell, the answer has no `rer-owner-can-sign-in` header. A deployment that holds the pairing's
+ * RER_OWNER_PROOF_SECRET proves the answer in `rer-owner-proof` (../owner-claim/owner-proof.mjs). The body stays the same.
  */
-export async function ownerClaimStatusResponse(request, env, { binding = 'DB', importDoor } = {}) {
-  if (request.method !== 'POST') return answer({ error: 'method_not_allowed' }, 405, { allow: 'POST' });
+export async function ownerClaimStatusResponse(request, env, { binding = 'DB', importDoor, ownerCanSignIn } = {}) {
+  if (request.method !== 'POST') return refuse('method_not_allowed', 405, { allow: 'POST' });
   try {
     const trust = businessTrust(env);
-    if (!trust) return answer({ error: 'not_found' }, 404);
+    if (!trust) return refuse('not_found', 404);
     const { grant, kid } = await verifyRerGrant(request, trust, 'owner-claim-status');
     const body = await request.text();
     let input = null;
     try { input = body.length <= 64 ? JSON.parse(body) : null; } catch { /* refused below */ }
-    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length) return answer({ error: 'invalid_input' }, 400);
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length) return refuse('invalid_input', 400);
     const db = env[binding];
     const door = importDoor?.(env) ?? {};
     const tables = await importDoorTables(db);
@@ -81,23 +92,25 @@ export async function ownerClaimStatusResponse(request, env, { binding = 'DB', i
       (${enabled.sql}) AS enabled`)
       .bind(...revoked.params ?? [], trust.expectedEmail, ...enabled.params ?? [])
       .first();
-    if (!state || state.revoked) return answer({ error: 'invalid_grant' }, 403);
-    if (!state.owner_id) return answer({ error: 'native_owner_unavailable' }, 409);
+    if (!state || state.revoked) return refuse('invalid_grant', 403);
+    if (!state.owner_id) return refuse('native_owner_unavailable', 409);
     let named = 'open';
     if (state.enabled !== 1) {
       named = await importState(db, { key: door.key, setting: env.RER_IMPORT_DOOR }) ?? 'unlinked';
       // Nobody closed it: there is no door here, or the owner opened it again for the app's own agents after the link ended.
       if (named === 'open') named = exists ? 'ended' : null;
     }
-    return answer({ v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
+    return await ownerAnswer(request, { v: 1, installationId: trust.installationId, appOrigin: trust.appOrigin, email: trust.expectedEmail,
       challenge: grant.jti, owner: { id: state.owner_id, role: 'owner', status: 'active' },
       importDoor: { enabled: state.enabled === 1 },
       // The same deployment the /health body names (foundation/runtime/deployment-health.ts).
-      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, 200, named === null ? {} : { [IMPORT_SWITCH_HEADER]: named });
+      deployment: { sourceSha: env.RER_DEPLOY_SOURCE ?? null, fingerprint: env.RER_DEPLOY_FINGERPRINT ?? null, versionId: env.RER_VERSION?.id ?? null } }, {
+      headers: { ...headers, ...(named === null ? {} : { [IMPORT_SWITCH_HEADER]: named }) },
+      secret: env[OWNER_PROOF_SECRET], canSignIn: await wayIn(ownerCanSignIn, env, state.owner_id) });
   } catch (error) {
-    if (error instanceof OwnerClaimError) return answer({ error: error.code }, error.status);
+    if (error instanceof OwnerClaimError) return refuse(error.code, error.status);
     // A malformed trust or an unavailable store never exposes its inputs.
-    return answer({ error: 'owner_verification_unavailable' }, 503);
+    return refuse('owner_verification_unavailable', 503);
   }
 }
 

@@ -4,11 +4,13 @@ import { hookOrigin, waitForSource } from './deploy-hook.mjs';
 import { hookState } from './deploy-hook-record.mjs';
 import { checkHostedSetup } from './deploy-setup.mjs';
 import { checkHostedEntry, deployEntryPaths } from './deploy-entry.mjs';
+import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { settingKinds } from './deploy-settings.mjs';
 import { withoutLocalSettings } from './local-env.mjs';
 import { RerError } from './errors.mjs';
 import { shared } from './shared.mjs';
 import { main as owner, withDeployProgress } from '../modules/deploy-kit/owner-cli.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { ownerTargetFailure, providerFailure, unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
 
 /* `rer deploy --version-only` and `rer deploy --put-back VERSION_ID` keep the ownership record.
@@ -43,7 +45,9 @@ export async function versionOnlyDeploy(context) {
   } else {
    const saved = { ...process.env };
    try {
-    Object.assign(process.env, env);
+    // A version-only update keeps the pairing its Worker holds, so the hook gets no proof secret to bind.
+    const { [pairingProof]: _, ...hookEnv } = env;
+    Object.assign(process.env, hookEnv);
     // The hook builds and uploads by itself: it never sees the checkout's local settings.
     deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken },
      () => withDeployProgress(line => store.report(line), () => adapter.deploy({ ...context, input: {} }), putBack ? 'Putting back the recorded application version' : 'Updating the application version'));
@@ -82,6 +86,7 @@ export async function versionOnlyDeploy(context) {
   const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
   if (unfinished) throw commandFailure(redact(unfinished));
   if (error.message === 'put-back-migrations-changed') throw commandFailure(redact(`The put-back stopped at ${step}: put-back-migrations-changed. ${(error.detail ?? 'The serving version changed the database beyond what the recorded version knows').replace(/[.\s]+$/, '')}. The version that serves stays and nothing was changed. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
+  if (error.message === 'workers-subdomain-missing') throw commandFailure(redact(`${putBack ? 'The put-back' : 'The version-only update'} stopped at ${step}. ${workersScopeMessage(error)}`));
   const refused = providerFailure(error, redact);
   if (error.putBackRefused) throw commandFailure(redact(`Cloudflare refused to serve version ${putBack} again (${refused}). The version that served before still serves, its record is unchanged, and rer does not force it. To take back only its code, revert that in a new commit that keeps the migration files, then run ${deployAgain({ ...options, putBack: undefined })}`));
   if (!putBack && error.fullDeploy) {

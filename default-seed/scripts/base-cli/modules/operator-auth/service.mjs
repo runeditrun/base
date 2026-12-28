@@ -33,6 +33,7 @@ import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
 import { ownerMailProof } from './mail-proof.mjs';
 import { verifiedLinkMailbox } from './accounts/owner-mailbox.mjs';
+import { ownerWayIn } from './owner-way-in.mjs';
 import { demoEffectsEnabled } from '../demo/effects.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
@@ -155,6 +156,7 @@ export function createOperatorAuth(options) {
       return await ownerKey.confirms(request) ? { href: `${OWNER_KEY_SIGNIN_PATH}?returnTo=${encodeURIComponent(safeReturnTo(returnTo))}`, label: 'Sign in again with your owner key' } : null;
     },
     ownerKey,
+    ownerCanSignIn: ownerWayIn({ config, store, accounts, providers, ownerKey, mailReaches, deployment: options.mailProofDeployment }),
     changeEmail: addresses.changeEmail, decideEmail: addresses.decideEmail,
     ...displayNameChange({ config, store, clock, authenticate }),
     presentation: config.branding,

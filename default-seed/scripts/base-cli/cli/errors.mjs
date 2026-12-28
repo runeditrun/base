@@ -47,9 +47,10 @@ export async function lifecycleError(error, store, root) {
   const transfer = transferDiagnostic(error);
   if (transfer) { classified = true; failure = new RerError('transfer_failed', transfer, 1, { cause: error }); }
   else {
-   const approved = await approvedFailureFor(error, root), native = nativeFailure(error);
-   classified = Boolean(approved);
-   failure = new RerError(['owner_conflict', 'machine_busy'].includes(approved?.code) ? 'safety_refusal' : 'command_failed', approved?.message ?? `${store?.state?.step ?? 'Local lifecycle'} failed (${native.class}${native.code ? `, code ${native.code}` : ''}).`, approved?.exitCode ?? 1, { cause: error, childExitCode: approved?.childExitCode, signal: approved?.signal, ...(approved?.d1Import ? { d1Import: approved.d1Import } : {}) });
+   const approved = await approvedFailureFor(error, root), native = nativeFailure(error), step = store?.state?.step ?? 'Local lifecycle';
+   const reason = approved ? undefined : (await import('./kit-reason.mjs')).kitReason(error, store?.redact);
+   classified = Boolean(approved ?? reason);
+   failure = new RerError(['owner_conflict', 'machine_busy'].includes(approved?.code) ? 'safety_refusal' : 'command_failed', approved?.message ?? (reason && (store?.state?.step ? `${step} failed. ${reason}` : reason)) ?? `${step} failed (${native.class}${native.code ? `, code ${native.code}` : ''}).`, approved?.exitCode ?? 1, { cause: error, childExitCode: approved?.childExitCode, signal: approved?.signal, ...(approved?.d1Import ? { d1Import: approved.d1Import } : {}) });
   }
  }
  const spawn = spawnDiagnostic(error);

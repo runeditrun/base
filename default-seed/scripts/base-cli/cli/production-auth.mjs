@@ -6,6 +6,7 @@ import { selectedSso, deployDependencyInputs, recipientIssue } from './deploy-si
 import { productionMail, mailOffSignInCommand, providerChoices } from './production-mail.mjs';
 import { mailSwitch, mailOnLater } from './deploy-mail-change.mjs';
 import { localSettingKeys } from './settings.mjs';
+import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { heldDeployments } from './deployment-record.mjs';
 import { deployAgain, putBackAgain } from './deploy-inputs.mjs';
 import { unfinishedPutBack } from '../modules/deploy-kit/diagnostics.mjs';
@@ -51,6 +52,7 @@ export async function requireProductionAuth({ root, declaration, env, setupManif
     const reason = `rer could not verify ownership of the ${options.environment ?? 'production'} Worker (owned-resource-replaced). ${workerReplacementRecovery(again, error)}`;
     throw Object.assign(refuse(`${reason} Nothing was built or uploaded.`), {pendingReason:reason});
    }
+   if (error.message === 'workers-subdomain-missing') { const reason = workersScopeMessage(error); throw Object.assign(refuse(`${reason} Nothing was built or uploaded.`), {pendingReason:reason}); }
    if (!['missing-owner-receipt', 'missing-input'].includes(error.message) || (await heldDeployments(root)).some(item => item.environment === (options.environment ?? 'production'))) {
     const reason = `Production sign-in could not verify the existing deployment and its mail secrets${/^[a-z][a-z0-9-]{0,80}$/.test(error.message)?` (${error.message})`:''}.`;
     throw Object.assign(refuse(`${reason} Restore provider access and the owned deployment record before retrying.`), {pendingReason:reason});

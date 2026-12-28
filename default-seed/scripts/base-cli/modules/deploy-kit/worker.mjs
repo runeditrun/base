@@ -4,7 +4,9 @@ import { assert, hash, hexId, uuid } from './validation.mjs';
 import { moduleType, assetType } from './artifact.mjs';
 import { RUN_WORKER_FIRST, deployedCompatibilityFlags } from './render.mjs';
 import { writeWithReadback } from './write-readback.mjs';
+import { requiredAccountName } from './account-name.mjs';
 import { importDoor, importDoorValue, omittedPairingBindings } from './pairing-inputs.mjs';
+import { pairingProof } from './pairing-proof.mjs';
 
 export async function activeWorker(api, worker) {
   let settings;
@@ -108,12 +110,13 @@ export async function uploadAssets(api, worker, files, {label = 'assets'} = {}) 
   assert(typeof completion === 'string' && completion,'incomplete-asset-upload');
   return completion;
 }
-export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint}) {
+export async function uploadWorker(api, {plan,artifact,bindings,secrets,migration,fingerprint,ownerProof}) {
   const data = new FormData();
-  const omitted = new Set(omittedPairingBindings(plan.vars, secrets.names));
-  const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name))];
+  const omitted = new Set([...omittedPairingBindings(plan.vars, secrets.names), ...(ownerProof ? [pairingProof] : [])]);
+  const sent = [...bindings,...secrets.bindings.filter(({name}) => !omitted.has(name)),
+    ...(ownerProof?.value === undefined ? [] : [{type:'secret_text',name:pairingProof,text:ownerProof.value}])];
   // Explicit inheritance keeps unrelated secrets when a variable replaces a
-  // held secret, or when a new pairing omits one of the previous trust bindings.
+  // held secret, or when a new pairing omits or replaces one of the previous trust bindings.
   const replacesSecret = sent.some(x => !['inherit','secret_text'].includes(x.type) && secrets.names.includes(x.name));
   const kept = replacesSecret || omitted.size
     ? {bindings:[...sent,...secrets.names.filter(name => !omitted.has(name) && !sent.some(x => x.name === name)).map(name => ({type:'inherit',name}))]}
@@ -131,9 +134,7 @@ export async function uploadWorker(api, {plan,artifact,bindings,secrets,migratio
 export async function workerOrigin(api, worker, { enable = false, workersDev = true, window, host = worker } = {}) {
   let origin = null;
   if (workersDev) {
-    const result = await api.request('/workers/subdomain');
-    assert(typeof result.subdomain === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(result.subdomain),'invalid-account-subdomain');
-    host = `${worker}.${result.subdomain}.workers.dev`;
+    host = `${worker}.${await requiredAccountName(api)}.workers.dev`;
     origin = `https://${host}`;
   }
   const path = `/workers/scripts/${worker}/subdomain`;

@@ -1,5 +1,6 @@
 import { turnstileNeedLine } from './deploy-turnstile.mjs';
 import { invalid } from './errors.mjs';
+import { loginCommand } from './cloudflare-login.mjs';
 import { ownerAnswerFields, ownerAnswerNeeds } from './deploy-owner-answers.mjs';
 
 export const cloudflareCredentials = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'];
@@ -39,6 +40,7 @@ export function missingCredentialsMessage(declaration, env, { dryRun = false, si
  const absent = cloudflareCredentials.filter(name => !env[name]?.trim());
  return [...(dryRun ? ['Dry run cannot read the target secret bindings without Cloudflare credentials.'] : []),
   `${absent.join(' and ')} ${absent.length > 1 ? 'are' : 'is'} required to deploy to your Cloudflare account. Nothing was deployed.`,
+  ...(absent.includes('CLOUDFLARE_API_TOKEN') ? [`The easy way is your own Cloudflare login on this computer: run ${loginCommand()}, agree in the browser, then run the same command again. The key stays on this computer. Or give rer a key of your own:`] : []),
   ...credentialHelp(declaration),
   'Set them in your environment or an owned 0600 --env-file, then run the same deploy command again.',
   ...(dryRun ? ['Needed for a real deploy (the dry run could not check the target):', ...neededForRealDeploy({declaration,env,signIn}).map(item => `  - ${item}`)] : [])].join('\n');
@@ -67,7 +69,7 @@ export function neededForRealDeploy({ declaration, env, signIn, secretsChecked =
  // A public setup field the declaration requires is the owner's answer: say what it is, not only its name.
  const answers = ownerAnswerFields(declaration, setupManifest).filter(item => secrets.includes(item.environment));
  return [
-  ...(credentials.length ? [`${credentials.join(' and ')} (${credentialHelp(declaration).join(' ')})`] : []),
+  ...(credentials.length ? [`${credentials.includes('CLOUDFLARE_API_TOKEN') ? `your Cloudflare login on this computer (${loginCommand()}), or ` : ''}${credentials.join(' and ')} (${credentialHelp(declaration).join(' ')})`] : []),
   ...secrets.filter(name => !answers.some(item => item.environment === name)),
   ...ownerAnswerNeeds(answers),
   ...(mail ? [`production sign-in mail: ${mail}${deployGuide(declaration) ? ` (see ${deployGuide(declaration)})` : ''}`] : []),

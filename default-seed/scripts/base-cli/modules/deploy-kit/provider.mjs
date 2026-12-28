@@ -8,6 +8,7 @@ import { D1_IMPORT_POLL_LIMIT, importD1, importUploadURL } from './d1-import.mjs
 import { importDiagnostic, importResponseText } from './d1-import-diagnostics.mjs';
 import { assert, hexId, uuid } from './validation.mjs';
 import { SLOWEST_UPLINK_KBPS, bodyBytes, sendLimitMs } from './upload-timeout.mjs';
+import { credentialRefused, loginOf } from './cloudflare-login.mjs';
 import { providerResponse, transportOutput, transportReason, transportClass } from './provider-transport.mjs';
 
 // A gateway/server error can arrive after a write. An explicit API refusal cannot.
@@ -53,6 +54,14 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     return caller && deadline ? AbortSignal.any([caller,deadline]) : caller ?? deadline;
   };
   let requests = 0;
+  // The owner's own login can end and be renewed while this client works. Any other token is fixed.
+  const login = loginOf(token), secrets = () => [accountId,...(login?.tokens() ?? [token])];
+  async function authorized(exchange) {
+    const used = login?.token ?? token, answer = await exchange(used);
+    if (!login || !credentialRefused(answer.response.status,answer.output) || requests >= maxRequests || !await login.renew(used)) return answer;
+    requests++;
+    return exchange(login.token);
+  }
   const migrationBudgets = new Set();
   function reserveRekeyRequests(pages) {
     assert(Number.isSafeInteger(pages) && pages >= 0 && Number.isSafeInteger(3 * pages + 8), 'invalid-provider-request-budget');
@@ -80,7 +89,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     assert(!assetToken || path === '/workers/assets/upload?base64=true', 'invalid-asset-auth-target');
     // Asset-session credentials are discovered at runtime, outside the CLI env.
     // Preserve complete text for the CLI's remaining redaction before truncation.
-    const redactCredentials = text => redactValues(text,[accountId,token,assetToken]);
+    const redactCredentials = text => redactValues(text,[...secrets(),assetToken]);
     // D1 import text keeps Cloudflare's reason, never its signed upload destinations.
     const redactAuth = text => /\/r2\/buckets\/[^/]+\/(?:objects|jobs)(?:[/?]|$)/.test(path) ? '[R2 object details omitted]' : /\/d1\/database\/[^/]+\/import$/.test(path) ? redactCredentials(text).replace(/\bhttps?:\/\/\S+/gi,'[URL omitted]') : redactCredentials(text);
     const operation = `${method} ${path.split('?')[0].replace(/(\/r2\/buckets\/[^/]+\/objects)\/.*/, '$1/[object]')}`;
@@ -101,7 +110,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
       return recordDeployFailure(error,{step:failureStep,providerRequest:detail(status,transportClass(cause)),output:providerText(transportOutput(cause),redactAuth,Infinity)});
     };
     const r2Purge = method === 'POST' && /^\/r2\/buckets\/[^/]+\/jobs$/.test(path) && body?.jobType === 'prefixDelete' && body.prefix === '';
-    const {response,output = ''} = await providerResponse({method,timeoutMs:limitMs,callerSignal:deadlineSignal(callerSignal),removal,beforeRetry,
+    const exchange = bearer => providerResponse({method,timeoutMs:limitMs,callerSignal:deadlineSignal(callerSignal),removal,beforeRetry,
       replayableAsset:method === 'POST' && (/^\/workers\/scripts\/[^/]+\/assets-upload-session$/.test(path) || path === '/workers/assets/upload?base64=true'),
       reserveRetry:() => requests < maxRequests && (++requests, true),failure:transportFailure,
       consume:(response,attempts,signal) => {
@@ -109,10 +118,11 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
         const failedRead = cause => transportFailure(signal.aborted ? signal.reason : cause,attempts,response.status);
         return onResponse && !response.ok ? importResponseText(response,failedRead,signal) : response.body ? boundedText(response,response.ok ? responseLimit : 64 * 1024,failedRead,!response.ok,signal) : '';
       },
-      send:signal => isR2ObjectDelete(path, method) ? objectDelete(`/client/v4/accounts/${accountId}${path}`, {headers:{Authorization:`Bearer ${token}`},signal}) : request(zone ? `https://api.cloudflare.com/client/v4${path}` : `https://api.cloudflare.com/client/v4/accounts/${accountId}${path}`, {
-      method, redirect: 'error', signal, headers: { Authorization: `Bearer ${assetToken ?? token}`, ...(body && !(body instanceof FormData) ? { 'Content-Type':'application/json' } : {}), ...(r2Purge ? {'cf-r2-data-catalog-check':'true'} : {}) },
+      send:signal => isR2ObjectDelete(path, method) ? objectDelete(`/client/v4/accounts/${accountId}${path}`, {headers:{Authorization:`Bearer ${bearer}`},signal}) : request(zone ? `https://api.cloudflare.com/client/v4${path}` : `https://api.cloudflare.com/client/v4/accounts/${accountId}${path}`, {
+      method, redirect: 'error', signal, headers: { Authorization: `Bearer ${assetToken ?? bearer}`, ...(body && !(body instanceof FormData) ? { 'Content-Type':'application/json' } : {}), ...(r2Purge ? {'cf-r2-data-catalog-check':'true'} : {}) },
       ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
     })});
+    const {response,output = ''} = await (assetToken ? exchange() : authorized(exchange));
     onResponse?.({status:response.status, body:output});
     // A successful DELETE may have no response body (including HTTP 200).
     // Nonempty replies and all other methods still require the API envelope.
@@ -197,14 +207,14 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     const endpoint = '/client/v4/accounts/[REDACTED]/workers/scripts/[worker]/content/v2', started = performance.now();
     const retain = (error,status,cause,output) => recordDeployFailure(error,{step:'reading Worker content',
       providerRequest:{method:'GET',endpoint,status,elapsedMs:Math.round(performance.now()-started),timeoutMs,cause},
-      output:providerText(output,text => redactValues(text,[accountId,token]),Infinity)});
+      output:providerText(output,text => redactValues(text,secrets()),Infinity)});
     const failure = (cause,attempts,status = null) => {
       const reason = transportReason(cause);
       return retain(Object.assign(new Error('provider-transport-failed'),{providerTransport:{operation,endpoint,attempts,status,reason}}),status,transportClass(cause),transportOutput(cause));
     };
-    const {response,output} = await providerResponse({method:'GET',timeoutMs,callerSignal:deadlineSignal(),reserveRetry:() => requests < maxRequests && (++requests, true),
-      send:signal => request(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${worker}/content/v2?version=${versionId}`, {method:'GET',redirect:'error',signal,headers:{Authorization:`Bearer ${token}`}}),
-      consume:(response,attempts,signal) => response.body ? boundedBytes(response,response.ok ? 64 * 1024 * 1024 : 64 * 1024,cause => failure(signal.aborted ? signal.reason : cause,attempts,response.status),!response.ok,signal) : Buffer.alloc(0),failure});
+    const {response,output} = await authorized(bearer => providerResponse({method:'GET',timeoutMs,callerSignal:deadlineSignal(),reserveRetry:() => requests < maxRequests && (++requests, true),
+      send:signal => request(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${worker}/content/v2?version=${versionId}`, {method:'GET',redirect:'error',signal,headers:{Authorization:`Bearer ${bearer}`}}),
+      consume:(response,attempts,signal) => response.body ? boundedBytes(response,response.ok ? 64 * 1024 * 1024 : 64 * 1024,cause => failure(signal.aborted ? signal.reason : cause,attempts,response.status),!response.ok,signal) : Buffer.alloc(0),failure}));
     if (!response.ok) throw retain(Object.assign(new Error(`provider-http-${response.status}`), {status:response.status}),response.status,'HTTP refusal',output.toString('utf8'));
     const type = response.headers.get('content-type') ?? '', entry = response.headers.get('cf-entrypoint');
     assert(type.startsWith('multipart/form-data') && typeof entry === 'string' && entry, 'invalid-worker-content');
@@ -215,7 +225,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
   async function upload(url, bytes, etag) {
     const destination = importUploadURL(url);
     assert(++requests <= maxRequests, 'provider-request-budget');
-    const redact = text => redactValues(text,[accountId,token,destination]);
+    const redact = text => redactValues(text,[...secrets(),destination]);
     const failure = (cause, attempts, status = null) => recordDeployFailure(importDiagnostic(Object.assign(new Error('d1-import-upload-transport-failed'),
       {providerTransport:{operation:'PUT D1 import upload',endpoint:'https://[REDACTED].r2.cloudflarestorage.com/[D1 import upload]',attempts,status,reason:transportReason(cause)}}),
       {step:'upload',status,redact,cause}), {});
@@ -233,6 +243,6 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     if (response.status !== 200) throw fail('d1-import-upload-failed');
     if (response.headers.get('etag')?.replace(/^"|"$/g, '') !== etag) throw fail('d1-import-upload-etag-mismatch');
   }
-  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,[accountId,token])}, id, sql); }, request:requestResult, workerContent,
+  return { accountId, envelope, list, reserveMigrationRequests, reserveRekeyRequests, importSql(id, sql) { return importD1({envelope,upload,redact:text => redactValues(text,secrets())}, id, sql); }, request:requestResult, workerContent,
     zoneRequest(path, options = {}) { return requestResult(path, { ...options, zone: true }); } };
 }

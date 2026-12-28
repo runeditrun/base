@@ -116,8 +116,14 @@ export async function main(argv, { helpCommand } = {}) {
   // A running app holds the checkout's operation lock; its log is read beside it.
   if (options.verb === 'logs' && project.profile === 'first-party') { await (await import('./server-log.mjs')).serverLog(project, options, out); out.result(true, 0); return 0; }
   // The owner link is printed once to this terminal: never through the logged lifecycle.
-  if (options.verb === 'signin') { out.result(true, 0, await (await import('./signin.mjs')).signinCommand(project, options, out)); return 0; }
- if (options.verb === 'smoke') { const { ok, result } = await (await import('./smoke.mjs')).smokeCommand(project, options, out); out.result(ok, ok ? 0 : 1, result); return ok ? 0 : 1; }
+  if (options.verb === 'signin') {
+   const { signinCommand } = await import('./signin.mjs'), { withOwnerLogin } = await import('./deploy-inputs.mjs');
+   out.result(true, 0, await withOwnerLogin(project, options, out, () => signinCommand(project, options, out))); return 0;
+  }
+  if (options.verb === 'cloudflare') { out.result(true, 0, await (await import('./cloudflare-command.mjs')).cloudflareCommand(project, options, out)); return 0; }
+  if (options.verb === 'smoke') {
+   const { smokeCommand } = await import('./smoke.mjs'), { withOwnerLogin } = await import('./deploy-inputs.mjs');
+   const run = () => smokeCommand(project, options, out), { ok, result } = await (options.local ? run() : withOwnerLogin(project, options, out, run, { needed: false })); out.result(ok, ok ? 0 : 1, result); return ok ? 0 : 1; }
   // A checkout without a declared run site refuses --site before any effect.
   if (options.site) {
    const { checkoutPlaceholderMarks, warnPlaceholderMarks } = await import('./placeholder-mark.mjs');
@@ -126,13 +132,15 @@ export async function main(argv, { helpCommand } = {}) {
   }
   // A hosted address never exports this computer's copy under its name.
   if (options.verb === 'export' && project.profile === 'first-party') await (await import('./hosted-export.mjs')).refuseHostedExport(project, options);
-  if (options.verb === 'deploy' && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.reopenInstallationKey && !options.pair && !options.unpair) {
+  if (options.verb === 'deploy' && !options.site && !options.demo && !options.remove && !options.setSecret && !options.unsetSecret && !options.reopenInstallationKey && !options.pair && !options.unpair && !options.business) {
    const { deliveryDeclarationClauses } = await import('./delivery-declarations.mjs');
    const failures = (await deliveryDeclarationClauses(project.root)).filter(clause => !clause.ok);
    if (failures.length) throw new RerError('invalid_deployment_declaration', failures.map(clause => clause.message).join('\n'), 1);
   }
   if (project.profile === 'first-party' && options.verb === 'deploy')
    await (await import('./deploy-answer-preflight.mjs')).requireFirstDeployAnswers(project, options);
+  if (project.profile === 'first-party' && options.verb === 'deploy')
+   await (await import('./account-name.mjs')).settleAccountName(project, options, out);
   const bounded=await (await import('./bounded.mjs')).boundedCommand(project,options,argv,out);
   if(bounded)return bounded.exitCode;
   if(options.platform==='container' && !['export','import'].includes(options.verb)) { const result = await (await import('./container.mjs')).containerCommand(project,options,out); out.result(true,0,result); return 0; }

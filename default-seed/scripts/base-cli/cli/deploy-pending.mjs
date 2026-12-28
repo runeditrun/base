@@ -26,7 +26,7 @@ async function pendingRecord({root, adapter}, options) {
 // Keep the refusal and exit status, without any instructions that assume the
 // previous upload had no effect. Never use a native exception as public text.
 export async function pendingPreflightFailure(project, options, error) {
- if (project.profile !== 'first-party' || options.dryRun || options.remove || options.pair || options.unpair || options.setSecret ||
+ if (project.profile !== 'first-party' || options.dryRun || options.remove || options.pair || options.unpair || options.business || options.setSecret ||
      options.unsetSecret || options.rotateSecret || options.reopenInstallationKey || options.putBack || options.versionOnly ||
      !(error instanceof RerError) || error.message.includes(keepRecord)) return error;
  const again = deployAgain(options);

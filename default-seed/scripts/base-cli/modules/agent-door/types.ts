@@ -209,6 +209,16 @@ export interface AgentDoorOptions {
   /** Read-only native rule evaluation; may only restrict the class policy. */
   companyPolicy?: { decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision> }
   currentScopes?(principal: Principal): Promise<string[]>
+  /** Whether the Business enters this tool or only asks (modules/business-access). Leave it out in an app without that gate. */
+  businessAccess?: 'enter' | 'ask' | 'ask-with-words'
+  /** What else of this app ends or changes when its owner lets the Business only ask: the sentence its page gives as `alsoEnds`. Anybody can
+   * read it, and `rer deploy --business` prints it when it has made that choice. */
+  businessAccessEnds?: string
+  /** A section of the app's own on Agents, for its owner. */
+  ownerSection?(): string | Promise<string>
+  /** For an app that runs AI by itself: one plain sentence on what Pause and Stop mean for it, or null where none is set up. It stands
+   * under the state on Agents. After a Stop, the owner reads a button beside it that lets the AI go on (own-ai.ts). */
+  ownAi?(held: import('./own-ai.ts').OwnAiHeld | null): string | null | Promise<string | null>
   paths?: string[]; limits?: { requestsPerMinute?: number; maxBodyBytes?: number }
   onEvent?(event: AgentEvent): void | Promise<void>; now?(): number
   /** The seed's own refusal codes -> {message, next}; an entry replaces the door's entry for the same code. */

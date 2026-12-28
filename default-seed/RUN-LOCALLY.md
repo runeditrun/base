@@ -136,8 +136,9 @@ seed's tests use downloads the first time a command needs it (`rer verify`, or
 fetches it. `rer dev` and `rer preview` open the page once in a hidden browser before
 they announce it: the checkout's own when it is there, else the Chrome installed on this
 computer, and they download one only without either. `rer setup` ends by listing what a hosted deploy will still need,
-read from the deploy declaration: the Cloudflare account ID and API token (with
-the permissions, or the project's deploy guide), each required secret not yet
+read from the deploy declaration: your Cloudflare login on this computer
+(`rer cloudflare --login`), or an account ID and API token (with the permissions,
+or the project's deploy guide), each required secret not yet
 set, and production sign-in's mail inputs.
 
 Commands that run project work select the exact Node version declared by the
@@ -558,8 +559,9 @@ claim retires the one-time token; deploying again keeps an existing owner.
 Worker and its databases and files. Add `--dry-run` to see them first: it lists
 the Worker, its address, each database with its size, each bucket with how many
 files it holds and the queues, and deletes nothing. It reads the deployment
-record, and Cloudflare when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
-are set; without them it says that Cloudflare was not asked.
+record, and Cloudflare when this computer is signed in (`rer cloudflare --login`)
+or `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set; without them it
+says that Cloudflare was not asked.
 
 Before it deletes anything, `--remove` saves a copy of each database that holds
 rows as `exports/DATABASE-TIME.sql`, readable only by your user account and

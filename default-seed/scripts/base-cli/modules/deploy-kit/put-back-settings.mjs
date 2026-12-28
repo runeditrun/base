@@ -41,6 +41,18 @@ export const grantUploadLink = (current, prior, fingerprint) => addsGrant(curren
 /** The link for an upload from a version that was put back: it inherits from the newest upload, the version taken back. */
 export const inheritedLink = (from, to, kept) => ({from, to, ...(kept?.from === from ? {through:[kept.to, ...(kept.through ?? [])]} : {})});
 
+/** Whether the recorded version serves because it was put back, with a newer upload above it. */
+export const servesPutBack = ({provider, settingsInheritance:link}) => Boolean(link) && link.from === provider.versionId;
+
+/** The version history (newest first) as a change to the serving version sees it. After a put-back the record's link still
+ * names the version that was taken back and any taken back before it: they are newer than the one that serves, but no
+ * successor of it. */
+export function servingHistory(versions, receipt) {
+  if (!servesPutBack(receipt)) return versions;
+  const {settingsInheritance:link} = receipt, takenBack = new Set([link.to, ...(link.through ?? [])]);
+  return versions.filter(row => !takenBack.has(row?.id));
+}
+
 // The upload acknowledgement binds the inheritance decision to two immutable
 // versions. A secret write by an older pin can advance receipt.provider without
 // dropping previous. The provider history also rules out inheriting from an

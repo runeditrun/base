@@ -24,6 +24,7 @@ import { commitSetupWrites, discardSetupWrites, setupCommitLine } from './setup-
 import { ensureDevKey, refuseDevLayerOutput } from './dev-identity.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
 import { announceDoorRoute } from './door-mode.mjs';
+import { currentLogin } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { withoutPnpmChatter } from './pnpm-chatter.mjs';
 import { setupMigrationFailure } from './setup-migration-failure.mjs';
 import { adapterStage, retainSetupFailure, setupAttemptLog } from './setup-attempt.mjs';
@@ -40,7 +41,7 @@ export async function runCommand(project, options, out) {
   const { withDeployEnvironment } = await import('./deploy-inputs.mjs');
   return withDeployEnvironment(project, options, out, async (redaction, callerEnv) => {
    const { readDeployBrand } = await import('./deploy-brand.mjs');
-   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.unpair;
+   const builds = !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.unpair && !options.business;
    const brand = builds && project.profile === 'first-party' ? await readDeployBrand(project.root, options.envFile) : undefined;
    return runLifecycle(project, options, out, redaction, brand, callerEnv);
   }).catch(async error => {
@@ -117,6 +118,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
    queue: ['install','setup','build','verify','deploy','export','import'].includes(options.verb)?{verb:options.verb,originalCI:process.env.CI==='true'}:undefined });
   store.state = state;
   if (deployRedaction) store.addSecrets?.(Object.values(process.env).filter(value => value && deployRedaction.redact(value) !== value));
+  currentLogin()?.follow(value => store.addSecrets?.([value]));
   store.setupManifest = project.setupManifest;
   store.step = async label => { state.step = store.redact(label); store.report(label); };
   store.phase = async phase => { state.phase = phase; };
@@ -143,7 +145,7 @@ async function runLifecycle(project, options, out, deployRedaction, brand, calle
     else out.progress(`Accepted answer fields: ${answerInput.accepted.join(', ') || 'none'}\n`);
    }
   }
-  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair && !options.unpair)
+  if (deployTarget && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey && !options.pair && !options.unpair && !options.business)
    await (await import('./seed-defaults.mjs')).refuseSeedDefaults(project, options, out, { brand, answerInput, signal, redact: deployRedaction?.redact });
   stage('tools');
   await tools(project.root, store, signal);

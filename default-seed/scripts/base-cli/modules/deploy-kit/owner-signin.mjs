@@ -88,7 +88,7 @@ const signinTable = {table:'oa_owner_signins',unsupported:'owner-signin-unsuppor
 /** The owner a sign-in link of this Worker would be for, without writing one. Throws as ownerSignin does. */
 export async function recordedOwner(api, state, live, origin) {
   const { database } = await authDatabase(api, state, live, {...signinTable, origin:state.receipt.origin ?? origin});
-  const [owner] = (await query(api, database, `SELECT o.email ${activeOwner}`))[0].results;
+  const [owner] = (await query(api, database, `SELECT o.id,o.email ${activeOwner}`))[0].results;
   assert(owner, 'owner-not-claimed');
   return owner;
 }

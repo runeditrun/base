@@ -175,10 +175,11 @@ ${proven ? makeForm('Make a new owner key') : confirmFirst}${held.id.startsWith(
     request.method === 'POST' ? 403 : 200);
   }
   return Object.assign(ownerKey, {
-    /** Whether an active owner of this app holds a key, so the sign-in page can offer it beside the mailed link. */
-    async held() {
-      return !!await db.prepare("SELECT 1 FROM oa_owner_signins k JOIN oa_operators o ON o.id=k.operator_id WHERE k.id LIKE 'owner-key:%' AND k.consumed_at IS NULL AND k.expires_at>? AND o.role='owner' AND o.status='active' LIMIT 1")
-        .bind(clock()).first();
+    /** Whether an active owner of this app holds a key, so the sign-in page can offer it beside the mailed link; with an
+     * operator's id, whether that owner does. */
+    async held(operatorId = null) {
+      return !!await db.prepare("SELECT 1 FROM oa_owner_signins k JOIN oa_operators o ON o.id=k.operator_id WHERE k.id LIKE 'owner-key:%' AND k.consumed_at IS NULL AND k.expires_at>? AND o.role='owner' AND o.status='active' AND (? IS NULL OR o.id=?) LIMIT 1")
+        .bind(clock(), operatorId, operatorId).first();
     },
     /** Whether the signed-in owner holds a key that confirms a sensitive change when they sign in with it. */
     async confirms(request) {

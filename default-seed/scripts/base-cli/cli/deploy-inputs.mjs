@@ -3,8 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { relative, resolve } from 'node:path';
 import { invalid, refuse } from './errors.mjs';
 import { CloudflareEnvFileError, EnvFilePrivacyError, EnvFileSyntaxError, readDeployEnvFiles, withDeployEnvFilePolicy } from '../modules/deploy-kit/env-file.mjs';
+import { loginCredentials, currentLogin } from '../modules/deploy-kit/cloudflare-login.mjs';
+import { withCloudflareLogin } from './cloudflare-login.mjs';
 import { publicOrigin } from '../modules/deploy-kit/public-origin.mjs';
 import { savedPairing, withSavedPairing } from '../modules/deploy-kit/pairing-inputs.mjs';
+import { givenProof, proofInput, withPairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { switchableDefaults, switchableDeclarationHelp } from './deploy-settings.mjs';
 import { keptSecrets, rotations, savedSecrets, savedSecretsFile } from './deploy-secrets.mjs';
@@ -45,6 +48,7 @@ export async function deployEnvironment({ root, options, declaration, setupManif
  const env = { ...process.env }, supplied = [];
  const values = await readFileSettings(root, options, localOnlyKeys);
  Object.assign(env, values);
+ Object.assign(env, loginCredentials(env), givenProof());
  await applyPublicAssignments(env, options, declaration, setupManifest);
  if (answerInput) {
   const { answers, email, name, callerEnv, postalAddress } = answerInput;
@@ -125,17 +129,23 @@ export async function deployEnvironment({ root, options, declaration, setupManif
 // secrets and credentials stay redacted, declared non-secret settings print in
 // full, and an undeclared --env-file value stays redacted with a note on how to
 // declare it.
-export function withDeployEnvironment(project, options, out, run) {
- return withDeployEnvFilePolicy(() => runWithDeployEnvironment(project, options, out, run));
+// `login: false` for a check that asks Cloudflare nothing.
+export function withDeployEnvironment(project, options, out, run, { login = true } = {}) {
+ return withDeployEnvFilePolicy(() => runWithDeployEnvironment(project, options, out, run, login));
 }
 
-async function runWithDeployEnvironment(project, options, out, run) {
+/** A command that reads its own settings (rer signin, rer smoke) runs with the owner's login on this computer. */
+export const withOwnerLogin = (project, options, out, run, { needed } = {}) => withDeployEnvFilePolicy(async () =>
+ withCloudflareLogin(project, options, out, run, { needed, env: { ...process.env, ...await readFileSettings(project.root, options) } }));
+
+async function runWithDeployEnvironment(project, options, out, run, login) {
  const saved = { ...process.env };
  const file = await readFileSettings(project.root, options);
  // An adapter may select its credential mappings from values in --env-file.
  // Use that selection for redaction as well as for the deployment itself.
  Object.assign(process.env, file);
- try { return await runSelectedEnvironment(project, options, out, run, saved, file); }
+ const selected = () => runSelectedEnvironment(project, options, out, run, saved, file);
+ try { return await (login ? withCloudflareLogin(project, options, out, selected) : selected()); }
  finally {
   for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved, key)) delete process.env[key];
   Object.assign(process.env, saved);
@@ -149,7 +159,9 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  const declared = await declaredSettings(project, options), kinds = await settingKinds(declared);
  let fromSaved = [];
  if (options.unpair) (await import('./deploy-pairing.mjs')).unpairInputs(env);
- if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair &&
+ // Checked before the saved pairing fills in lines the caller left out.
+ else if (!options.remove && !options.business) proofInput(env);
+ if (declared.declaration && project.adapter?.deploy?.managesHostedOwner && !options.unpair && !options.business &&
      !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const file = savedSecretsFile(options.environment ?? 'production');
   const { fill, blank } = savedPairing(env, await savedSecrets(project.root, options.environment ?? 'production'));
@@ -162,13 +174,14 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
  // A file input is supplied even when the caller exported the same value.
  const supplied = Object.entries(env).filter(([key, value]) => Object.hasOwn(file, key) || saved[key] !== value);
  redaction.addSecrets([...kinds.privateValues(env), ...supplied.filter(([key, value]) => !kinds.shown(key, value)).map(([, value]) => value)]);
+ currentLogin()?.follow(value => redaction.addSecrets([value]));
  const undeclared = declared.declaration ? kinds.undeclared(supplied.map(([key]) => key)) : [];
  if (undeclared.length) {
   const message = undeclaredNotice(undeclared, declared.path);
   if (options.json) out?.event('warning', { code: 'undeclared_env_setting', names: undeclared, message }); else out?.progress(`${message}\n`);
  }
  // Settings only the local tool holds: the hosted one starts without them.
- if (declared.worker && declared.declaration && !options.unpair && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
+ if (declared.worker && declared.declaration && !options.unpair && !options.business && !options.remove && !options.setSecret && !options.unsetSecret && !options.rotateSecret && !options.reopenInstallationKey) {
   const settings = project.adapter.hooks?.secrets ?? {}, { file: name = '.dev.vars' } = settings;
   const { LOCAL_ONLY_KEYS } = await import('../modules/deploy-kit/owner.mjs');
   const local = await (await shared('adapter-settings.mjs')).readSettings(project.root, settings).then(({ values }) => Object.keys(values), () => []);
@@ -180,7 +193,8 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
   }
  }
  Object.assign(process.env, env);
- try { return await withSavedPairing(fromSaved, () => run(redaction, saved, declared)); }
+ // The kit gets the pairing's proof secret from deployEnvironment; no child process of this command inherits it.
+ try { return await withSavedPairing(fromSaved, () => withPairingProof([process.env], () => run(redaction, saved, declared))); }
  catch (error) {
   if (typeof error?.message === 'string') error.message = redaction.redact(error.message);
   if (typeof error?.pendingReason === 'string') error.pendingReason = redaction.redact(error.pendingReason);
@@ -190,7 +204,7 @@ async function runSelectedEnvironment(project, options, out, run, saved, file) {
 
 export function deployAgain(options, command = 'deploy') {
  const quote = value => /^[a-zA-Z0-9_./-]+$/.test(value) ? value : `'${String(value).replaceAll("'", "'\"'\"'")}'`;
- return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.unpair ? ' --unpair' : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
+ return `${rerInvocation()} ${command} --environment ${quote(options.environment ?? 'production')}${(options.envFiles ?? (options.envFile ? [options.envFile] : [])).map(file => ` --env-file ${quote(file)}`).join('')}${command === 'deploy' && options.answers ? ` --answers ${quote(options.answers)}` : ''}${options.host ? ` --host ${quote(options.host)}` : ''}${options.image ? ` --image ${quote(options.image)}` : ''}${options.cwd ? ` --cwd ${quote(relative(process.env.RER_CALLED_FROM ?? process.cwd(), options.cwd) || '.')}` : ''}${command === 'deploy' && options.unpair ? ' --unpair' : ''}${command === 'deploy' && options.versionOnly ? ' --version-only' : ''}${command === 'deploy' && options.putBack ? ` --put-back ${quote(options.putBack)}` : ''}${options.dryRun ? ' --dry-run' : ''}`;
 }
 
 /** This environment's put-back command for a version ID. A put-back takes no --answers and has no dry run. */

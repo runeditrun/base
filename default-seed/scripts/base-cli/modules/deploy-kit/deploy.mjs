@@ -11,6 +11,7 @@ import { activeWorker, secretBindings, uploadWorker, durableNamespaces, durableM
 import { renderConfig, bindingsFor, publicBindings, verifyWorkerBindings } from './render.mjs';
 import { verifyHealth } from './health.mjs';
 import { hasPairingTrust, importDoor, omittedPairingBindings, pairedBindings } from './pairing-inputs.mjs';
+import { showsProof } from './pairing-proof.mjs';
 import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDoor, unconfirmedImportDoor } from './import-door-setting.mjs';
 
 /** Controller-owned plan, inert validated artifact bytes; no project imports or subprocesses.
@@ -19,10 +20,11 @@ import { confirmPendingDoor, importDoorMatches, planResolvedDoor, retainImportDo
  * re-uploads an identical build when no receipt survived, instead of refusing the no-op.
  * `declaredSecrets` (default `plan.secrets`) are the secrets the fingerprint names: owner mode
  * passes the declaration's, so retiring the spent setup token leaves the build unchanged.
+ * `ownerProof`: what happens to the pairing's proof secret (pairing-proof.mjs plannedProof), when anything does.
  * `locked`: the caller holds the install's deploy lock (owner mode), so migrate may retry a
  * claim on bytes a reviewed rewrite replaced.
  * `newAddress`: the Worker exists, but its address is still new (health-request.mjs newAddress). */
-export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,locked=false,newAddress=false,onProgress}) {
+export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,pendingUpload,resumeOnly=false,repeatOnly=false,createResources=!previousReceipt,uploadWithoutReceipt=false,provision,onResources,onReceipt,onHealth,readiness={},env={},fetch=globalThis.fetch,healthOptions={},declaredSecrets=plan.secrets,ownerProof,locked=false,newAddress=false,onProgress}) {
   validatePlan(plan); validateArtifact(artifact);
   await verifyServiceGrants(api, plan);
   for (const item of plan.d1) validateDatabaseMigrations(item);
@@ -56,9 +58,9 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const authenticated = previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing?.versionId && previousReceipt.provider?.etag === existing?.etag && previousReceipt.provider?.deploymentId === existing?.deploymentId;
   const limitsMatch = Object.entries(plan.limits ?? {}).every(([key,value]) => existing?.settings.limits?.[key] === value);
   const priorBindings = (existing?.settings.bindings ?? []).map(({name}) => name);
-  const removesOldPairing = omittedPairingBindings(plan.vars,[...priorBindings,...secrets.names]).length > 0;
+  const changesPairing = Boolean(ownerProof) || omittedPairingBindings(plan.vars,[...priorBindings,...secrets.names]).length > 0;
   const doorMatches = importDoorMatches(plan,existing);
-  const unchanged = priorFingerprint === fingerprint && limitsMatch && doorMatches && secrets.missing.length === 0 && !removesOldPairing && !migration && !(uploadWithoutReceipt && !authenticated);
+  const unchanged = priorFingerprint === fingerprint && limitsMatch && doorMatches && secrets.missing.length === 0 && !changesPairing && !migration && !(uploadWithoutReceipt && !authenticated);
   if (repeatOnly) assert(unchanged && previousReceipt?.fingerprint === fingerprint && previousReceipt?.provider?.versionId === existing?.versionId && previousReceipt?.provider?.etag === existing?.etag, 'repeat-deployment-drift');
   if (unchanged) {
     assert(previousReceipt?.fingerprint === fingerprint && previousReceipt.accountId === api.accountId && previousReceipt.worker === plan.worker && previousReceipt.provider?.versionId === existing.versionId && previousReceipt.provider?.etag === existing.etag && previousReceipt.provider?.deploymentId === existing.deploymentId, 'no-op-requires-authenticated-prior-receipt');
@@ -66,7 +68,7 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   }
   // Owner mode already authenticated this pending version against its saved
   // intent. Finish its routing/triggers/receipt instead of publishing it twice.
-  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !removesOldPairing
+  const resumedUpload = pendingUpload?.fingerprint === fingerprint && existing && limitsMatch && doorMatches && !changesPairing
     && pendingUpload.provider?.versionId === existing.versionId && pendingUpload.provider?.deploymentId === existing.deploymentId
     && pendingUpload.provider?.etag === existing.etag && existing.version?.annotations?.['workers/message'] === `rer-deploy:${fingerprint}`;
   // A legacy record's fingerprint authenticates the recovered plan even if
@@ -107,13 +109,14 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   const window = readiness.window ?? readinessWindow({...(healthOptions.now ? {clock:healthOptions.now} : {}), ...(healthOptions.sleep ? {sleep:healthOptions.sleep} : {}), ...readiness});
   let upload;
   onProgress?.(unchanged || resumedUpload ? 'Verifying the deployed Worker' : 'Publishing the Worker and reconciling routes and triggers');
-  if (!unchanged && !resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint});
+  if (!unchanged && !resumedUpload) upload = await uploadWorker(api,{plan,artifact,bindings,secrets,migration,fingerprint,ownerProof});
   // The uploaded version's readback has its own bound from the end of the upload.
   const published = unchanged || resumedUpload ? existing : await uploadedWorker({api,worker:plan.worker,upload,previous:existing,fingerprint,window:window.begin()}); assert(published,'missing-deployed-worker');
   if (plan.limits?.cpu_ms !== undefined) assert(published.settings.limits?.cpu_ms === plan.limits.cpu_ms, 'worker-cpu-limit-readback-mismatch');
   const verifyDeploymentBindings = worker => {
     verifyWorkerBindings(worker,expected);
     assert(!omittedPairingBindings(plan.vars,worker.settings.bindings.map(({name}) => name)).length,'stale-pairing-binding-readback');
+    assert(showsProof(ownerProof,worker),'pairing-proof-readback-mismatch');
   };
   verifyDeploymentBindings(published);
   verifyScheduledHandler(published,plan);

@@ -35,8 +35,10 @@ import { settingKinds } from './deploy-settings.mjs';
 import { cloudflareCredentials, neededForRealDeploy, reportNeeded } from './deploy-needs.mjs';
 import { keepHookSecrets, savedSecrets } from './deploy-secrets.mjs';
 import { keepHookPairing } from './deploy-pairing.mjs';
+import { pairingProof } from '../modules/deploy-kit/pairing-proof.mjs';
 import { hasCallerCloudflareCredential } from '../modules/deploy-kit/env-file.mjs';
 import { withoutLocalSettings, refuseLocalEnvOutput } from './local-env.mjs';
+import { loginCredentials } from '../modules/deploy-kit/cloudflare-login.mjs';
 import { deployProductDirectory, deployProductArguments, DeployProductError } from './deploy-product.mjs';
 import { recordedDomainMail } from '../modules/deploy-kit/recorded-domain-mail.mjs';
 import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
@@ -46,14 +48,14 @@ import { withMailInputs } from '../modules/deploy-kit/mail-inputs.mjs';
 const deferDryRunSummary = Symbol('defer dry-run summary');
 
 export function validateDeployOptions(options) {
- const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair'].filter(Boolean);
+ const changes = [options.remove && '--remove', options.setSecret && '--set-secret', options.unsetSecret && '--unset-secret', options.rotateSecret && '--rotate-secret', options.reopenInstallationKey && '--reopen-installation-key', options.pair && '--pair', options.unpair && '--unpair', options.business && '--business'].filter(Boolean);
  if (changes.length > 1 || changes.length && options.dryRun && !options.remove) throw invalid(`Use ${changes.join(', ')}${options.dryRun ? ' and --dry-run' : ''} on separate runs.`);
 }
 
 // Look up only the active deployment of the Worker this checkout targets.
 // The deployment itself still checks ownership before it can change anything.
 export async function hasProductionDeployment({ root, adapter }, { signal, redact }) {
- const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
+ const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = { ...process.env, ...loginCredentials(process.env) };
  if (!accountId?.trim() || !token?.trim()) return false;
  const { value: declaration } = await declarationFor(root, adapter);
  const environment = 'production';
@@ -184,7 +186,7 @@ async function deployScoped(context) {
  }, 'Running the application deployment');
  // Custom hooks historically ignored these flags. Only the ownership controller
  // may perform them; neither a build nor a custom upload runs here.
- if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair || options.unpair) return ownerDeploy(path, adapter)(context);
+ if (options.remove || options.setSecret || options.unsetSecret || options.reopenInstallationKey || options.pair || options.unpair || options.business) return ownerDeploy(path, adapter)(context);
  if (options.rotateSecret && (adapter.deploy.usesOwnerDeployKit || options.rotateSecret.split(',').includes('INSTALLATION_KEY'))) return ownerDeploy(path, adapter)(context);
  // A hook that deployed through the kit keeps what its Worker holds: rotate there as a secret change.
  if (options.rotateSecret && !adapter.deploy.managesHostedOwner && await hookState(root, options.environment ?? 'production')) return ownerDeploy(path, adapter)(context);
@@ -267,7 +269,9 @@ async function deployScoped(context) {
    observedClaims = claims;
    const saved = { ...process.env };
    try {
-    Object.assign(process.env, env);
+    // The pairing's proof secret stays here: rer binds it itself once the hook is done.
+    const { [pairingProof]: _, ...hookEnv } = env;
+    Object.assign(process.env, hookEnv);
     // The hook builds and uploads by itself: it never sees the checkout's local settings.
     deployed = await withoutLocalSettings(root, { settings: [...(Array.isArray(adapter.settings) ? adapter.settings : []), adapter.hooks?.secrets?.file], operationToken: context.operationToken },
      () => runHook({ ...context, input: ownerInput.input, linkDependencies: async (origin, token) => link(token, origin) }));
@@ -304,10 +308,19 @@ async function deployScoped(context) {
     step = 'verify updated deployment';
     state = await inspect(origin);
    }
+   if (!options.dryRun && env[pairingProof]?.trim()) {
+    if (!state) store.report(`${pairingProof} was not bound: this deploy hook keeps no rer deployment record, so rer cannot add a secret to its Worker. The Business cannot tell this tool from another server at its address.`, { names: [pairingProof] });
+    else {
+     step = 'bind the proof secret of the Business pairing';
+     await command('pair');
+     state = await inspect(origin);
+    }
+   }
    claimed = claims.at(-1)?.outcome;
    step = 'wait for the deployed source';
    verifying = true;
-   await waitForSource({ origin, sourceSha, signal: context.signal, propagation:uploaded?.propagation, versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined) });
+   // Without a kit record rer cannot tell a first upload from a later one, so an address that does not answer may be new.
+   await waitForSource({ origin, sourceSha, signal: context.signal, propagation:uploaded?.propagation, newName: !state, report: line => store.report(line), versionId: state?.versionId ?? (!claims.length && !deployed.owner ? uploaded?.versionId : undefined) });
    verifying = false;
    step = 'claim owner';
    if (typeof deployed.setupToken === 'string' && deployed.setupToken) addSecret(deployed.setupToken);
@@ -339,7 +352,7 @@ async function deployScoped(context) {
   if (ownerTargetFailure(error)) throw commandFailure(redaction.redact(ownerTargetFailure(error)));
   const unfinished = unfinishedPutBack(error, putBackAgain(options), again);
   if (unfinished) throw commandFailure(redaction.redact(unfinished));
-  const secrets = workersScopeMessage(error) ?? secretFailureMessage(error);
+  const secrets = workersScopeMessage(error, redaction.redact) ?? secretFailureMessage(error);
   if (secrets) throw commandFailure(secrets);
   if (options.dryRun && error.message === 'missing-input') throw new RerError('missing_input', `Dry run cannot read the target secret bindings without ${error.inputs.join(' and ')}. Set the Cloudflare credentials in the environment or an owned 0600 --env-file, then run the same command again.`, 3);
   if (['check browser entry pages', 'check the Business pairing'].includes(step) && error instanceof RerError) throw error;

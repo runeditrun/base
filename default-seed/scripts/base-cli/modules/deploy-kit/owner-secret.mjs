@@ -11,7 +11,10 @@ import { keepsMailGrant, uploadSecretCopy, verifySecretCopy, deploySecretCopy } 
 import { observedReadiness, readinessWindow } from './readiness-window.mjs';
 import { strandedFirstClaim, unverifiedFirstClaim } from './first-owner-claim.mjs';
 import { importDoor, importDoorValue } from './pairing-inputs.mjs';
+import { pairingProof, proofChange, proofMark, provenHeld } from './pairing-proof.mjs';
+import { BUSINESS_ACCESS } from '../business-access/setting.mjs';
 import { claimedOwnerEmail } from './owner-signin.mjs';
+import { servesPutBack } from './put-back-settings.mjs';
 
 /** Set (each `value` given) or remove Worker secrets of the owner's last deployment as one
  * new Worker version, then record that version in the state file, so the next deploy
@@ -27,7 +30,9 @@ import { claimedOwnerEmail } from './owner-signin.mjs';
  * re-PUTs the value before accepting its successor as proof of the rotation.
  * A removed declared secret is retired: later plans omit it until it is set again.
  * `pairing` checks a Business pairing before anything is written and finishes it on the live version: one that is applied
- * (pairing-move.mjs) or one that ends (pairing-end.mjs), whose plain changes have no value and take each setting off. */
+ * (pairing-move.mjs) or one that ends (pairing-end.mjs), whose plain changes have no value and take each setting off.
+ * Its `proof` is the secret that goes with it, if it has one: set or taken off on the same copy (pairing-proof.mjs), or left as it is
+ * where the link stays under another name (`keepsProof`, business-access.mjs), which `locks` keeps closed: the value of that secret. */
 export async function ownerSecret({api: provider, target, statePath, changes, pairing, expectedProvider, renewFirstClaim = false, automaticMail = false, fetch = globalThis.fetch, healthOptions = {}, settle = {}, windowMs = 30000, clock = () => performance.now(), sleep, signal, notice}) {
   const api = withSettledLists(withScopeHints(provider),{...settle,signal});
   // A delegated change (`write` and no value) is one secret someone else writes with one secret PUT, such as the Business
@@ -72,12 +77,16 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
       changes = [...changes, {binding:installerKeys, plain:true}];
       bindings = changes.map(change => change.binding);
     }
+    const proof = pairing && !pairing.keepsProof && proofChange(pairing.proof, live);
+    const locks = Boolean(pairing?.locks);
+    if (proof || locks) { changes = [...changes, ...(proof ? [proof] : []), ...(locks ? [{binding:BUSINESS_ACCESS, value:pairing.locks}] : [])]; bindings = changes.map(change => change.binding); }
+    const setsProof = proof?.value !== undefined;
     if (automaticMail && state.mailOff) throw new Error('explicit-mail-off');
     const path = `/workers/scripts/${target.worker}/secrets`;
     const names = secretNames(await api.request(path));
     assert(names, 'invalid-secret-list');
     // Public settings the live version and its record already hold need no new version.
-    const held = plain && changes.every(({binding,value}) => (value === undefined ? !live.version.resources.bindings.some(row => row.name === binding)
+    const held = plain && (!setsProof || provenHeld(proof.value, live, state)) && changes.every(({binding,value}) => setsProof && binding === pairingProof || locks && binding === BUSINESS_ACCESS && names.includes(binding) || (value === undefined ? !live.version.resources.bindings.some(row => row.name === binding)
       : live.version.resources.bindings.some(row => row.name === binding && row.type === 'plain_text' && row.text === value))
       && (!state.receipt.config || state.receipt.config.vars?.[binding] === value));
     // Removing secrets the Worker does not hold changes nothing; the rest of a removal still runs.
@@ -95,7 +104,8 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
       renewing = false;
     }
     if (!held) state.pendingSecret = {...(providerChange ? {mailOff:providerChange.value.trim() === 'none'} : {}), bindings, present, versionId:state.receipt.provider.versionId, names:names.filter(name => !bindings.includes(name)).sort(), ...(copy ? {copy:randomBytes(16).toString('hex')} : {}),
-      ...(plain ? {vars:Object.fromEntries(changes.filter(change => change.value !== undefined).map(change => [change.binding, change.value]))} : {})};
+      ...(setsProof ? {ownerProof:proofMark(proof.value)} : {}), ...(locks ? {locks} : {}),
+      ...(plain ? {vars:Object.fromEntries(changes.filter(change => change.plain && change.value !== undefined).map(change => [change.binding, change.value]))} : {})};
     // Kept until the move is finished: a pairing the tool never answered leaves nothing else to know it by.
     if (ends?.length) state.endingPairings = ends;
     if (door && !held) state.pendingSecret.importDoor = plain ? door.value : present ? 'secret_text' : names.includes(importDoor) ? door.publicDefault ?? 'absent' : currentDoor;
@@ -105,7 +115,7 @@ export async function ownerSecret({api: provider, target, statePath, changes, pa
     const put = () => delegated ? delegated() : api.request(path, {method:'PUT', body:{name:writes[0].binding, text:writes[0].value, type:'secret_text'}});
     try {
       if (copy) {
-        const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy});
+        const version = await uploadSecretCopy(api, target.worker, live, {changes:writes, marker:state.pendingSecret.copy, putBack:servesPutBack(state.receipt)});
         uploaded = true;
         copyWindow = readinessWindow({totalMs:windowMs, clock, sleep, signal}).begin();
         await verifySecretCopy(api, target.worker, version, live, writes, copyWindow);
