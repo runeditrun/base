@@ -84,16 +84,20 @@ export async function ownKeyFlow(r: Door) {
     const response = await r.post(keys, body, { cookie })
     return { status: response.status, body: await response.json() as any }
   }
-  const key = async (name: string, access: string, cookie?: string) => {
-    const made = await make({ name, access, days: 30 }, cookie)
-    assert.equal(made.status, 201, JSON.stringify(made.body))
+  const connections = new Set<string>()
+  const key = async (name: string, access: string, days = 30, cookie?: string) => {
+    const made = await make({ name, access, days }, cookie)
+    assert.equal(made.status, 201)
     // A second key does not take the place of the first in the agent's own settings.
-    const { claude_code, codex } = made.body.connect, connection = /\[mcp_servers\.([\w-]+)\]/.exec(codex)![1]!
-    assert.ok(claude_code.includes(` ${connection} ${r.c.origin}/mcp `) && !connections.has(connection), claude_code.split(' --header')[0])
+    const { address, claude_code, codex } = made.body.connect, connection = /\[mcp_servers\.([\w-]+)\]/.exec(codex)![1]!
+    assert.equal(address, `${r.c.origin}/mcp`)
+    assert.ok(!connections.has(connection))
+    assert.ok(codex.includes(`url = "${address}"`) && codex.includes(`Authorization = "Bearer ${made.body.key.token}"`))
+    assert.ok(!claude_code.includes(made.body.key.token), 'the pasted shell command must never contain the key')
+    assert.ok(claude_code.includes(JSON.stringify(address)) && claude_code.split('\n').some((line: string) => line.trim() === `claude mcp add-json --scope user ${connection} -`))
     connections.add(connection)
     return made.body.key as { id: string; agent: string; token: string; ends_at: string }
   }
-  const connections = new Set<string>()
   const list = async (token: string) => await r.tool('records.list', {}, { token }) as any
   const stateOf = async (id: string) => (await r.person(keys)).body.keys.find((item: any) => item.id === id)
   const stop = (agent: string) => r.person(`/agents/api/agents/${encodeURIComponent(agent)}/revoke`, {})
@@ -118,11 +122,9 @@ export async function ownKeyFlow(r: Door) {
   }
 
   // "Look only" sees and calls nothing that writes. The key is kept as a digest and never shown again.
-  const looker = await make({ name: 'Reader', access: 'look', days: 7 }), look = looker.body.key
+  const look = await key('Reader', 'look', 7)
   assert.match(look.token, /^rerk_[0-9a-f]{64}$/)
   assert.equal(Date.parse(look.ends_at), r.c.now + 7 * DAY)
-  assert.equal(looker.body.connect.address, `${r.c.origin}/mcp`)
-  assert.ok(looker.body.connect.claude_code.includes(look.token) && looker.body.connect.codex.includes(look.token))
   const saved = await r.db.prepare('SELECT * FROM agent_door_installer_grants WHERE id=?').bind(look.id).first() as { token_hash: string }
   assert.equal(saved.token_hash, createHash('sha256').update(look.token).digest('hex'))
   const offered = (await r.mcp('tools/list', {}, { token: look.token }) as any).result.tools
@@ -166,6 +168,7 @@ export async function ownKeyFlow(r: Door) {
   assert.deepEqual([seen.state, seen.access, seen.last_action.tool], ['active', 'work', 'synthetic.records.write'])
   assert.equal(Date.parse(seen.last_used_at), Math.floor(r.c.now / 60000) * 60000)
   const page = await (await r.fetch('/agents/keys', { headers: { cookie: r.c.person.cookie } })).text()
+  for (const connection of connections) assert.ok(page.includes(connection))
   for (const text of ['Reader', 'Worker', 'Look and work', `data-own-key="${work.id}"`, 'Send record: Sending outside the company: Ask first. Sensitive information: Allow']) assert.ok(page.includes(text), text)
   for (const token of [look.token, work.token]) assert.ok(!page.includes(token) && !JSON.stringify((await r.person(keys)).body).includes(token))
 
@@ -213,7 +216,7 @@ export async function ownKeyFlow(r: Door) {
 
   // A key ends with its maker's access, and access given back does not bring it back. Only an owner makes one.
   await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('own-key-owner',?,'Second Owner','owner','active',1,1)").bind(OWNER_2).run()
-  const cookie = await r.signIn(OWNER_2), second = await key('Theirs', 'look', cookie)
+  const cookie = await r.signIn(OWNER_2), second = await key('Theirs', 'look', 30, cookie)
   assert.equal((await list(second.token)).status, 200)
   await r.db.prepare("UPDATE oa_operators SET role='member' WHERE id='own-key-owner'").run()
   assert.equal((await list(second.token)).status, 401)

@@ -3743,6 +3743,11 @@ error. The reference app has it on. Without the option the door writes no checkp
 
 ## Let the owner's own agent in
 
+For Claude Code setup, refresh `own-key-connection.ts`, `own-keys.ts` and `own-keys-page.ts` together.
+This change needs no migration. A custom page should show `connect.claude_code` unchanged and let the owner
+copy `key.token` separately for the hidden prompt. Keep the entire creation response private. The Codex
+settings in it still contain the key. [Setup and removal](README.md#agent-door).
+
 An owner without a Business account makes a key on `/agents/keys`, gives it to an agent they run and stops it
 there. A seed takes it with one option on `createAgentDoor`:
 
