@@ -15,7 +15,7 @@ not know and may put the five back, but it keeps every secret, and `underAccessS
 |---|---|
 | `setting.mjs` | The variable and the secret: what rer writes and the tool reads |
 | `begin.ts` | Ends once what was given out before: passes, keys, grants, lasting yeses, waiting requests, and the app's sign-ins |
-| `limits.ts` | The Business's signed rules as a limit beside the owner's. They can only make them stricter |
+| `limits.ts` | The Business's signed rules as a limit beside the owner's. They can only make them stricter. A Stop or Pause that comes without them, to a tool that has not proved itself, leaves the last ones standing |
 | `gate.ts` | Every request of the Business: the few it still answers, `403 business_may_only_ask` for all others |
 | `asks.ts` | `GET /api/rer/asks` and `POST /api/rer/asks/answer` for the helper on the owner's computer (`ask-with-words` only) |
 | `team.ts`, `page.ts` | People can be removed or lowered, never added or raised. What the owner reads on Agents |
