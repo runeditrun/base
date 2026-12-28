@@ -28,6 +28,7 @@ export async function appendEvents<T = unknown>(rt: Runtime, drafts: Array<{ typ
   return marked
 }
 export async function eventVisible(rt: Runtime, principal: Principal, event: AgentEvent): Promise<boolean> {
+  // An erasure can leave the event and empty the record it points at. That record is not there for anybody.
   if (event.tombstone) return false
   const { person } = principal
   const resource = rt.options.resources?.find(resource => templateMatches(resource.uriTemplate, event.uri))
@@ -37,14 +38,13 @@ export async function eventVisible(rt: Runtime, principal: Principal, event: Age
   }
   if (event.uri.startsWith(`${rt.options.origin}/agents/approvals/`)) {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(event.uri.split('/').pop()).first<{ saved: string }>()
-    if (!row) return false
-    return canReadApproval(rt, person, JSON.parse(row.saved))
+    const saved = row && JSON.parse(row.saved)
+    return !!saved && !saved.tombstone && canReadApproval(rt, person, saved)
   }
   if (event.uri.startsWith(`${rt.options.origin}/agents/reviews/`)) {
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_reviews WHERE id=?').bind(event.uri.split('/').pop()).first<{ saved: string }>()
-    if (!row) return false
-    const saved = JSON.parse(row.saved)
-    return (await matchingRefs(rt, person, saved.principal.person.id, saved.reviewers)).length > 0
+    const saved = row && JSON.parse(row.saved)
+    return !!saved && !saved.tombstone && (await matchingRefs(rt, person, saved.principal.person.id, saved.reviewers)).length > 0
   }
   if (event.uri.startsWith(`${rt.options.origin}/agents/standing/`))
     return !!await rt.options.db.prepare('SELECT 1 FROM agent_door_standing_approvals WHERE id=? AND (native_owner=? OR ?)').bind(event.uri.split('/').pop(), person.id, businessRole(rt.options.people, person) === 'owner' ? 1 : 0).first()
