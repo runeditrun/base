@@ -4,7 +4,7 @@ import { retirementNotice } from './page-words.ts'
 import { approvalDoor, approvalQueue, DECLINE_REASON_LENGTH, undecidedBy, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
-import { askTerms, formAnswer, formShows, formWrites, restRules, unnamedRules, type FormAnswer } from './policy-form.ts'
+import { askTerms, firstPolicy, formAnswer, formShows, restRules, type FormAnswer } from './policy-form.ts'
 import { CATALOGUE, type ClassId } from './policy/catalogue.ts'
 import { SCHEMA } from './policy/document.ts'
 import { queueCursor, type Queue } from './queue.ts'
@@ -15,7 +15,7 @@ import { visibleJson } from './visible-text.ts'
 import { installerGrants } from './installer-grants.ts'
 import { isOwnKeyAgent, OWN_KEYS_PAGE } from './own-keys.ts'
 import { ownKeysPage } from './own-keys-page.ts'
-import { actionName, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, sendAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
+import { actionName, amountText, answers, answersOf, approvalScope, approvalStatus, approverNames, classHelp, className, decisionName, factsSentence, isIdentifier, knownReason, mayBeWords, measureText, moneyDisplay, notKept, policyAnswer, askingAnswers, standingOver, standingScope, shownLabel, withAsks, words, type MoneyDisplay } from './page-words.ts'
 import { recentActivity } from './activity.ts'
 import { activity, ACTIVITY_PAGE, activityPage } from './activity-page.ts'
 import { alongside, overtaken } from './waiting.ts'
@@ -85,13 +85,14 @@ function references(summary: ApprovalDisplaySummary | undefined): string {
   return ids.length ? `<div class="id"><dt>Record IDs</dt><dd>${ids.map(escape).join('<br>')}</dd></div>` : ''
 }
 
-/** The answers one question offers. A rule that names customer sends also ends the wait of the first of each kind, so
- * where a tool holds those, allowing sends is two answers. Without such a tool it is one, and it names nothing new. */
+/** What allowing says where the app still asks while no rule names this kind, or undefined where it asks nothing more. */
+const stillHeld = (rt: Runtime, cls: ClassId) => rt.options.companyPolicy?.unnamed?.[cls] ?? (cls === 'external' && offersStanding(rt) ? askingAnswers.unnamed : undefined)
+/** The answers one question offers. A rule that names a kind also ends what the app still asks about it, so there allowing
+ * is two answers. Elsewhere it is one: it stays unnamed until the owner changes it, and for customer sends also after. */
 function offeredAnswers(rt: Runtime, cls: ClassId, current?: FormAnswer): [FormAnswer, string][] {
-  const { autonomous, review, approval, blocked } = answers, rest: [FormAnswer, string][] = [['approval', approval], ['blocked', blocked]]
-  if (cls !== 'external') return [['autonomous', autonomous], ['review', review], ...rest]
-  return offersStanding(rt) ? [['unnamed', sendAnswers.unnamed], ['autonomous', sendAnswers.autonomous], ['review', sendAnswers.review], ...rest]
-    : [[current === 'autonomous' ? 'autonomous' : 'unnamed', autonomous], ['review', review], ...rest]
+  const { autonomous, review, approval, blocked } = answers, rest: [FormAnswer, string][] = [['approval', approval], ['blocked', blocked]], held = stillHeld(rt, cls)
+  if (held) return [['unnamed', held], ['autonomous', askingAnswers.autonomous], ['review', askingAnswers.review], ...rest]
+  return [[current === 'unnamed' || cls === 'external' && current !== 'autonomous' ? 'unnamed' : 'autonomous', autonomous], ['review', review], ...rest]
 }
 /** `now` is said where the saved policy does more than the answer alone tells. */
 const choice = (cls: ClassId, offered: [FormAnswer, string][], current?: FormAnswer, now?: string, warned = '') => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p>${now ? `<p class="meta" data-policy-now>Now: ${escape(now)}</p>` : ''}${warned}<select id="choice-${cls}" data-policy-class="${cls}" data-policy-was="${current ?? ''}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${offered.map(([value, label]) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
@@ -108,7 +109,10 @@ async function policyLines(rt: Runtime, state: PolicyState): Promise<Map<ClassId
   const agents = new Map(ids.length ? (await rt.options.db.prepare('SELECT id,name FROM agent_door_agents WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{ id: string; name: string }>()).results.map(agent => [agent.id, agent.name]) : [])
   const asks = await stillAsks(rt, state)
   return new Map(declaredClasses(rt).filter(cls => !missing.includes(cls)).map(cls => {
-    const answer = policyAnswer(document, cls, rt.options.seed, agents, answersOf(rt))
+    const plain = policyAnswer(document, cls, rt.options.seed, agents, answersOf(rt))
+    // A Business signs its policy whole, so there the app has no answer of its own.
+    const own = !rt.options.trust && plain === answers.autonomous && formAnswer(document, cls) === 'unnamed' ? rt.options.companyPolicy?.unnamed?.[cls] : undefined
+    const answer = own ?? plain
     return [cls, cls === 'external' ? withAsks(answer, asks) : answer]
   }))
 }
@@ -128,11 +132,11 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean, asks: boolean, l
   else if (owner && asks) content += openFromBusiness(rt, 'change these answers')
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
-    // An owner's own document keeps what no answer here changes: its ids, approvers, waits, reviewers and its rule for the rest.
-    const own = !defaults && !formWrites(draft, classes)
-    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" data-policy-unnamed="${escape(JSON.stringify(own ? restRules(draft, classes) : unnamedRules(classes)))}"${own ? ` data-policy-document="${escape(JSON.stringify(draft))}"` : ''} novalidate>${classes.map(cls => {
-      const answer = formAnswer(draft, cls), line = lines.get(cls), terms = own ? askTerms(draft.rules.find(rule => rule.class === cls) ?? draft.rules.find(rule => rule.class === '*')) : ''
-      const more = answer && line !== answers[answer === 'unnamed' ? 'autonomous' : answer] ? line : undefined
+    // A save keeps what no answer here changes: ids, approvers, waits, reviewers and the rule for the rest.
+    const held = defaults ? firstPolicy(draft, classes) : draft
+    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" data-policy-unnamed="${escape(JSON.stringify(restRules(held, classes)))}" data-policy-document="${escape(JSON.stringify(held))}" novalidate>${classes.map(cls => {
+      const answer = formAnswer(draft, cls), line = lines.get(cls), terms = askTerms(draft.rules.find(rule => rule.class === cls) ?? draft.rules.find(rule => rule.class === '*'))
+      const more = answer && line !== answers[answer === 'unnamed' ? 'autonomous' : answer] && line !== stillHeld(rt, cls) ? line : undefined
       return choice(cls, offeredAnswers(rt, cls, answer), answer, [more ?? (terms && line), terms].filter(Boolean).map(text => text!.replace(/\.$/, '')).join('. ') || undefined,
         sends && cls === 'external' ? sendsUnasked('If you let answers go') : '')
     }).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`

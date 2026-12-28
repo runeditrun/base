@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { press as pressSave, shownAnswers } from './policy-press.ts'
 import { runtime } from './runtime.mjs'
 
 const FIRST = 'synthetic.letters.first', REPLY = 'synthetic.letters.reply'
@@ -40,18 +41,13 @@ export async function checkStandingYes(paired: boolean) {
   // The form shows what holds before any policy is saved. A change to one answer leaves the first letter waiting, and allowing all is one answer.
   if (!paired) {
    await r.db.prepare('UPDATE agent_door_state SET local_document=NULL,local_revision=0 WHERE id=1').run()
-   const form = async () => {
-    const html = /<form [^>]*data-create-policy[\s\S]*?<\/form>/.exec(await page('/agents'))![0]
-    return { unnamed: JSON.parse(/data-policy-unnamed="([^"]*)"/.exec(html)![1]!.replaceAll('&quot;', '"')),
-     shown: Object.fromEntries([...html.matchAll(/data-policy-class="(\w+)"[\s\S]*?<\/select>/g)].map(([select, cls]) => [cls, /value="(\w+)" selected/.exec(select)?.[1]])) }
-   }
-   // What the page sends on Save: a named rule for each answer, and the form's own rules where customer sends stay unnamed.
+   const shows = async () => shownAnswers(await page('/agents'))
    const save = async (changed: Record<string, string>) => {
-    const { unnamed, shown } = await form(), all = { ...shown, ...changed }, named = Object.entries(all).filter(([, answer]) => answer !== 'unnamed')
-    await policy({ ...autonomousPolicy(), reviewers: ['role:owner'], rules: [...named.map(([cls, answer]) => ({ id: cls, class: cls, do: answer })), ...named.length < Object.keys(all).length ? unnamed : []] })
-    assert.deepEqual((await form()).shown, all)
+    const html = await page('/agents')
+    await policy(pressSave(html, changed))
+    assert.deepEqual(await shows(), { ...shownAnswers(html), ...changed })
    }
-   const { shown } = await form()
+   const shown = await shows()
    assert.equal(shown.external, 'unnamed')
    await save({ standard: 'review' })
    assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })

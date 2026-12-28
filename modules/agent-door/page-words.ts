@@ -12,8 +12,9 @@ const classLabels: Record<ClassId, string> = {
 export const answers: Record<Disposition, string> = { autonomous: 'Allow', review: 'Allow, then review', approval: 'Ask first', blocked: 'Block' }
 /** The words of the answer where it was chosen: a Business offers "Never do it", this app's own form "Block". */
 export const answersOf = (rt: Runtime): Record<Disposition, string> => rt.options.trust ? { ...answers, blocked: 'Never' } : answers
-/** The answers for customer sends in the owner's form, where the door also holds the first of each kind. */
-export const sendAnswers = { unnamed: 'Allow, but ask first for new kinds', autonomous: 'Allow all without asking', review: 'Allow all, then review' }
+/** The answers in the owner's form where the app still asks while no rule names the kind. `unnamed` is said so for customer
+ * sends, where the door holds the first of each kind. An app says its own (`companyPolicy.unnamed`). */
+export const askingAnswers = { unnamed: 'Allow, but ask first for new kinds', autonomous: 'Allow all without asking', review: 'Allow all, then review' }
 const decisions: Record<string, string> = { autonomous: 'Allowed', review: 'Allowed, to review', approval: 'Asked first', blocked: 'Blocked', unset: 'No policy yet', none: 'Not decided', owner: 'Done by the owner' }
 const reasons: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_unavailable: 'the Business policy expired',

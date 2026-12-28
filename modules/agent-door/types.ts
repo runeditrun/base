@@ -207,7 +207,12 @@ export interface AgentDoorOptions {
     verify(input: { kind: string; tool: string; args: Record<string, unknown>; principal: Principal; reference: string }): Promise<boolean>
   }
   /** Read-only native rule evaluation; may only restrict the class policy. */
-  companyPolicy?: { decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision> }
+  companyPolicy?: {
+    decide(input: CompanyPolicyInput, ctx: CompanyPolicyContext): CompanyPolicyDecision | Promise<CompanyPolicyDecision>
+    /** Kinds of action where `decide` still asks while no rule of the owner's names them, each as the owner reads that answer:
+     * "Allow, but ask first for prices". The policy form then offers it beside "Allow all without asking". */
+    unnamed?: Partial<Record<ClassId, string>>
+  }
   currentScopes?(principal: Principal): Promise<string[]>
   /** Whether the Business enters this tool or only asks (modules/business-access). Leave it out in an app without that gate. */
   businessAccess?: 'enter' | 'ask' | 'ask-with-words'

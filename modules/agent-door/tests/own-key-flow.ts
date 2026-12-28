@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { validateOwnKeys } from '../own-keys.ts'
 import type { Runtime } from '../types.ts'
+import { press, shownAnswers } from './policy-press.ts'
 import type { runtime } from './runtime.mjs'
 
 type Door = Awaited<ReturnType<typeof runtime>>
@@ -18,16 +19,20 @@ async function ownPolicyForm(r: Door, classes: string[]) {
     return (await r.person('/agents/api/policy')).body as { document: { rules: Rule[] }; revision: number }
   }
   const page = async () => await (await r.fetch('/agents', { headers: { cookie: r.c.person.cookie } })).text()
-  const plain = (text: string) => text.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-  // The page's own script, given the choices of the page as the owner left them.
-  const press = (html: string, chosen: Record<string, string>) => {
-    const script = html.slice(html.indexOf('function changedPolicy'), html.indexOf("document.addEventListener('change'"))
-    const selects = [...html.matchAll(/data-policy-class="(\w+)" data-policy-was="(\w*)"/g)].map(([, policyClass, policyWas]) => ({ dataset: { policyClass, policyWas }, value: chosen[policyClass!] ?? policyWas }))
-    const attribute = (name: string) => plain(new RegExp(`data-policy-${name}="([^"]*)"`).exec(html)![1]!)
-    const ruleOf = (select: (typeof selects)[number]) => select.value === 'approval' ? ask(select.dataset.policyClass!, select.dataset.policyClass!) : { id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value }
-    return new Function('form', 'selects', 'ruleOf', script + 'return changedPolicy(form, selects, ruleOf)')({ dataset: { policyDocument: attribute('document'), policyUnnamed: attribute('unnamed') } }, selects, ruleOf)
-  }
   const said = (html: string, cls: string) => new RegExp(`data-policy-question="${cls}".*?</select>`, 's').exec(html)![0]
+
+  // The first save. A rule that names a kind and allows it is the owner's yes, so an answer nobody changed never becomes one.
+  await r.db.prepare('UPDATE agent_door_state SET local_document=NULL,local_revision=0 WHERE id=1').run()
+  const start = await page()
+  assert.deepEqual(shownAnswers(start), Object.fromEntries(classes.map(cls => [cls, 'unnamed'])))
+  const only = press(start, { standard: 'approval' })
+  assert.deepEqual(only.rules.filter((rule: Rule) => classes.includes(rule.class)), [ask('standard', 'standard')])
+  // Where the app still asks, allowing all is an answer of its own, and the owner can go back.
+  assert.match(said(start, 'sensitive'), /value="unnamed" selected>Allow, but ask first for tax forms</)
+  await save(only)
+  await save(press(await page(), { sensitive: 'autonomous' }))
+  assert.deepEqual([shownAnswers(await page()).sensitive, shownAnswers(await page()).access], ['autonomous', 'unnamed'])
+  assert.deepEqual((await save(press(await page(), { sensitive: 'unnamed' }))).document.rules.filter(rule => classes.includes(rule.class)), [ask('standard', 'standard')])
 
   // Own names, an own approver and wait, no reviewers: the choices are there, and a save that changes nothing changes nothing.
   const own = { ...all, rules: [ask('everyday', 'standard', { approver: ['sponsor', 'role:owner'], wait: 'P7D' }), ...classes.slice(1).map((cls, i) => ask('rule-' + i, cls))] }

@@ -186,7 +186,7 @@ export default {
     if (mode === 'rejecting') Reflect.set(people, 'businessStopped', async () => { throw new Error('unreadable stop') })
     if (retainedMember) people.businessMember = async () => retainedMember
     const door = createAgentDoor({ seed: config.seed, name: 'Synthetic Base', specialist: 'operations', origin: config.origin, db: env.DB, trust: JSON.parse(env.TRUST), now,
-      companyPolicy: config.companyPolicy ? { async decide(input, ctx) {
+      companyPolicy: config.companyPolicy ? { unnamed: config.companyPolicy.unnamed, async decide(input, ctx) {
         if (!Object.isFrozen(input) || !Object.isFrozen(input.args) || !Object.isFrozen(input.classes[0].facts) || !Object.isFrozen(input.policy) || !Object.isFrozen(ctx) || !Object.isFrozen(ctx.person) || !Object.isFrozen(ctx.scopes) || 'emit' in ctx || 'approvers' in ctx || 'idempotency_key' in input.args || !ctx.person.active) throw new Error('invalid native policy context')
         const row = await env.DB.prepare('SELECT answer FROM test_company_policy WHERE tool=?').bind(input.tool).first<{ answer: string }>()
         if (row?.answer === 'throw') throw new Error('private native diagnostic')

@@ -129,7 +129,7 @@ test('the installing agent grants itself a declared job under install authority;
 })
 
 test('without a deployer key ring the installer door is dark, and the owner lets an agent in with a key of their own', async t => {
-  const r = await runtime({ paired: false, ownKeys: true, personProof: true })
+  const r = await runtime({ paired: false, ownKeys: true, personProof: true, companyPolicy: { unnamed: { sensitive: 'Allow, but ask first for tax forms' } } })
   t.after(() => r.close())
   const response = await r.fetch('/api/rer/agent-grants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: 'x.y.z' }) })
   assert.equal(response.status, 404)

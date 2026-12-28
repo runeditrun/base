@@ -192,6 +192,14 @@ point says so.
   need the document editor, and the page says so. Take `policy-form.ts`,
   `pages.ts` and `page-style.ts` together: the script merges into the
   document that the page carries.
+- The first save changes only what the owner changed too. Before, it wrote a rule
+  for every kind of action, and a rule that names a kind and allows it reads as
+  the owner's yes. An app whose `companyPolicy` holds something until a rule
+  names it lost that hold when the owner changed another answer. Rules saved
+  that way stay: nothing in them tells a yes from an answer nobody touched. If
+  your hook reads rules like that, say [what it still asks](#declare-a-native-company-policy-decision)
+  in `companyPolicy.unnamed`, and ask owners who saved the form before to look at
+  that answer once.
 - What no yes can carry out leaves the waiting list. Reading the list or a
   request closes, with its reason, what a stopped agent left waiting and an
   older request whose item a later one has changed since. After Stop one sentence
@@ -981,6 +989,21 @@ native rule and its revision. Unknown or malformed answers refuse with
 `company_policy_invalid`; a thrown hook refuses with
 `company_policy_unavailable`. No hook error text is returned or audited.
 Class policy that is unset or blocked stops the call before this hook.
+
+Some hooks hold an action until a rule of the owner's names its class, as Glove
+does for prices an agent approves. `policy.classes[].rule` is the id of the rule
+that decided; look up its `class` in the saved document. `*` names nothing. The
+owner's form keeps an answer nobody changed under `*`. Say in
+`companyPolicy.unnamed` what is still asked, by class and in the owner's words:
+
+```ts
+companyPolicy: { decide, unnamed: { commitment: 'Allow, but ask first for prices' } }
+```
+
+The form then shows that answer and offers "Allow all without asking" beside it,
+which writes the rule. An owner can go back to the first. Without `unnamed` the
+form says "Allow" for both, and only a changed answer writes a rule. The words
+change no decision. They are not shown where a Business manages the policy.
 
 MCP, integration aliases and embedded calls share this evaluation before
 execution, including completed retries. Held calls return the existing

@@ -75,7 +75,7 @@ function policyChoices(form) {
   if (paid && paid.value === 'yes') { const editor = document.querySelector('[data-policy-editor]'); if (editor) editor.open = true; }
   return first || (message ? paid || form.querySelector('input[name="paidAI"]') : null);
 }
-// The owner's own policy document with only the changed answers changed.
+// The policy the page carries, with only the changed answers changed.
 function changedPolicy(form, selects, ruleOf) {
   const held = JSON.parse(form.dataset.policyDocument), changed = selects.filter(select => select.value !== select.dataset.policyWas);
   let rules = held.rules.map(rule => {
@@ -89,9 +89,10 @@ function changedPolicy(form, selects, ruleOf) {
     rules.push({...rule, id});
   };
   changed.filter(select => select.value !== 'unnamed').forEach(select => add(ruleOf(select)));
-  if (changed.some(select => select.value === 'unnamed')) {
-    rules = rules.filter(rule => rule.class !== 'external' && rule.class !== '*');
-    JSON.parse(form.dataset.policyUnnamed).forEach(add);
+  const unnamed = changed.filter(select => select.value === 'unnamed').map(select => select.dataset.policyClass);
+  if (unnamed.length) {
+    rules = rules.filter(rule => rule.class !== '*' && !unnamed.includes(rule.class));
+    JSON.parse(form.dataset.policyUnnamed).filter(rule => !unnamed.includes(rule.class)).forEach(add);
   }
   const asksReviewer = rules.some(rule => rule.do === 'review') && !(held.reviewers || []).length;
   return {...held, rules, ...(asksReviewer ? ${JSON.stringify({ reviewers: formPolicy.rest.reviewers })} : {})};
@@ -151,11 +152,9 @@ document.addEventListener('submit', async event => {
     if (form.elements.namedItem('stop')) body.stop = form.elements.namedItem('stop').value;
     if (form.elements.namedItem('paused')) body.paused = form.elements.namedItem('paused').value === 'true';
     if (form.hasAttribute('data-create-policy')) {
-      const selects = Array.from(form.querySelectorAll('[data-policy-class]')), named = selects.filter(select => select.value !== 'unnamed');
+      const selects = Array.from(form.querySelectorAll('[data-policy-class]'));
       const ruleOf = select => ({id: select.dataset.policyClass, class: select.dataset.policyClass, do: select.value, ...(select.value === 'approval' ? ${JSON.stringify(formPolicy.asksFirst)} : {})});
-      const rules = named.map(ruleOf);
-      if (named.length < selects.length) rules.push(...JSON.parse(form.dataset.policyUnnamed));
-      body.document = form.dataset.policyDocument ? changedPolicy(form, selects, ruleOf) : {schema:'rer-agent-policy/1', catalogue:'rer-agent-classes/1', rules, ...${JSON.stringify(formPolicy.rest)}};
+      body.document = changedPolicy(form, selects, ruleOf);
     }
     const editor = form.elements.namedItem('document');
     if (editor) {
