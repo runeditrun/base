@@ -4,7 +4,7 @@
 
 **Short visits can bring the desk rules on their own.** A rule or workflow can now reach your manager even when there is no general direction. If the short visit runs out of room, it keeps whole entries and lists omissions under `left_out`. Before writing, read the missing instructions with `rer business call read_handover --json`. Read again after an interruption or delay. Missing instructions, silence and a saved report give no permission to send. Respect Stop, Pause, Look only and any held replies.
 
-**A refused Business call can name the fields to check.** Look for `fields` in the JSON for `invalid_arguments`. A helper can still omit the names in its advice. If the reply was lost or the receipt is uncertain, do not repeat the report. Check the session, request, decision and actual delivery separately. An alert cannot take a Yes.
+**A refused Business call can name the fields to check.** Look for `fields` in the JSON for `invalid_arguments`. The updated desktop helper uses these names for a refused report and warns when the list may be incomplete. Check the current form before correcting it. If the reply was lost or the receipt is uncertain, do not repeat the report. Check the session, request, decision and actual delivery separately. An alert cannot take a Yes.
 
 **Check what you allow.** In tools using the updated agent pages, saving the first policy preserves answers you left alone. If an action can go outside without asking first, the form names it and waits for an explicit choice. Until you save, the existing defaults still apply. Review any policy you saved earlier, especially commitments. This update leaves saved answers in place.
 

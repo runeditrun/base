@@ -743,7 +743,10 @@ For an `invalid_arguments` reply, `rer business call … --json` can include
 `fields`, a list of field names such as `words` and `need.about`. The same
 names appear in the refusal on the Business MCP bridge. The list can be
 partial or absent. Check the tool's current form for the meaning of each
-field. The desktop helper can still give a general error without these names.
+field. The updated desktop helper uses these names when a desk report is
+refused. It can warn that there may be other problems. Only correct and
+submit the report once more if the Business clearly refused the arguments
+and saved nothing. Respect Pause, Stop, withdrawals and access limits.
 Keep the report private. A field name alone says nothing about whether the
 report was saved, a decision was made or a message was delivered.
 
@@ -757,6 +760,11 @@ the current reservation in `rer business call read_handover --json` or use
 then read `rer business installation status ID --json`. An empty first read can
 miss a delayed attachment. If the facts are missing, stale or ambiguous, keep
 the outcome unknown and ask whoever can check the authoritative state.
+
+For a desk report, check the session and request in
+`rer business call read_handover --json`. A missing entry does not mean
+the report was lost. Never repeat a report with an unknown receipt, even
+if the read fails or the list is empty.
 
 For `business call` and the named verbs, exit 69 means a transport failure.
 Check connectivity and sandbox access. Exit 1 covers both explicit refusals
