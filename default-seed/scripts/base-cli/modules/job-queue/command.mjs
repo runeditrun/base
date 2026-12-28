@@ -1,13 +1,30 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { constants } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { stopGroup } from './processes.mjs';
+import { signalGroup, stopGroup } from './processes.mjs';
 import { socketPath } from './socket-path.mjs';
 import { supervisorStartup } from './startup.mjs';
 
 export function signalExit(signal) { return 128 + (constants.signals[signal] ?? 1); }
+
+// On Darwin the supervisor can kill its group at the same grace deadline
+// as the caller. Until Node reaps it, killpg can return EPERM and a sandbox
+// can refuse ps. Its exit alone says nothing about surviving descendants.
+// After SIGKILL, accept only ESRCH from a probe of the entire group.
+async function groupGoneAfterReap(child) {
+  if (process.platform !== 'darwin') return false;
+  try {
+    if (child.exitCode === null && child.signalCode === null)
+      await once(child, 'exit', { signal: AbortSignal.timeout(1000) });
+    return child.signalCode === 'SIGKILL' && !signalGroup(child.pid, 0);
+  } catch (error) {
+    if (error.code === 'ABORT_ERR' || error.code === 'EPERM') return false;
+    throw error;
+  }
+}
 
 export async function execute(command, job, config, adopt, signal, onStarted, options = {}) {
   const nonce = randomUUID(), socket = socketPath(`rer-job-supervisor-${nonce}`);
@@ -71,7 +88,7 @@ export async function execute(command, job, config, adopt, signal, onStarted, op
       }
       try { await options.cleanup?.(child,outcome); }
       finally {
-        if (owner && !await stopGroup(owner, config.killGraceMs, () => !ended()))
+        if (owner && !await stopGroup(owner, config.killGraceMs, () => !ended()) && !await groupGoneAfterReap(child))
           throw Error('Could not confirm custody of the remaining job process group');
       }
       // Its group is stopped; output still arriving on a dead supervisor's pipes

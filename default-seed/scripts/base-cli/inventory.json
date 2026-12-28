@@ -4887,7 +4887,7 @@
     },
     "modules/job-queue/command.mjs": {
       "source": "modules/job-queue/command.mjs",
-      "sha256": "8462c0790211165a9e4ad4fd3c23670d61487c782bac730043d1842977fccf66"
+      "sha256": "b6493a2a63749db4cdebbf0ac1f868c34541d406ad4779055d88b072672dae61"
     },
     "modules/job-queue/config.mjs": {
       "source": "modules/job-queue/config.mjs",
