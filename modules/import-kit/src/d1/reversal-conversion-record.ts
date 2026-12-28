@@ -8,7 +8,7 @@ export async function loadConversion(raw: any, context: D1ImportContext): Promis
   const row = await context.storage.database.prepare('SELECT record_json FROM ik_d1_policy_conversions WHERE job_id=?').bind(raw.id).first();
   let record: D1ReversalPolicyConversion;
   try { record = JSON.parse(row?.record_json); } catch { throw new Error('IMPORT_CONVERSION_INTEGRITY'); }
-  if (sha256(canonicalJson(record)) !== raw.reversal_conversion_hash || record.jobId !== raw.id || record.from !== 'strict' || record.to !== 'preserve-conflicts' || raw.reversal_policy !== record.to || !['completed','undoing'].includes(record.state) || !Number.isSafeInteger(record.fence) || record.fence < 0 || !Number.isSafeInteger(record.previouslyReversed) || record.previouslyReversed < 0 || record.policyHash !== sha256(canonicalJson([raw.id, record.jobFingerprint, record.to, 'reversal-policy-v1']))) throw new Error('IMPORT_CONVERSION_INTEGRITY');
+  if (sha256(canonicalJson(record)) !== raw.reversal_conversion_hash || record.jobId !== raw.id || record.from !== 'strict' || record.to !== 'preserve-conflicts' || raw.reversal_policy !== record.to || !['completed','undoing','rolling_back'].includes(record.state) || !Number.isSafeInteger(record.fence) || record.fence < 0 || !Number.isSafeInteger(record.previouslyReversed) || record.previouslyReversed < 0 || record.policyHash !== sha256(canonicalJson([raw.id, record.jobFingerprint, record.to, 'reversal-policy-v1']))) throw new Error('IMPORT_CONVERSION_INTEGRITY');
   return record;
 }
 

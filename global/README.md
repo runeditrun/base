@@ -614,7 +614,9 @@ Preview the completed or undoing job with its current authorized context, review
 the dispositions, then pass that preview's `reviewedFingerprint` to
 `convertD1ReversalPolicy(jobId, context, { to: 'preserve-conflicts',
 reviewedFingerprint })`. Preview is read-only. Conversion requires current undo
-authority and preserves custody; repeated conversion refuses. Native adapters must
+authority and preserves custody; repeated conversion refuses. For a rollback that
+already started, pass `action: 'rollback'` to both calls; they then require current
+rollback authority. Native adapters must
 supply the complete dependency observations and guards described in the packaged
 `modules/import-kit/src/d1/README.md`. Use `readD1ImportUndoReport().outcome` for the
 later result (`undone` or `compensated`). This entry first ships in a supplying

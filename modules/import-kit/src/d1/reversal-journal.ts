@@ -10,7 +10,10 @@ export function validateReversalJournal(job: ImportJob, batches: any[], applyFen
     if (conversion.fence !== applyFence) throw new Error('IMPORT_JOURNAL_MISMATCH');
     expectedFence++;
   }
-  let crossed = conversion?.state !== 'undoing';
+  // A reversal converted midway can only go on in the direction it had.
+  const midway = conversion && conversion.state !== 'completed';
+  if (midway && conversion.state !== (action === 'undo' ? 'undoing' : 'rolling_back')) throw new Error('IMPORT_JOURNAL_MISMATCH');
+  let crossed = !midway;
   const crossConversion = () => {
     if (!crossed && conversion!.fence === expectedFence) { expectedFence++; crossed = true; }
   };

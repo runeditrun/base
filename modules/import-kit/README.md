@@ -540,14 +540,15 @@ before updating a deployed D1 schema or adapter.
 
 Existing strict D1 jobs switch policy only through the public reviewed
 `previewD1PreservedUndo` / `convertD1ReversalPolicy` flow. Eligible jobs are
-`completed` or `undoing`; conversion checks current undo authority, the job's
+`completed` or `undoing`, and `rolling_back` when both calls name
+`action: 'rollback'`; conversion checks current authority for that action, the job's
 binding and the exact reviewed snapshot, then atomically appends its conversion
 record and journal evidence with the new policy binding. It leaves provenance,
 originals, claims and history unchanged. See the
 [conversion decision table and migration requirements](./src/d1/README.md#reviewed-conversion-of-existing-strict-jobs).
 Use `readD1ImportUndoReport().outcome` (`pending`, `undone` or `compensated`) for
-the product result: the engine's terminal `job.state` remains `undone`, including
-compensated work.
+the product result: the engine's terminal `job.state` remains `undone` or
+`rolled_back`, including compensated work.
 
 Historically, rer 0.2.77 lacked these APIs. Adoption through the package requires
 a pinned supplying release, `@runeditrun/rer/modules/import-kit/d1`, the additive

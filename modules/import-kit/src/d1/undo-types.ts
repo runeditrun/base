@@ -2,6 +2,10 @@ import type { Json, TargetRow, ImportJob } from '../types.ts';
 import type { D1Database, D1Sql, D1ProvenanceRow } from './types.ts';
 
 export type D1ReversalPolicy = 'strict' | 'preserve-conflicts';
+/** Which reversal a review is for, and so whose authority it needs. `undo`
+ * covers a completed import or its started undo; `rollback` only a rollback
+ * that already started. It must be named: a job's state never selects it. */
+export interface D1ReversalReview { action?: 'undo' | 'rollback' }
 export interface D1UndoEntity { table: string; recordId: string; field?: string; targetId?: string }
 export interface D1UndoEffect {
   provenance: D1ProvenanceRow;
@@ -94,7 +98,7 @@ export interface D1ReversalPolicyConversion {
   jobFingerprint: string;
   from: 'strict';
   to: 'preserve-conflicts';
-  state: 'completed' | 'undoing';
+  state: 'completed' | 'undoing' | 'rolling_back';
   fence: number;
   actorDigest: string;
   recordedAt: string;

@@ -975,28 +975,56 @@ job binding. It executes SELECT-only SQL and checks the complete native and
 dependency snapshot supplied by `targets.preparePreservedUndo`, including its
 guards. It does not change policy, start reversal or store an approval.
 
-`convertD1ReversalPolicy` accepts only a strict job in `completed` or `undoing`
-state, including one stopped by `NATIVE_EDIT_CONFLICT`. It requires the same
-current undo authority and binding as an undo, and the exact
+A rollback of a partly applied import that already started is reviewed the same
+way when both calls name it with `action: 'rollback'`:
+
+```ts
+const rollback = { action: 'rollback' } as const;
+const preview = await previewD1PreservedUndo(jobId, context, rollback);
+await convertD1ReversalPolicy(jobId, context, {
+  ...rollback,
+  to: 'preserve-conflicts',
+  reviewedFingerprint: preview.reviewedFingerprint,
+});
+await resumeD1Import(jobId, context); // until its state is rolled_back
+```
+
+Every check, and every step of the conversion, then needs current `rollback`
+authority; `undo` authority does not stand in for it. The named action must fit
+the job: `undo`, the default, takes `completed` and `undoing`, and `rollback`
+takes only `rolling_back`. Any other pairing refuses with the `state` reason, so
+a caller never converts a rollback by accident. The review covers the applied
+part of the import. Its checkpoint, its apply batches and every earlier rollback
+batch must form one unbroken journal up to the job's fence. The conversion takes
+the next fence, and the rollback goes on from there in its own direction.
+A policy change does not finish the job: it stays `rolling_back` until the rest
+is taken back or kept, so a product rule that waits for unfinished imports holds.
+
+`convertD1ReversalPolicy` accepts only a strict job in `completed`, `undoing` or,
+for a named rollback, `rolling_back` state, including one stopped by
+`NATIVE_EDIT_CONFLICT`. It requires the same current authority and binding as
+that undo or rollback, and the exact
 `reviewedFingerprint` returned for the reviewed snapshot. Conversion atomically
 commits the new policy and its binding, an append-only conversion journal record
 with the policy hash, and baseline report dispositions for effects already
-reversed by strict undo. It does not repeat those native reversals or rewrite
+reversed by strict undo or rollback. It does not repeat those native reversals or rewrite
 provenance, originals, source claims or history. Refusal leaves no partial
 conversion state; there is no automatic policy switch or silent re-conversion.
 An earlier strict reversal must still have its exact restored before-image or
 absence. A recreated or superseding target makes that baseline unfenceable;
 conversion refuses rather than misreporting retained later work as reversed.
+If a later import brought that record back, undo the later import first.
 
 | Job or review condition | Conversion result |
 | --- | --- |
 | Strict `completed` or `undoing`, current undo authority and binding, exact reviewed snapshot, complete fenceable adapter observations | Converts atomically to `preserve-conflicts`. |
+| Strict `rolling_back` with `action: 'rollback'`, current rollback authority and binding, the same review and observations | Converts atomically to `preserve-conflicts`. |
 | Already converted | `IMPORT_CONVERSION_ALREADY_CONVERTED`; no new conversion. |
-| Any other state or an ineligible policy | `IMPORT_CONVERSION_UNAVAILABLE`, with the state/policy reason. |
+| Any other state, an action that does not fit the state, or an ineligible policy | `IMPORT_CONVERSION_UNAVAILABLE`, with the state, action or policy reason. |
 | Superseded job | `IMPORT_CONVERSION_UNAVAILABLE`, with the superseded reason. |
 | Missing or incomplete adapter guards, an unfenceable later reversal, or a conversion that would release predecessor history | `IMPORT_CONVERSION_UNAVAILABLE`, with the unfenceable reason. |
 | The reviewed fingerprint no longer matches the complete snapshot | `IMPORT_CONVERSION_REVIEW_CHANGED`; obtain and review a fresh preview. |
-| Missing or revoked undo authority, or a different job binding | The ordinary authorization/binding refusal; conversion grants no additional authority. |
+| Missing or revoked authority for the named action, or a different job binding | The ordinary authorization/binding refusal; conversion grants no additional authority. |
 
 Conversion-specific refusals are typed `D1ReversalPolicyConversionError`; inspect
 its `code` and the reason distinguishing state, superseded and unfenceable jobs.
@@ -1012,7 +1040,7 @@ approval contract.
 
 `readD1ImportUndoReport(jobId, context)` exposes optional `conversion` evidence
 and an `outcome` of `pending`, `undone` or `compensated`. The engine checkpoint
-still ends at `job.state === 'undone'`. Consumers must use the report's `outcome`
+still ends at `job.state === 'undone'`, or `'rolled_back'` after a rollback. Consumers must use the report's `outcome`
 for the product result and must never present `compensated` as `undone`.
 
 Existing installations must apply `d1ReversalPolicyConversionSchema` after the
@@ -1023,6 +1051,10 @@ Existing plan/apply/read/undo calls continue to work on that earlier schema;
 the new conversion and preview operations refuse with the `schema` reason until
 their additive migration is installed. Updating kit source does not silently
 adopt conversion or require an edit to an existing seed migration.
+
+Converting a rollback needs no further migration. Kit source without it refuses
+a job converted this way with `IMPORT_CONVERSION_INTEGRITY` and changes nothing,
+so do not go back to such source once a rollback was converted.
 
 Historically, rer 0.2.77 lacked this API. A seed adopts a reviewed vendored Base
 revision containing the capability, or a pinned rer release that supplies it,
