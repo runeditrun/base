@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.286
+
+**Short visits can bring the desk rules on their own.** A rule or workflow can now reach your manager even when there is no general direction. If the short visit runs out of room, it keeps whole entries and lists omissions under `left_out`. Before writing, read the missing instructions with `rer business call read_handover --json`. Read again after an interruption or delay. Missing instructions, silence and a saved report give no permission to send. Respect Stop, Pause, Look only and any held replies.
+
+**A refused Business call can name the fields to check.** Look for `fields` in the JSON for `invalid_arguments`. A helper can still omit the names in its advice. If the reply was lost or the receipt is uncertain, do not repeat the report. Check the session, request, decision and actual delivery separately. An alert cannot take a Yes.
+
+**Check what you allow.** In tools using the updated agent pages, saving the first policy preserves answers you left alone. If an action can go outside without asking first, the form names it and waits for an explicit choice. Until you save, the existing defaults still apply. Review any policy you saved earlier, especially commitments. This update leaves saved answers in place.
+
+- If you leave while saving several approvals, the browser warns you. On return, check which answers were recorded and which requests still wait. After an interrupted Yes, a tool can check the outcome after a minute. A request where nothing happened can come back for a fresh choice. An uncertain action stays closed to another Yes. In an ask-only tool the check may wait for a visit to that tool.
+- Taking back a lasting Yes prevents an earlier approval from putting it back. A send already under way can still leave. Check the tool and the sending service before acting. A Stop or Pause that arrives without its policy document keeps the previous limits when it names a revision.
+- Owners and editors can see who decides another person's request without seeing its contents. Similar requests show distinguishing details. An amount appears before the figure the policy compares.
+
+**Imports and recovery.** An undo can explain what blocked it. A stopped rollback can be reviewed and finished while keeping records still in use. A tool can erase someone from stored imports and keep undo available. Archive comparisons now protect more namesakes and refuse an older file rewritten under the same name after a redaction. A single shared lowercase word can still look like a status. Ordinary deletions may also be excluded.
+
+Keep both ends stopped and the original intact. Restore only the latest verified backup made after all erasures, corrections and restrictions, by itself in an empty, isolated destination for human review. A journal can miss messages, restrictions and audit history even on success. Keep combined copies out of operation. Check the data before first use, after isolated startup and after restart.
+
+**Other changes.** If the company name cannot be read, sign-in mail through the tool's own provider can still use its configured sender. A new owner deployment can omit an explicitly optional bucket when the account has no R2. Existing buckets stay required. Business installations still need R2. A run site with a declared domain can now get a generated XML sitemap from `rer build --site`. A site's own sitemap takes precedence.
+
+**For tool maintainers.** Refresh the agent door, Business access, import, portability, erasure, mail, operator auth, D1 transport and deploy modules together. No new migration is required. Give writes a `reconcile` check, report possible effects as uncertain, call `expireReplayCalls` during cleanup and say whether each outside event still waits. Event times use UTC. Review `companyPolicy.unnamed`, the optional `recordPage` and `undoRefused` hooks, and your own `mail.server.mjs`. Use `retireD1ImportCustody` with `related.rewrite` for imported records. Direct edits can prevent a later undo.
+
+**Desktop and return.** Keep existing access. An approved desktop update uses the Business Connect command in the owner's window between sessions. Verify the helper, folder, agent and next appointment. Cover the original deadline and explicitly rebook any slipped visit. A booking cannot guarantee that a visit took place.
+
+Returning the CLI with `npx -y @runeditrun/rer@0.2.285 cli install` leaves the desktop helper, deployed tools and prior access in place. Check `rer --version` and `rer cli status --json`. The earlier helper can omit desk instructions and its installer cannot adopt newer settings. A helper return needs separate approval. Preserve the folder and records, reconcile pending work and cover appointments first. Prefer a forward correction. Older tools lose these protections. An older rer refuses the optional bucket declaration, and an earlier import kit cannot reverse a rollback finished under the new policy.
+
 ## 0.2.285
 
 **A restored tool keeps your changes on first start.** Previously a tool could apply the original company answers again. For example, a deleted booking service could return and a draft could become public. In tools that use the updated first-run module, a completed import now prevents that setup from running again, even for an empty backup. New installations still get their starting content.

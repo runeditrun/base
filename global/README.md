@@ -737,6 +737,16 @@ is unconfirmed, check the Business and its profile before drawing conclusions.
 Do not repeat the request. This command does not pair the computer or use
 its stored device credential.
 
+## When Business rejects arguments
+
+For an `invalid_arguments` reply, `rer business call … --json` can include
+`fields`, a list of field names such as `words` and `need.about`. The same
+names appear in the refusal on the Business MCP bridge. The list can be
+partial or absent. Check the tool's current form for the meaning of each
+field. The desktop helper can still give a general error without these names.
+Keep the report private. A field name alone says nothing about whether the
+report was saved, a decision was made or a message was delivered.
+
 ## When a Business reply is missing
 
 An operation with an unknown outcome may have taken effect. **Do not repeat
