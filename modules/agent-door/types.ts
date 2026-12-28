@@ -227,6 +227,9 @@ export interface AgentDoorOptions {
   /** What else of this app ends or changes when its owner lets the Business only ask: the sentence its page gives as `alsoEnds`. Anybody can
    * read it, and `rer deploy --business` prints it when it has made that choice. */
   businessAccessEnds?: string
+  /** The address of the page in this app that shows a record (`ToolDefinition.target`), or null where there is none or this person may not
+   * open it. An owner or editor who may not read a request finds what it is about there. Without it their link opens the app. */
+  recordPage?(target: NativeTarget, person: Person): string | null | Promise<string | null>
   /** A section of the app's own on Agents, for its owner. */
   ownerSection?(): string | Promise<string>
   /** For an app that runs AI by itself: one plain sentence on what Pause and Stop mean for it, or null where none is set up. It stands

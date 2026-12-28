@@ -21,6 +21,7 @@ import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
+import { itemName } from './item-names.ts'
 import { waitingNotice } from './request-reads.ts'
 import { BUSINESS_REQUEST_TOOL, businessRequest, carried, type BusinessRequest } from './business-today.ts'
 import { arrival, EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Arrival, type Returned, type StandingKind, type Yes } from './standing.ts'
@@ -173,12 +174,17 @@ export async function approvalWaits(rt: Runtime, { approval, person }: { approva
   const asked = await rt.options.people.person(person)
   return !!asked?.active && await canReadApproval(rt, asked, JSON.parse(row!.saved)) && await undecidedBy(rt, asked, item)
 }
+/** `hidden` holds the requests of the same window that this person may not read. Only a page that may say that they exist uses it. */
 export async function approvalQueue(rt: Runtime, person: Person, after?: number) {
-  const read = () => queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
-    await canReadApproval(viewer, person, JSON.parse(row.saved)) ? approvalView(rt, row) : null)
-  let found = await read()
-  if (await settleListed(rt, found.items)) found = await read()
-  return await closeDead(rt, found.items) ? read() : found
+  const read = async () => {
+    const { items: found, next } = await queueWindow(rt, person, 'approvals', after, async (viewer, row: ApprovalRecord) =>
+      ({ item: approvalView(rt, row), readable: await canReadApproval(viewer, person, JSON.parse(row.saved)) }))
+    return { found, next, items: found.filter(({ readable }) => readable).map(({ item }) => item), hidden: found.filter(({ readable }) => !readable).map(({ item }) => item) }
+  }
+  const all = (seen: Awaited<ReturnType<typeof read>>) => rank(rt, person) ? seen.found.map(({ item }) => item) : seen.items
+  let seen = await read()
+  if (await settleListed(rt, all(seen))) seen = await read()
+  return await closeDead(rt, all(seen)) ? read() : seen
 }
 /** SQL for the `saved` column of a declined request: its payload goes, and who declined it and why stays with it. */
 async function declined(rt: Runtime, saved: SavedApproval, person: Person, reason = '') {
@@ -220,11 +226,13 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if ((saved as any).tombstone && request.method !== 'GET') return error('subject_erased', 409)
   if (request.method === 'GET' && !action) {
     const found = approvalView(rt, row), approval = found.state === 'pending' && saved.args ? { ...found, ...await waitingNotice(rt, saved) } : found
+    // For the page that says what was saved when somebody left another one while it was saving.
+    const read = { ...approval, name: itemName(rt, approval), waits_for_you: approval.state === 'pending' && await undecidedBy(rt, person, approval) }
     // Under a Business that ended, any answer only closes the request.
-    if (approval.state === 'pending' && saved.principal && businessHold(saved) && !await businessRunning(rt.options.people)) return json({ approval: { ...approval, only_closes: true } })
-    if (saved.standing && approval.state === 'pending') return json({ approval: { ...approval, ...await yesEffect(rt, saved, await policyState(rt), person) } })
+    if (approval.state === 'pending' && saved.principal && businessHold(saved) && !await businessRunning(rt.options.people)) return json({ approval: { ...read, only_closes: true } })
+    if (saved.standing && approval.state === 'pending') return json({ approval: { ...read, ...await yesEffect(rt, saved, await policyState(rt), person) } })
     const ran = approval.state === 'executed' && await rt.options.db.prepare('SELECT at FROM agent_door_audit WHERE id=?').bind(JSON.parse(row.result!).execution_id ?? null).first<string>('at')
-    return json({ approval: ran ? { ...approval, ran_at: ran } : approval })
+    return json({ approval: ran ? { ...read, ran_at: ran } : read })
   }
   if (request.method !== 'POST' || !['approve', 'reject'].includes(action ?? '')) return error('method_not_allowed', 405)
   let body: Sent

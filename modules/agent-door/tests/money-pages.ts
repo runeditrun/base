@@ -7,7 +7,7 @@ export async function populateMoneyPages(r: Awaited<ReturnType<typeof runtime>>)
  const cases = [
   { name: 'receipt', expected: /USD 15\.00.*1500 USD cents.*No funds move/ },
   { name: 'pay', expected: /USD 15\.00.*USD 15\.00.*Northwind Print &amp; Paper/ },
-  { name: 'legacy', expected: /1500 in USD \(this app does not say whether that is USD 1,500\.00 or USD 15\.00\), for somebody this company already deals with.*Amount: 1500 in USD .*Imported invoice/ },
+  { name: 'legacy', expected: /Amount: 1500 in USD .*1500 in USD \(this app does not say whether that is USD 1,500\.00 or USD 15\.00\), for somebody this company already deals with.*Imported invoice/ },
   { name: 'contract', expected: /KWD 1\.500/ },
  ]
  // What the app leaves open is said, and one that has a single reading is not split in two.

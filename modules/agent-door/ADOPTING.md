@@ -163,8 +163,23 @@ summary: args => ({ target: { id: args.chat, name: args.customer }, text: args.b
   app's own origin. Other schemes are not linked.
 - Waiting requests with the same tool and agent are offered on one page. Each
   tick is a separate approval with its own revision and summary hash.
+- Where several of them would read the same, each also says the first thing that
+  only it is about: its amount, payee, recipients, words, items or id.
 - One approval releases one request. Nothing stands afterwards, except a lasting
   yes to a kind of [customer send](#ask-before-the-first-customer-send).
+- While several are being saved the page counts them, and the browser asks before
+  the person leaves. If they leave, the next page of the door says which were
+  saved and which still wait.
+- An owner or editor who does not decide about a request finds on its page who
+  does and how it stands, never what it says, and Agents says how many wait for
+  whom. They read of the same requests in Recent activity. Everybody else reads
+  that it does not exist or is not theirs. Give the door `recordPage` so that this
+  page links to the record the request is about, or null where this person may not
+  open it:
+
+```ts
+recordPage: ({ kind, id }, person) => kind === 'page' && person.active ? `/app/pages/${encodeURIComponent(id)}` : null
+```
 
 To take this into an existing copy, refresh the whole `agent-door` module and
 then add `text` in the tools that send words. There is no migration. A request
@@ -991,8 +1006,10 @@ sum whole millionths with overflow checks and verify historical units before
 opting in. Keep mixed units out of the same policy class.
 
 For example, if the classifier rounds up to cents and the summary rounds to
-the nearest cent, USD 12.001 appears as **Policy amount USD 12.01 (1,201
-minor units)** and **Amount: USD 12.00**. Policy compares 1,201 to
+the nearest cent, USD 12.001 appears as **Amount: USD 12.00** and after it
+**the policy rule compares USD 12.01 (1,201 minor units)**. Round the measure
+no further than the policy needs: a price of USD 12.40 that the classifier
+rounds up to whole dollars reads as USD 13.00 there. Policy compares 1,201 to
 `max.amount` and adds 1,201 to prior usage to check `max_per_day.amount`.
 Keep the exact value in the native record.
 
@@ -1835,18 +1852,19 @@ The name, the scope `events:read` and the shape are the same in every tool. The 
 |---|---|
 | `id` | Names this event for good, so it wakes once. Something new about the same record is a new event with its own id. |
 | `kind` | `wrote`, `signed_up`, `booked`, `changed`, `paid`, `asked_to_stop`, or another plain word of lower-case letters and `_`. |
-| `at` | When the tool learnt of it (ISO, UTC). List the event within a day of this time, or nobody hears of it. |
+| `at` | When the tool learnt of it, in UTC with its `Z`. The door writes it so and refuses what is no time. List the event within a day of this time, or nobody hears of it. |
 | `waits` | True when somebody in the company has to act. False when the tool has done all there is to do. |
-| `open` | The read that shows it, ready to call: `{ tool, args }`, a tool of your own, at most five arguments, ids and times only. |
+| `open` | The read that shows this very event, ready to call: `{ tool, args }`, a tool of your own, at most five arguments, ids and times only. |
 
 **Never a person's words, name or address**, in an id or an argument either. The agent reads those through `open`,
 under that read's own scope.
 
 **`waits` decides what a session costs the owner.** It is true for a message nobody has answered, a sign-up, a new
 person's first booking, a request that needs a yes, and a payment that something must follow. It is false for what
-runs as it should: a returning client's confirmed booking, one the person moved or cancelled, a renewal, a stop the tool
+runs as it should: an order that is paid and confirmed with nothing left to do, a returning client's confirmed booking, one the person moved or cancelled, a renewal, a stop the tool
 has already honoured. Those stand in the next session's wake line, and start a session only when a day has passed
-without one. Somebody who wrote or asked to stop is heard within minutes. Other kinds that wait start at most one
+without one. Work it out for each event from its record. One answer for a whole kind, such as `true` for every payment,
+tells the agent nothing about who really waits. Somebody who wrote or asked to stop is heard within minutes. Other kinds that wait start at most one
 session an hour, the first at once.
 
 **List every event with `at >= since` that still stands.** An event that is answered, cancelled or marked as spam

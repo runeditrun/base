@@ -1,3 +1,4 @@
+import { approveScript } from './approve-script.ts'
 import { formPolicy } from './policy-form.ts'
 
 /** Uses the maintained seed's declared tokens, with the same values when copied alone. */
@@ -102,35 +103,7 @@ document.addEventListener('change', event => {
   if (field instanceof HTMLSelectElement && field.dataset.policyClass && field.value) fieldError(field, document.getElementById('error-' + field.dataset.policyClass), '');
   if (field instanceof HTMLInputElement && field.name === 'paidAI' && field.value === 'no') fieldError(field.closest('[data-paid-ai]'), document.getElementById('error-paid-ai'), '');
 });
-// Each ticked request is its own decision on the evidence shown beside it. The outcome is shown after the reload.
-const NOTE = 'agent-approvals-note';
-const went = approval => ['executed', 'executing', 'pending'].includes(approval && approval.state);
-// A yes and what came of it are two things: each one that is not done is named, with where it stands.
-const stands = {refused: 'did not run', pending: 'waits for another approver', executing: 'still running', uncertain: 'its outcome is not known', rejected: 'was declined', expired: 'had expired'};
-const ticked = () => Array.from(document.querySelectorAll('[data-also]:checked'));
-// \`atPress\` holds what was ticked when the button was pressed: a tick set later is not part of that yes, one taken back is not either.
-async function approveAlso(first, atPress) {
-  const chosen = atPress.filter(box => box.checked);
-  if (!chosen.length) return '';
-  const open = [];
-  let approved = 0, done = 0;
-  for (const box of went(first) ? chosen : []) {
-    try {
-      const response = await fetch(box.dataset.also, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: JSON.stringify({revision: JSON.parse(box.dataset.revision), summary_sha256: box.dataset.summary})});
-      const answer = await response.json();
-      const approval = response.ok && answer.approval, said = approval && approval.approvals.length > 0;
-      if (said) approved++;
-      if (approval && approval.state === 'executed') done++;
-      else open.push(box.dataset.name + ' (' + (!approval ? 'again_from' in answer ? 'nothing ran, it waits again' : 'not approved' : approval.state === 'refused' && !said ? 'had already ended' : stands[approval.state] || approval.state) + ')');
-    } catch { open.push(box.dataset.name + ' (no answer came back)'); }
-  }
-  return !went(first) ? 'This request did not run, so the others you ticked were not approved. They are still waiting.'
-    : 'Also approved: ' + approved + ' of ' + chosen.length + '. Done: ' + done + '.' + (open.length ? ' Not done: ' + open.join('; ') + '. Open ' + (open.length === 1 ? 'it' : 'them') + ' to see why.' : '');
-}
-// The record keeps no address once a request is closed, so only the person who said yes reads here whom it was for.
-const ranFor = approval => approval && approval.to ? (approval.did || 'The app carried out the request.') + ' To: ' + approval.to.join(', ') + '.' + (approval.did ? '' : ' Whether it arrived is not known here.') : '';
-try { const note = sessionStorage.getItem(NOTE); if (note) { sessionStorage.removeItem(NOTE); status.textContent = note; } } catch {}
-document.addEventListener('submit', async event => {
+${approveScript}document.addEventListener('submit', async event => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-json-action')) return;
   event.preventDefault();
@@ -142,6 +115,7 @@ document.addEventListener('submit', async event => {
   buttons.forEach(button => button.disabled = true);
   const atPress = form.hasAttribute('data-approve-also') ? ticked() : [];
   status.textContent = 'Saving…';
+  const kept = keepUntilSaved(form, atPress);
   try {
     let body = {};
     if (form.elements.namedItem('revision')) body.revision = JSON.parse(form.elements.namedItem('revision').value);
@@ -163,7 +137,7 @@ document.addEventListener('submit', async event => {
       catch { throw new Error('Policy must be valid JSON. Check quotes, commas and brackets.'); }
     }
     const payload = editor ? '{"document":' + editor.value + '}' : JSON.stringify(body);
-    const response = await fetch(form.action, {method: form.dataset.method || 'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:payload});
+    const response = await fetch(form.action, {method: form.dataset.method || 'POST', credentials:'same-origin', keepalive: atPress.length > 0, headers:{'Content-Type':'application/json','Accept':'application/json'}, body:payload});
     let result;
     try { result = await response.json(); } catch { throw new Error('The server returned an unreadable response. Reload before trying again.'); }
     // A yes that carried nothing out: the reloaded page says why, and when another can.
@@ -177,6 +151,7 @@ document.addEventListener('submit', async event => {
       const lead = document.createElement('p'), rest = document.createElement('p');
       lead.textContent = 'Your sign-in has ended, so nothing was saved.';
       rest.textContent = 'The link opens this page in a new tab. What you typed is still here: once you are signed in, come back to this tab and save again.';
+      kept.end();
       status.replaceChildren(lead, signIn, rest);
       status.focus();
       buttons.forEach(button => button.disabled = false);
@@ -188,12 +163,14 @@ document.addEventListener('submit', async event => {
       if (result.problems) message += ' ' + result.problems.map(item => item.kind + (item.class ? ': ' + item.class : '') + (item.rule ? ' (rule ' + item.rule + ')' : '')).join('; ') + '.';
       throw new Error(message);
     }
-    const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval, atPress)].filter(Boolean).join(' ')
+    const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval, atPress, kept.saving)].filter(Boolean).join(' ')
       : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.'
       : result.revoked ? 'Stopped. ' + (result.closed ? 'What it was still waiting for is void: ' + (result.closed === 1 ? '1 request' : result.closed + ' requests') + ' closed, and nothing of it runs.' : 'It had nothing waiting, and it can ask for nothing more.') : '';
     if (note) try { sessionStorage.setItem(NOTE, note); } catch {}
+    kept.end();
     location.reload();
   } catch (error) {
+    kept.end();
     status.textContent = error instanceof Error ? error.message : 'Could not save. Reload to check the current state.';
     status.focus();
     buttons.forEach(button => button.disabled = false);

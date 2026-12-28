@@ -124,6 +124,19 @@ export async function checkQueuePages() {
   assert.equal((await r.person(path + '/approve', choice)).status, 403, 'the sponsor can read but cannot decide')
   assert.equal((await post(path + '/approve', { ...choice, revision: 0 })).status, 409)
   assert.equal((await post(path + '/approve', { ...choice, summary_sha256: 'wrong' })).status, 409)
+  // An editor who does not decide learns who does and nothing of what it says. Somebody without a role does not learn that it exists.
+  const others = ['admin', 'member'].map(role => ({ id: 'other-' + role, role, email: `other-${role}@example.com` }))
+  for (const { id, role, email } of others) {
+   await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES(?,?,?,?,'active',1)").bind(id, email, id, role).run()
+   await r.db.prepare("INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES(?,?,0,'active',?,?)").bind(email, id, 'business-' + id, role).run()
+  }
+  const [editor, colleague] = await Promise.all(others.map(async ({ email }) => {
+   const session = await r.signIn(email)
+   return Promise.all(['/agents/approvals/' + older.approvals, '/agents'].map(async path => (await r.fetch(path, { headers: { cookie: session } })).text()))
+  }))
+  assert.ok(editor[0].includes('data-approval-elsewhere') && editor[0].includes('Reviewer') && !editor[0].includes('ID older') && !editor[0].includes('<form'))
+  assert.ok(editor[1].includes('data-approvals-elsewhere'))
+  for (const html of colleague) assert.doesNotMatch(html.replace(/<script[\s\S]*?<\/script>/g, ''), /elsewhere|Reviewer|\/agents\/approvals\//)
   // An Open from the Business lands only on a request that waits for the person it signs in.
   const waits = async (approval: string, person = 'reviewer') => (await r.fetch('/__waits', { method: 'POST', body: JSON.stringify({ approval, person }) })).json()
   const sponsor = await r.db.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<string>('claim_id')

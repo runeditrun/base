@@ -103,8 +103,8 @@ export function measureText({ class: cls, facts }: ClassAndFacts, display?: Mone
     // Limits compare the recorded integer, which can differ from the rounded summary.
     const scale = facts.currency && currencies.has(facts.currency) && units?.[facts.currency]
     parts.push(scale === 'minor' || scale === 'major'
-      ? `Policy amount ${amount} (${facts.measure.toLocaleString('en')} ${scale} ${facts.measure === 1 ? 'unit' : 'units'})`
-      : amount)
+      ? `the policy rule compares ${amount} (${facts.measure.toLocaleString('en')} ${scale} ${facts.measure === 1 ? 'unit' : 'units'})`
+      : `the policy rule compares ${amount}`)
   } else if (unit) parts.push(`${facts.measure.toLocaleString('en')} ${measures[unit][facts.measure === 1 ? 0 : 1]}`)
   if (facts.counterparty) parts.push(counterparties[facts.counterparty] ?? facts.counterparty)
   if (facts.direction) parts.push(facts.direction === 'widens' ? 'gives access' : 'removes access')
@@ -114,10 +114,14 @@ export function measureText({ class: cls, facts }: ClassAndFacts, display?: Mone
 /** "Everyday work: 1 item". */
 export const factsSentence = (entry: ClassAndFacts, display?: MoneyDisplay) => [className(entry.class), measureText(entry, display)].filter(Boolean).join(': ')
 
-/** Who may decide: "The owner", "An editor", a named person, or the agent's sponsor. */
-export async function approverNames(rt: Runtime, refs: readonly string[]): Promise<string> {
+/** Finds the person a policy names. Under a Business its document holds the Business's ids, not this app's. */
+export const businessPerson = ({ options: { trust, people } }: Runtime) => (id: string) => trust ? people.sponsor({ sub: id }) : people.person(id)
+
+/** Who may decide: "The owner", "An editor", a named person, or the agent's sponsor. The pages pass `businessPerson`; an agent under a
+ * Business reads that a named person decides, and not who. */
+export async function approverNames(rt: Runtime, refs: readonly string[], find = (id: string) => rt.options.people.person(id)): Promise<string> {
   const names = await Promise.all(refs.map(async ref => ref === 'role:owner' ? 'The owner' : ref === 'role:editor' ? 'An editor' : ref === 'sponsor' ? 'The person the agent works for'
-    : ref.startsWith('person:') ? (await rt.options.people.person(ref.slice(7)))?.name ?? 'A named person' : words(ref)))
+    : ref.startsWith('person:') ? (await find(ref.slice(7)))?.name ?? 'A named person' : words(ref)))
   return [...new Set(names)].join(', ')
 }
 
