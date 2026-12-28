@@ -48,8 +48,8 @@ export async function checkStandingYes(paired: boolean) {
     assert.deepEqual(await shows(), { ...shownAnswers(html), ...changed })
    }
    const shown = await shows()
-   assert.equal(shown.external, 'unnamed')
-   await save({ standard: 'review' })
+   assert.equal(shown.external, undefined, 'the replies here go at once, so the owner answers first')
+   await save({ standard: 'review', external: 'unnamed' })
    assert.deepEqual(await kinds(), { [FIRST]: 'needed', [REPLY]: 'needed' })
    assert.equal((await decide(await held('form'), 'reject')).body.approval.state, 'rejected')
    await save({ external: 'autonomous' })

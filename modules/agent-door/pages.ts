@@ -21,7 +21,7 @@ import { activity, ACTIVITY_PAGE, activityPage } from './activity-page.ts'
 import { alongside, overtaken } from './waiting.ts'
 import { attribution, itemNames, uriOf } from './item-names.ts'
 import { elsewherePage, seesRequests, waitingElsewhere } from './elsewhere.ts'
-import { kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
+import { expected, kindTool, offersStanding, stillAsks, type yesEffect } from './standing.ts'
 import { standingDoor, type standingView } from './standing-wire.ts'
 import { asksForOpen } from './person-proof.ts'
 import { importSection } from './import-switch.ts'
@@ -100,6 +100,12 @@ function offeredAnswers(rt: Runtime, cls: ClassId, current?: FormAnswer): [FormA
 const choice = (cls: ClassId, offered: [FormAnswer, string][], current?: FormAnswer, now?: string, warned = '') => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classHelp(cls))}</p>${now ? `<p class="meta" data-policy-now>Now: ${escape(now)}</p>` : ''}${warned}<select id="choice-${cls}" data-policy-class="${cls}" data-policy-was="${current ?? ''}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${offered.map(([value, label]) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
+/** What leaves the company at once when that is allowed: the actions of which neither the door nor the app holds the first. */
+const sendsAtOnce = (rt: Runtime, state: PolicyState) => rt.options.companyPolicy?.unnamed?.external ? []
+  : rt.tools.filter(tool => tool.classes.includes('external') && !tool.readOnly && !tool.standing && expected(rt, state, tool.classes).result === 'autonomous').map(tool => tool.title)
+/** Said on the first form in place of an answer: a save that nobody looked at must not be the yes to these. */
+const notChosen = (titles: string[]) => `<p class="meta" data-not-chosen>You have not answered this yet. Until you do, and with Allow, your agent does these without asking you, the first time too: ${escape(titles.join(', '))}.</p>`
+
 /** Said where such a rule is saved, if the owner's own keys can write to customers. */
 const sendsUnasked = (rule: string) => `<p class="meta" data-sends-unasked>${rule}, your own agent answers your customers by itself, and nobody reads the answer first. Only a rule that you save here can let answers go. Your Business cannot.</p>`
 
@@ -144,11 +150,13 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean, asks: boolean, l
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
     // A save keeps what no answer here changes: ids, approvers, waits, reviewers and the rule for the rest.
     const held = defaults ? firstPolicy(draft, classes) : draft
+    const atOnce = defaults ? sendsAtOnce(rt, state) : []
     if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" data-policy-unnamed="${escape(JSON.stringify(restRules(held, classes)))}" data-policy-document="${escape(JSON.stringify(held))}" novalidate>${classes.map(cls => {
       const answer = formAnswer(draft, cls), line = lines.get(cls), terms = askTerms(draft.rules.find(rule => rule.class === cls) ?? draft.rules.find(rule => rule.class === '*'))
       const more = answer && line !== answers[answer === 'unnamed' ? 'autonomous' : answer] && line !== stillHeld(rt, cls) ? line : undefined
-      return choice(cls, offeredAnswers(rt, cls, answer), answer, [more ?? (terms && line), terms].filter(Boolean).map(text => text!.replace(/\.$/, '')).join('. ') || undefined,
-        sends && cls === 'external' ? sendsUnasked('If you let answers go') : '')
+      const open = cls === 'external' && atOnce.length > 0
+      return choice(cls, offeredAnswers(rt, cls, answer), open ? undefined : answer, [more ?? (terms && line), terms].filter(Boolean).map(text => text!.replace(/\.$/, '')).join('. ') || undefined,
+        (open ? notChosen(atOnce) : '') + (sends && cls === 'external' ? sendsUnasked('If you let answers go') : ''))
     }).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
     content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P30D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p>${sends ? sendsUnasked('With a rule for the class external that says autonomous or review') : ''}<textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },

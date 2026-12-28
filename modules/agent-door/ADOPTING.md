@@ -215,6 +215,11 @@ point says so.
   your hook reads rules like that, say [what it still asks](#declare-a-native-company-policy-decision)
   in `companyPolicy.unnamed`, and ask owners who saved the form before to look at
   that answer once.
+- The first form selects no answer for sending outside the company where an action
+  would go at once: one of class `external` with neither `standing` nor
+  `companyPolicy.unnamed.external`. It names those actions, and Save waits for an
+  answer. Saved policies stay, and until the first save the default still allows
+  them. Take `pages.ts`.
 - What no yes can carry out leaves the waiting list. Reading the list or a
   request closes, with its reason, what a stopped agent left waiting and an
   older request whose item a later one has changed since. After Stop one sentence

@@ -24,12 +24,15 @@ async function ownPolicyForm(r: Door, classes: string[]) {
   // The first save. A rule that names a kind and allows it is the owner's yes, so an answer nobody changed never becomes one.
   await r.db.prepare('UPDATE agent_door_state SET local_document=NULL,local_revision=0 WHERE id=1').run()
   const start = await page()
-  assert.deepEqual(shownAnswers(start), Object.fromEntries(classes.map(cls => [cls, 'unnamed'])))
-  const only = press(start, { standard: 'approval' })
+  // Nothing here holds the first record sent outside, so the owner has to answer that one, and reads what Allow lets go.
+  assert.deepEqual(shownAnswers(start), Object.fromEntries(classes.map(cls => [cls, cls === 'external' ? undefined : 'unnamed'])))
+  assert.match(said(start, 'external'), /data-not-chosen>[^<]*the first time too: [^<]*Send record/)
+  const only = press(start, { standard: 'approval', external: 'unnamed' })
   assert.deepEqual(only.rules.filter((rule: Rule) => classes.includes(rule.class)), [ask('standard', 'standard')])
   // Where the app still asks, allowing all is an answer of its own, and the owner can go back.
   assert.match(said(start, 'sensitive'), /value="unnamed" selected>Allow, but ask first for tax forms</)
   await save(only)
+  assert.equal(shownAnswers(await page()).external, 'unnamed', 'a saved answer is shown')
   await save(press(await page(), { sensitive: 'autonomous' }))
   assert.deepEqual([shownAnswers(await page()).sensitive, shownAnswers(await page()).access], ['autonomous', 'unnamed'])
   assert.deepEqual((await save(press(await page(), { sensitive: 'unnamed' }))).document.rules.filter(rule => classes.includes(rule.class)), [ask('standard', 'standard')])
