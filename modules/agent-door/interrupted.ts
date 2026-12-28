@@ -26,8 +26,10 @@ const reread = async (rt: Runtime, id: string) => (await rt.options.db.prepare('
  * - waits for the person again where no run ever began: the mark of the yes names the audit row a run has to write first, and
  *   it can only write that while it still holds the request (approval-execution.ts). A read, which changes nothing, does too;
  * - ends as done, or waits again, where the tool's own record says so (`reconcile`);
- * - and otherwise stays closed as it is, whoever asks and however often. The mark of an older door names no run. */
-export async function settled(rt: Runtime, row: ApprovalRecord): Promise<ApprovalRecord> {
+ * - and otherwise stays closed as it is, whoever asks and however often. The mark of an older door names no run.
+ * An erasure can empty the tool's record too, and it marks a request only by the words that one still holds. So an empty record proves
+ * nothing once those are gone, except to the run that has just ended (`ended`). */
+export async function settled(rt: Runtime, row: ApprovalRecord, ended = false): Promise<ApprovalRecord> {
   const { db } = rt.options, marks: ApprovalMark[] = JSON.parse(row.approvals), last = marks.at(-1), quiet = quietSince(row.state, last?.at, rt.now())
   if (!last?.run || !quiet && row.state !== 'uncertain') return row
   const saved: SavedApproval & { tombstone?: object } = JSON.parse(row.saved)
@@ -53,6 +55,7 @@ export async function settled(rt: Runtime, row: ApprovalRecord): Promise<Approva
   if (!tool?.reconcile) return row
   let found = await recorded(rt, tool, saved, marks)
   if (found.what === 'nothing') {
+    if (!ended && !saved.args) return row
     if (quiet) {
       // The run can still be alive, and only a Business request asks at each write whether the run still holds it.
       if (!businessHold(saved)) return row
@@ -62,7 +65,7 @@ export async function settled(rt: Runtime, row: ApprovalRecord): Promise<Approva
       row = { ...row, version: row.version + 1 }
       found = await recorded(rt, tool, saved, marks)
     }
-    if (found.what === 'nothing') await undecided(rt, row, saved, marks, last, 'The app was interrupted. Its own record shows that nothing was done.', run)
+    if (found.what === 'nothing') await undecided(rt, row, saved, marks, last, 'The app was interrupted. Its own record shows that nothing was done.', run, "AND json_extract(saved,'$.withdrawn') IS NOT 'subject_erased'")
   }
   if (found.what && found.what !== 'nothing') await finished(rt, row, saved, marks, last, run, tool, found.what, found.effects)
   return reread(rt, row.id)
@@ -95,7 +98,7 @@ async function finished(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, 
 
 /** Certain that nothing was done: the yes is given back, with whatever it had reserved. Where the request ended meanwhile, by a Stop, an
  * erasure, its deadline or because its words are gone, it closes with that reason instead (trigger agent_door_approval_withdrawn). */
-async function undecided(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, marks: ApprovalMark[], last: ApprovalMark, message: string, run?: Run) {
+async function undecided(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, marks: ApprovalMark[], last: ApprovalMark, message: string, run?: Run, unless = '') {
   const { db } = rt.options, at = new Date(rt.now()).toISOString()
   const returned: Returned = { code: 'approval_interrupted', message, again_from: at, at: last.at, name: last.name }
   const [before, why] = await Promise.all([retire(db, marks.filter(mark => mark.run !== last.run)), retire(db, returned)])
@@ -106,7 +109,7 @@ async function undecided(rt: Runtime, row: ApprovalRecord, saved: SavedApproval,
       saved=CASE WHEN ${waits} THEN json_set(saved,'$.returned',json(${why.sql}))
         ELSE json_set(saved,'$.result.fields',json(?),'$.withdrawn',coalesce(json_extract(saved,'$.withdrawn'),'approval_interrupted')) END
       WHERE id=? AND state=? AND version=? AND json_extract(saved,'$.nativeCommitted') IS NULL AND json_extract(saved,'$.tombstone') IS NULL
-        ${run ? '' : 'AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=?)'}`)
+        ${run ? unless : 'AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=?)'}`)
       .bind(at, before.value, at, why.value, JSON.stringify(run ? {} : { started: false }), row.id, row.state, row.version, ...(run ? [] : [last.run!])),
     db.prepare(`DELETE FROM agent_door_usage WHERE decision_id=? AND ${free}`).bind(last.run!, row.id),
     dropGrant(rt, row.id),

@@ -501,7 +501,7 @@ runs nothing. What the door finds decides what follows:
 | The run never began. It has to write its audit row first, and there is none | The request waits for the person again and says why. That run can no longer start |
 | An approved read began | The same. A read changes nothing |
 | The tool's own record shows the outcome | The request ends as done, with the tool's words and a receipt |
-| The tool's own record shows that nothing was done | The request waits again, or closes with `approval_interrupted` where its words are gone or its time is over |
+| The tool's own record shows that nothing was done, while the request still holds its words | The request waits again, or closes with `approval_interrupted` where its time is over |
 | The door saved the change with `ctx.approvalBatch`, and the tool cannot say more | It stays closed. The owner and the agent read that it was saved once |
 | Anything else | It stays closed as `approval_uncertain`. A late answer of the run still counts |
 
@@ -533,6 +533,11 @@ async reconcile(ctx) {
   a missing receipt, a record that was erased or is kept only for a while. The
   door asks again at the next look. Let a delivery report or a job of your own
   write the receipt.
+
+A finished request, and one past its time, no longer holds its words, and an
+erasure marks a request by its words. So the door cannot tell there whether your
+record is empty because nothing was done. It then takes `'nothing'` only from
+the run that has just ended, and otherwise stays closed.
 
 `'nothing'` moves a call that began only where the Business admitted it, because
 only then does each write ask whether the run still holds the request. Calls of

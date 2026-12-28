@@ -299,5 +299,5 @@ export async function answerApproval(rt: Runtime, row: ApprovalRecord, saved: Sa
   if (final.state === 'executed') await closeReplaced(rt, saved).catch(() => {})
   await appendEvents(rt, [decidedEvent(rt, id, saved, { id: person.id, name: person.name }, final.state, saved.standing && action === 'approve' ? yes : undefined, final.code)], saved.decision_id)
   // The tool can know what its broken run could not say.
-  return { current: await settled(rt, current), final }
+  return { current: await settled(rt, current, true), final }
 }
