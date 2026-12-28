@@ -47,8 +47,6 @@ const messages = {
   policy_unavailable: 'You did nothing wrong. The rules your Business sends this app have run out and no new ones have come, so nothing was done. The request is still waiting. Open your Business and check that it still lists this app, then reload this page and answer again.',
   policy_unset: 'Company policy has no answer for this action yet. The request is still waiting.',
   policy_managed_by_business: 'This policy is managed in Business.',
-  policy_incomplete: 'Answer every kind of action.',
-  policy_document_invalid: 'The policy document is invalid.',
   undo_unavailable: 'This action cannot be undone.',
   undo_evidence_changed: 'The saved note changed or was removed. It cannot be undone from this review.',
   review_closed: 'This review is already closed.',
@@ -58,6 +56,8 @@ const messages = {
   standing_conflict: 'This changed just now. Reload to see what stands.',
   own_ai_not_stopped: 'This changed just now, so nothing was done. Reload to see what stands.'
 };
+// A yes can start the action at once, so an answer that got lost is no reason to do it a second time.
+const yesLost = 'The app did not say what came of your yes. It may have been sent or saved. Reload this page and read what it says. Do not do it yourself, and do not ask the agent again, until you know that nothing went out.';
 function fieldError(control, error, message) {
   if (!control || !error) return;
   error.textContent = message;
@@ -139,7 +139,7 @@ ${approveScript}document.addEventListener('submit', async event => {
     const payload = editor ? '{"document":' + editor.value + '}' : JSON.stringify(body);
     const response = await fetch(form.action, {method: form.dataset.method || 'POST', credentials:'same-origin', keepalive: atPress.length > 0, headers:{'Content-Type':'application/json','Accept':'application/json'}, body:payload});
     let result;
-    try { result = await response.json(); } catch { throw new Error('The server returned an unreadable response. Reload before trying again.'); }
+    try { result = await response.json(); } catch { throw new Error(form.hasAttribute('data-approve-also') ? yesLost : 'The server returned an unreadable response. Reload before trying again.'); }
     // A yes that carried nothing out: the reloaded page says why, and when another can.
     const returned = response.status === 409 && 'again_from' in result;
     // The sign-in ended while this page was open. It stays, with what was typed, while the person signs in beside it.
@@ -158,10 +158,9 @@ ${approveScript}document.addEventListener('submit', async event => {
       return;
     }
     if (!response.ok && !returned) {
-      let message = messages[result.code] || ('Could not save (' + (result.code || response.status) + ').');
-      if (result.path) message += ' Check ' + result.path + '.';
-      if (result.problems) message += ' ' + result.problems.map(item => item.kind + (item.class ? ': ' + item.class : '') + (item.rule ? ' (rule ' + item.rule + ')' : '')).join('; ') + '.';
-      throw new Error(message);
+      if (['policy_document_invalid', 'policy_incomplete'].includes(result.code)) throw new Error('Nothing was saved. ' + result.message);
+      if (response.status >= 500 && !messages[result.code] && form.hasAttribute('data-approve-also')) throw new Error(yesLost);
+      throw new Error(messages[result.code] || ('Could not save (' + (result.code || response.status) + ').'));
     }
     const note = form.hasAttribute('data-approve-also') ? [ranFor(result.approval), await approveAlso(returned ? null : result.approval, atPress, kept.saving)].filter(Boolean).join(' ')
       : 'document' in JSON.parse(payload) ? 'Saved. The policy applies now.'
@@ -171,7 +170,8 @@ ${approveScript}document.addEventListener('submit', async event => {
     location.reload();
   } catch (error) {
     kept.end();
-    status.textContent = error instanceof Error ? error.message : 'Could not save. Reload to check the current state.';
+    // The browser's own words for a connection that broke say nothing about whether the yes arrived.
+    status.textContent = error instanceof TypeError && form.hasAttribute('data-approve-also') ? yesLost : error instanceof Error ? error.message : 'Could not save. Reload to check the current state.';
     status.focus();
     buttons.forEach(button => button.disabled = false);
   }

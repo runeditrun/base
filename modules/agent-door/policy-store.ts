@@ -7,6 +7,7 @@ import { unnamedAllowed } from './policy-form.ts'
 import { SCHEMA, type PolicyDocument, answered, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
 import { error, json } from './errors.ts'
+import { documentMistake, openQuestions } from './policy-words.ts'
 import { unproven } from './person-proof.ts'
 import type { PolicyState, Runtime } from './types.ts'
 
@@ -108,12 +109,16 @@ export async function localPolicy(rt: Runtime, request: Request): Promise<Respon
   if (request.method !== 'PUT') return error('method_not_allowed', 405)
   const refused = await unproven(rt, request)
   if (refused) return refused
-  let document
-  try { document = validateDocument((await policyBody(request)).document) }
-  catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('policy_document_invalid', 400, { path: cause instanceof DocumentInvalid ? cause.path : '$' }) }
+  let document, written: unknown
+  try { document = validateDocument(written = (await policyBody(request)).document) }
+  catch (cause) {
+    if (cause instanceof BodyTooLarge) return cause.response
+    const mistake = cause instanceof DocumentInvalid ? cause : new DocumentInvalid('$')
+    return error('policy_document_invalid', 400, { path: mistake.path, message: documentMistake(mistake, written) })
+  }
   if (document.spend && 'caps' in document.spend) return error('spend_caps_not_enforced', 409)
   const problems = completeness(document, declaredClasses(rt))
-  if (problems.length) return error('policy_incomplete', 409, { problems })
+  if (problems.length) return error('policy_incomplete', 409, { problems, message: openQuestions(problems) })
   const { db } = rt.options
   const stored = await retire(db, document)
   // Compare after retirement, in the write itself. Each path occurs once per
