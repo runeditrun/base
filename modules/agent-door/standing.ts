@@ -123,9 +123,10 @@ export function standingGuard(rt: Runtime, row: StandingRow): StandingGuard {
 }
 
 /** Written in the batch that starts the send this yes was given for, so a yes that sends nothing leaves nothing standing.
- * One approval grants at most once: a late duplicate cannot stand the kind again after it was taken back. A row that
- * no longer counts, because its giver is no longer the owner, ends first: it would hold the kind's one active place. */
-export async function grantStatements(rt: Runtime, state: PolicyState, execution: string, approval: string, kind: StandingKind, owner: string, person: Person) {
+ * A take-back answers every yes said before it (`said`), also one whose send had not started then: that send goes, and
+ * nothing stands. A row that no longer counts, because its giver is no longer the owner, ends first: it would hold the
+ * kind's one active place. That end is no take-back. */
+export async function grantStatements(rt: Runtime, state: PolicyState, execution: string, approval: string, said: string, kind: StandingKind, owner: string, person: Person) {
   const { business, installation } = place(rt, state), at = new Date(rt.now()).toISOString()
   const old = await unrevoked(rt, state, kind.surface)
   const ended = old && !await rowStands(rt, old, state) ? [rt.options.db.prepare(`UPDATE agent_door_standing_approvals SET revoked_at=?,revoked_by=?
@@ -134,15 +135,16 @@ export async function grantStatements(rt: Runtime, state: PolicyState, execution
     SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)
       AND EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=? AND state='executing' AND json_extract(saved,'$.withdrawn') IS NULL)
       AND NOT EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at IS NULL)
-      AND NOT EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE granted_by_approval=?)`)
+      AND NOT EXISTS(SELECT 1 FROM agent_door_standing_approvals WHERE business=? AND installation=? AND surface=? AND revoked_at>? AND NOT (id=? AND revoked_at=?))`)
     .bind(crypto.randomUUID(), business, installation, owner, person.id, kind.surface, kind.rule, JSON.stringify(kind.classes), at, approval,
-      execution, approval, business, installation, kind.surface, approval)]
+      execution, approval, business, installation, kind.surface, business, installation, kind.surface, said, old?.id ?? '', at)]
 }
 
 /** A yes is given with the start of one send. Where that send then certainly did not go out, its lasting yes goes too:
- * the next one asks again. While a run holds the request, the lasting yes is that run's. */
+ * the next one asks again. While a run holds the request, the lasting yes is that run's. One already taken back stays
+ * on record: the take-back still answers what was said before it. */
 export const dropGrant = (rt: Runtime, approval: string) =>
-  rt.options.db.prepare(`DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?1
+  rt.options.db.prepare(`DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?1 AND revoked_at IS NULL
     AND EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=?1 AND state IN ('pending','refused'))`).bind(approval)
 
 /** A yes that carried nothing out is not used up: the request waits as before, unless a Stop, an erasure or its own committed write ended

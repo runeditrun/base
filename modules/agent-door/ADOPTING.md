@@ -598,6 +598,8 @@ standing: {
   that says `review`, calls on a lasting yes are still reviewed afterwards.
 - A lasting yes begins with the send it was given for. Where the door or the tool
   then refuses that send, the lasting yes ends with it.
+- A take-back answers every lasting yes to that kind said before it. A send whose
+  yes was said earlier and that starts later still goes, and leaves nothing standing.
 - Add `once: true` when a yes to these kinds must never last.
 - Put `ctx.standing` in the write that sends, when it is set:
   `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that
@@ -613,7 +615,8 @@ supplies it. With an adapter of your own that has none, and for a yes given
 before the door kept it, a returning owner's yes counts again.
 Agents read `_meta["com.runeditrun/standing"]` in `tools/list` before they call:
 `needed`, `standing`, `not_needed` (policy names it), `each_time` or `policy` per
-kind. Afterwards the receipt's `yes` is `once` or `standing`.
+kind. Afterwards the receipt's `yes` is `once` or `standing`: what the yes did, so
+`once` also where a lasting one was taken back before it was recorded.
 
 To take this into an existing copy, refresh the whole `agent-door` module and
 apply [`schema/standing-approvals.sql`](schema/standing-approvals.sql) (reference

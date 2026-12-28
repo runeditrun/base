@@ -163,10 +163,12 @@ export async function executeApproval(rt: Runtime, id: string, version: number, 
         execution.revision = state.revision
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true, undefined, undefined,
-          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined, together(confirmed?.guard, holds))
+          yes === 'standing' ? await grantStatements(rt, state, row.id, id, approvals.at(-1)!.at, kind!, owner!, people[0]!) : undefined, together(confirmed?.guard, holds))
         locked = false
         started = true
-        given = first ? { yes, ...(yes === 'standing' ? { standing_approval: (await activeStanding(rt, state, first.surface))?.id } : {}) } : {}
+        // The receipt says what the yes did: a lasting one that was taken back before this started covered this send alone.
+        const lasting = first && yes === 'standing' ? await activeStanding(rt, state, first.surface) : null
+        given = first ? { yes: lasting ? 'standing' : 'once', ...(lasting ? { standing_approval: lasting.id } : {}) } : {}
         const admitted = principal
         execution.runner = { id: row.id, audit: JSON.stringify(row), marks: JSON.stringify(approvals), revision: since.revision, async recheck() {
           const current = await narrowPrincipal(rt, admitted)
@@ -203,7 +205,7 @@ export async function executeApproval(rt: Runtime, id: string, version: number, 
   const returned: Returned | undefined = again === undefined ? undefined
     : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), ...(result.untrusted ? { untrusted: true } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
   if (returned || (saved.standing || confirmed) && !started && NOT_USED_UP.includes(result.code!)) {
-    if (await giveBack(rt, id, version, before, returned, given?.yes === 'standing')) {
+    if (await giveBack(rt, id, version, before, returned, started && approvals.at(-1)!.yes === 'standing')) {
       if (returned) {
         row.outcome = 'refused'; outcomeRow(row, result); row.approval = { id, by }
         await audit(rt, row, evidence)

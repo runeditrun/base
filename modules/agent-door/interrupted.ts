@@ -86,7 +86,7 @@ async function finished(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, 
   if (!result) return
   const lasting = last.yes === 'standing' && saved.standing ? await activeStanding(rt, await policyState(rt), saved.standing.surface) : null
   result.receipt = { id: last.run!, decision_id: saved.decision_id, approval_id: row.id, prepared_by: preparedBy(saved.principal), approved_by: by,
-    ...(saved.standing ? { yes: last.yes, ...(lasting ? { standing_approval: lasting.id } : {}) } : {}) }
+    ...(saved.standing ? { yes: lasting ? 'standing' : 'once', ...(lasting ? { standing_approval: lasting.id } : {}) } : {}) }
   result.execution_id = last.run
   // Two looks at once end it once.
   if (!await endRun(rt, row.id, row, saved, 'executed', result)) return
