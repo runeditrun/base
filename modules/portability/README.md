@@ -1275,17 +1275,18 @@ needed:
 - a row both archives have that lost a detail since (a text the later row no
   longer holds, or a filled cell, JSON key or list entry that is now empty)
   comes back as the later archive has it. Changes to dates, small numbers,
-  generated ids, status words still used in that column and text that was only
+  generated ids, one status word still used in that column and text that was only
   added to do not count, so such a row stays as the older archive has it;
-- a row the later archive no longer has is left out when it held a detail that
-  archive holds nowhere; one that names nobody comes back.
+- a row the later archive no longer has is left out when it held a detail, also
+  one that a namesake still holds; one that names nobody comes back.
 
 An ordinary edit or deletion can look the same. The archives cannot tell, so the
 erased person comes first and the result counts these by table, apart from what
 the journal names: `leftOut.changed` and `leftOut.unsure`. A row taken over keeps
-its older link when it now belongs to a record only the later archive has. Two
+its older link when it now belongs to a record only the later archive has. Three
 cases are refused before anything is written: `later_columns:<table>` (after a
-redaction, the later rows lack a column of this schema) and
+redaction, the later rows lack a column of this schema), `later_file:<bucket>`
+(after a redaction, a file has other bytes under the same key) and
 `later_row_conflict:<table>` (both archives claim one unique value). Restore the
 latest verified backup by itself in isolation. An erasure that adds neither an erasure statement
 nor a checkpoint leaves nothing to go by: every redaction must include

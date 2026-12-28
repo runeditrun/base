@@ -33,12 +33,16 @@ export async function* staged(context,row) {
     if(page.length<500)break;
   }
 }
+async function laterManifestOf(later) {
+  for await(const record of later.records())if(record.kind==='manifest')return record;
+  insist(false,'later_journal');
+}
 export async function* laterRows(later,targets) {
   let manifest;
   for await(const record of later.records()) {
     if(record.kind==='manifest'){manifest=record;insist(manifest.sourceIdentity===later.sourceIdentity && manifest.epoch===later.epoch,'later_journal');}
     if(record.kind==='part')for(const item of record.items)if(item.kind==='row') {
-      const table=targets.get(item.table);if(table)yield {table,item,manifest,key:keyOf(table,item.row,item.rowid)};
+      const table=targets.get(item.table);if(table)yield {table,item,key:keyOf(table,item.row,item.rowid)};
     }
   }
 }
@@ -57,6 +61,13 @@ export function shaped(config,table,item) {
 export async function compareArchives(context,row,{hashes,later,erased,redacted,ruleOf}) {
   const {config}=context,manifest=row.metadata.manifest;
   const tables=new Map(row.metadata.targets.map(t=>[t.name,t])),values=new ErasedValues(),deleted=[];
+  const laterManifest=await laterManifestOf(later);
+  insist(erased || laterManifest.exportedAt>=manifest.exportedAt,'later_journal');
+  // A redaction can write a file again without the person, under the key it had. The older file still holds them.
+  if(redacted) {
+    const files=new Map(laterManifest.objects.map(o=>[canonicalJson([o.bucket,o.key]),o.sha256]));
+    for(const {bucket,key,sha256:held} of manifest.objects)insist((files.get(canonicalJson([bucket,key]))??held)===held,'later_file:'+bucket,409);
+  }
   // What the deleted rows held.
   if(erased)for await(const {table,data,rowid,tombstone} of staged(context,row))if(hashes.has(tombstone)) {
     deleted.push({table,rowid});
@@ -76,9 +87,8 @@ export async function compareArchives(context,row,{hashes,later,erased,redacted,
   }
   // An interrupted pass left what it knew from rows it has added since.
   const before=row.metadata.laterEvidence,replaced=new Set(),retained=new Set(before?.retained),matched=new Set(),differs=new Set();
-  let importsErased=before?.importsErased??false,laterManifest,news=false;
-  for await(const {table,item,key,manifest:source} of laterRows(later,tables)) {
-    if(!laterManifest){laterManifest=source;insist(erased || source.exportedAt>=manifest.exportedAt,'later_journal');}
+  let importsErased=before?.importsErased??false,news=false;
+  for await(const {table,item,key} of laterRows(later,tables)) {
     if(mine.has(key)) {
       matched.add(key);const data=shaped(config,table,item);
       insist(data || !redacted,'later_columns:'+table.name,409);
@@ -101,8 +111,8 @@ export async function compareArchives(context,row,{hashes,later,erased,redacted,
     const entry={table};former.set(key,entry);
     if(marked){entry.texts=[...leaves(data)].map(folded).filter(identifying);for(const text of entry.texts)candidates.add(asKnown(text));}
     if(gone) {
-      entry.details=[...details(data,primary(table))].map(text=>({text:asKnown(text),id:plainKey(text)?text:null}));
-      for(const {text} of entry.details)candidates.add(text);
+      entry.details=[...details(data,primary(table))];
+      for(const {column,text} of entry.details)if(codeWord(text)){candidates.add(asKnown(text));words.add(spot(table,column,text));}
       const ids=primary(table);if(ids.length===1 && numberedKey(data[ids[0]]))goneIds.add(data[ids[0]]);
     }
     if(differs.has(key)) {
@@ -125,15 +135,18 @@ export async function compareArchives(context,row,{hashes,later,erased,redacted,
     }
     const ids=primary(table);if(ids.length===1 && plainKey(item.row[ids[0]]))laterIds.add(item.row[ids[0]]);
   }
-  // `take`: lost a detail, so its later form counts. `drop`: gone with a detail the later archive no longer holds.
-  // Another row's key, and a word other rows still use in that column, are nobody's details.
+  // `take`: lost a detail, so its later form counts. `drop`: gone with a detail, which a namesake may still hold.
+  // Another row's key, and one word that other rows still use in that column, are nobody's details. Two such words can be a name.
+  const personal=(table,texts)=>{
+    const own=texts.filter(({text})=>!laterIds.has(text) && !goneIds.has(text)),spots=own.map(({column,text})=>spot(table,column,text));
+    return own.some(({text},i)=>!codeWord(text) || !laterWords.has(spots[i])) || new Set(spots).size>1;
+  };
   const take=new Set(),drop=new Set();
   for(const [key,entry] of former) {
     // A row kept without its values held some of them too: the older row's, less what is still in use.
     if(entry.texts && entry.kept)for(const text of entry.texts)if(!known.has(asKnown(text)))values.add(text);
     if(!redacted)continue;
-    const changed=entry.data && (entry.emptied || entry.lost.some(({column,text})=>!laterIds.has(text) && !(codeWord(text) && laterWords.has(spot(entry.table,column,text)))));
-    const gone=entry.details?.some(({text,id})=>!known.has(text) && !goneIds.has(id));
+    const changed=entry.data && (entry.emptied || personal(entry.table,entry.lost)),gone=entry.details && personal(entry.table,entry.details);
     if(!changed && !gone)continue;
     if(importHistory(entry.table.name))importsErased=true;
     else (changed?take:drop).add(key);

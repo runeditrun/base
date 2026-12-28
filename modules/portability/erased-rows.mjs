@@ -11,7 +11,7 @@ import { keepOlderLinks, leaveOutOrphans, settleClashes, stagedLinks } from './s
 // and its own rows show what each erasure removed or replaced. Restoring the
 // older one leaves the deleted rows out and takes the replaced ones over. After a
 // redaction checkpoint, which names no row, a row that lost a detail counts as
-// replaced, and a row that is gone with details of its own as deleted.
+// replaced, and a row that is gone with a detail as deleted.
 
 /** Records that an erasure happened, and who asked not to be written to. The older archive cannot know them. */
 const registries=['rer_erasure_operations','bs_retired','agent_door_retired_refs','rer_stops'];
@@ -161,7 +161,7 @@ export async function leaveOutErased(context,row,{hashes,later,tombstoneOf,erase
   if(!Object.keys(stops).length)delete row.metadata.laterStops;
   // A file goes when no row that stays names it, or when its key names the person.
   // Where no table names a bucket's files, one the later archive no longer has goes too after a redaction.
-  const named=new Map(),still=new Set(laterManifest?.objects.map(o=>canonicalJson([o.bucket,o.key])));
+  const named=new Map(),still=new Set(laterManifest.objects.map(o=>canonicalJson([o.bucket,o.key])));
   for(const [table,{bucket,column}] of Object.entries(reference))named.set(bucket,new Set((await all(db,`SELECT DISTINCT ${quote(column)} AS key FROM ${quote(copies[table])}`)).map(x=>x.key)));
   const files=manifest.objects.filter(o=>named.has(o.bucket)?!named.get(o.bucket).has(o.key):values.inText(o.key) || redacted && !still.has(canonicalJson([o.bucket,o.key]))).map(({bucket,key})=>({bucket,key}));
   row.metadata.leftOutObjects=files;

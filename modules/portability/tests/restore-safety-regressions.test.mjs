@@ -60,17 +60,21 @@ async function verifyRedactionsAndStopsSinceABackup(t) {
   const ddl=['CREATE TABLE people(id TEXT PRIMARY KEY,name TEXT,email TEXT UNIQUE,stage TEXT,data TEXT)',
     'CREATE TABLE notes(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id),body TEXT)',
     'CREATE TABLE no_mail(address TEXT PRIMARY KEY)','CREATE TABLE withdrawals(id TEXT PRIMARY KEY,person TEXT NOT NULL REFERENCES people(id))'];
-  const policy={product:'fixture',contactStops:{no_mail:'stopped',people:['data.optOut']}};
-  const source=await database(t,ddl,policy),{db,service}=source;
-  await db.batch([`INSERT INTO people VALUES('p-1','Asa Alder','asa@example.test','lead','{"optOut":false}'),('p-2','Wren Halloway','wren@example.test','lead','{}'),('p-3','Tamsin Okonedo','tamsin@example.test','won','{}'),('p-4','Rosa Field','rosa@example.test','lead','{}')`,
+  const policy={product:'fixture',buckets:{FILES:{prefix:'letters/'}},contactStops:{no_mail:'stopped',people:['data.optOut']}};
+  const source=await database(t,ddl,policy),{db,bucket,service}=source;
+  await db.batch([`INSERT INTO people VALUES('p-1','Asa Alder','asa@example.test','lead','{"optOut":false}'),('p-2','Wren Halloway','wren@example.test','lead','{}'),('p-3','Tamsin Okonedo','tamsin@example.test','won','{}'),('p-4','Rosa Field','rosa@example.test','lead','{}'),('p-5','Rosa Field',NULL,'lead','{}')`,
     "INSERT INTO notes VALUES('n-1','p-1','Called'),('n-2','p-2','Wren Halloway likes mornings'),('n-3','p-3','Tamsin wants a quote')"].map(sql=>db.prepare(sql)));
+  await bucket.put('letters/wren','Dear Wren Halloway');
   const older=await bundle(service);
   const since=["UPDATE people SET stage='won' WHERE id='p-4'",`UPDATE people SET data='{"optOut":true}' WHERE id='p-1'`,"INSERT INTO no_mail VALUES('rosa@example.test')","INSERT INTO withdrawals VALUES('w-1','p-4')"];
   await db.batch(since.map(sql=>db.prepare(sql)));
   const quiet=await bundle(service);
-  await db.batch([...["UPDATE people SET name='Former customer',email=NULL WHERE id='p-2'","UPDATE notes SET body='[removed]' WHERE id='n-2'","DELETE FROM notes WHERE id='n-3'","DELETE FROM people WHERE id='p-3'"].map(sql=>db.prepare(sql)),
+  // One of the two deleted has a namesake who stays.
+  await db.batch([...["UPDATE people SET name='Former customer',email=NULL WHERE id='p-2'","UPDATE notes SET body='[removed]' WHERE id='n-2'","DELETE FROM notes WHERE id='n-3'","DELETE FROM people WHERE id IN ('p-3','p-5')"].map(sql=>db.prepare(sql)),
     ...await service.redactionStatements(),...await service.invalidateTransfersStatements()]);
   const redacted=await bundle(service);
+  await bucket.put('letters/wren','Dear customer');
+  const rewritten=await bundle(service);
   const restore=async(later,interrupt)=>{
     const target=await database(t,ddl,policy),id=await stage(target.service,older),given={archiveHash:older.closing.archiveHash,laterJournal:laterFrom(later)};
     if(interrupt) {
@@ -85,12 +89,14 @@ async function verifyRedactionsAndStopsSinceABackup(t) {
     const {done,people,notes,stops}=await restore(redacted,interrupt);
     assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Former customer','lead','{}'],['p-4','Rosa Field','lead','{}']]);
     assert.deepEqual([notes,stops],[[['n-1','Called'],['n-2','[removed]']],[['rosa@example.test']]]);
-    assert.deepEqual(done.leftOut,{tables:[],files:0,anonymous:0,changed:[{name:'notes',records:1},{name:'people',records:1}],unsure:[{name:'notes',records:1},{name:'people',records:1}]});
+    assert.deepEqual(done.leftOut,{tables:[],files:0,anonymous:0,changed:[{name:'notes',records:1},{name:'people',records:1}],unsure:[{name:'notes',records:1},{name:'people',records:2}]});
     assert.deepEqual(done.laterStops,{carried:[{name:'no_mail',records:1},{name:'people',records:1}],notCarried:[{name:'withdrawals',records:1}]});
   }
+  // A file written again without the person cannot be told from an ordinary change, so the older archive is refused.
+  await assert.rejects(restore(rewritten),/later_file:FILES/);
   // Nobody was erased in between: every older record comes back, and the stops still hold.
   const {done,people,stops}=await restore(quiet);
-  assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Wren Halloway','lead','{}'],['p-3','Tamsin Okonedo','won','{}'],['p-4','Rosa Field','lead','{}']]);
+  assert.deepEqual(people,[['p-1','Asa Alder','lead','{"optOut":true}'],['p-2','Wren Halloway','lead','{}'],['p-3','Tamsin Okonedo','won','{}'],['p-4','Rosa Field','lead','{}'],['p-5','Rosa Field','lead','{}']]);
   assert.deepEqual([done.leftOut,stops,done.laterStops.notCarried],[undefined,[['rosa@example.test']],[{name:'withdrawals',records:1}]]);
 }
 // An agent's access ended twice in between and records were deleted, but nobody was erased: they all come back, and the agent stays stopped.

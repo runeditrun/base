@@ -62,10 +62,10 @@ export function lost(before,after) {
   }
   return gone;
 }
-/** The texts of a row that could name a person, without its own key. */
+/** The texts of a row that could name a person, by column and without its own key. */
 export function* details(row,key) {
   for(const [column,cell] of Object.entries(row))for(const text of leaves(cell))
-    if(!impersonal(text) && !(key.includes(column) && numberedKey(text)))yield text;
+    if(!impersonal(text) && !(key.includes(column) && numberedKey(text)))yield {column,text};
 }
 /** Whether a redaction happened between the two archives. Each fenced row and each checkpoint advances the epoch by one. */
 export function redactedBetween(manifest,later,checkpoint) {
