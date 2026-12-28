@@ -58,5 +58,13 @@ export async function checkTakenBack() {
   await r.db.prepare(`UPDATE agent_door_approvals SET saved='{"tool":"synthetic.records.write","tombstone":{"erasure_id":"synthetic"}}' WHERE id=?`).bind(theirs.id).run()
   assert.equal((await events()).isError, false)
   assert.deepEqual([await about(theirs.id), await about(done.id)], [false, true])
+  // A review that somebody flagged, too.
+  assert.equal((await r.adopt({ ...autonomousPolicy(), reviewers: ['role:owner'], rules: [{ id: 'all', class: '*', do: 'review' }] })).status, 200)
+  const review = (await ask('reviewed'))._meta['com.runeditrun/review'].id
+  assert.equal((await r.person(`/agents/api/reviews/${review}/flag`, { reason: 'Look again.' })).status, 200)
+  assert.equal(await about(review), true)
+  await r.db.prepare(`UPDATE agent_door_reviews SET saved='{"tool":"synthetic.records.write","tombstone":{"erasure_id":"synthetic"}}' WHERE id=?`).bind(review).run()
+  assert.equal((await events()).isError, false)
+  assert.equal(await about(review), false)
  } finally { await r.close() }
 }
