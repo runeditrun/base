@@ -4,7 +4,8 @@ import { rerInvocation, shared } from './shared.mjs';
 // entry with the checkout's own Vite for Node (an SSR build), loads it and
 // calls its sitePages({ styles }), then writes the static run site: "/" to
 // index.html, "/run" to run.html, "/docs/a" to docs/a.html, "/404" to
-// 404.html, the declared public files, and the stylesheet and files the
+// 404.html, an XML page such as "/feed.xml" to feed.xml, the declared public
+// files, /sitemap.xml unless the seed made one, and the stylesheet and files the
 // entry's CSS imports compile to. The optional site config is a Vite config
 // naming the plugins the site pages need (a docs virtual module, a CSS
 // toolchain); the app's own Vite config is never loaded, because its Worker
@@ -21,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { buildClients, writeSiteAsset } from './site-client.mjs';
 import { htmlElements } from './site-markup.mjs';
 import { searchCorpus } from './site-runtime.mjs';
+import { siteMap } from './site-sitemap.mjs';
 import { redactSiteOutput, siteBuildDiagnostic } from './site-diagnostics.mjs';
 import { ContractError, parseContract } from '../foundation/runtime/seed-contract.mjs';
 
@@ -75,7 +77,7 @@ try {
  const written = new Set();
  for (const page of build.pages) {
   if (typeof page?.path !== 'string' || !/^\/(?:[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*)?$/i.test(page.path) || page.path.endsWith('.html') || typeof page.html !== 'string') fail(`Invalid site page ${JSON.stringify(page?.path)}: a path such as /run with its HTML.`);
-  const file = page.path === '/' ? 'index.html' : `${page.path.slice(1)}.html`;
+  const file = page.path === '/' ? 'index.html' : page.path.endsWith('.xml') ? page.path.slice(1) : `${page.path.slice(1)}.html`;
   if (written.has(file) || file.startsWith(`${ASSETS}/`)) fail(`Duplicate site page ${page.path}.`);
   written.add(file);
   await mkdir(dirname(join(output, file)), { recursive: true });
@@ -109,6 +111,9 @@ try {
  for (const file of files) {
   await writeSiteAsset(output,file,await readFile(join(server,file)));
  }
+ const sitemap = options.origin ? siteMap(options.origin, build.pages) : null;
+ // The seed's own sitemap, as a page or a public file, stands.
+ if (sitemap) await writeFile(join(output, 'sitemap.xml'), sitemap, { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
  process.stdout.write(`${JSON.stringify({ pages: build.pages.length, assets: build.assets.length, styles: styles.length })}\n`);
 } finally { await rm(server, { recursive: true, force: true }); }
 // Vite and the loaded pages can keep handles open; every file is written.
