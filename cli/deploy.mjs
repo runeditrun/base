@@ -336,6 +336,8 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const setSince = [...(sender?.replace ?? []), ...(turnstile?.status === 'created' ? Object.values(turnstileNeed(declaration)) : [])];
    const optionalUnset = (deployed.optionalUnset ?? []).filter(name => !setSince.includes(name));
    if (optionalUnset.length) store.report(`Optional secrets not set: ${optionalUnset.join(', ')}. The application runs without them; set one later with ${again} --set-secret NAME.`, { names: optionalUnset });
+   const withoutFiles = deployed.bucketsLeftOut ?? [];
+   if (withoutFiles.length) store.report(`Deployed without file storage (${withoutFiles.join(', ')}): the application runs, and it says so where it needs a file. To add storage, turn on R2 in your Cloudflare dashboard if it is off, then run ${again} once more. Everything already in the application stays as it is.`, { names: withoutFiles });
    store.report(`Your application is live on your Cloudflare account at ${deployed.origin}.`);
    if (deployed.publicWorker) store.report(`Its public Worker ${deployed.publicWorker.worker} serves at ${deployed.publicWorker.origin}.`);
    // The app claims the OWNER_EMAIL the Worker holds: the local one only when this run uploaded it.
@@ -343,7 +345,7 @@ export function ownerDeploy(defaultPath, lifecycle, { acquireBusinessSender = tr
    const named = !email ? '' : deployed.sentSecrets.includes(email.binding) && env[email.environment] ? ` (${env[email.environment]})` : ` (the ${email.binding} already set on the Worker)`;
    if (claimed) store.report(`${claimed === 'claimed' ? 'Claimed the hosted owner' : 'The hosted owner was already claimed and was kept'}${named}; the one-time setup token was removed. ${mailOff ? mailOffNotice(mailOff, environment, liveSecrets) : `Sign in by email at ${deployed.origin}.`}`, { names: mailOff?.credentialNames });
    else if (mailOff) store.report(mailOffNotice(mailOff, environment, liveSecrets), { names: mailOff.credentialNames });
-   return { deployed: true, origin: deployed.origin, ...(deployed.publicWorker ? { publicWorker: deployed.publicWorker } : {}), ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), dependenciesLinked: true };
+   return { deployed: true, origin: deployed.origin, ...(deployed.publicWorker ? { publicWorker: deployed.publicWorker } : {}), ...(claimed ? { owner: claimed } : {}), ...(turnstile ? { turnstile } : {}), ...(withoutFiles.length ? { bucketsLeftOut: withoutFiles } : {}), dependenciesLinked: true };
   } catch (error) {
    const saving = step === 'save generated secrets';
    // The kit verified the upload identity before refusing the mail change.

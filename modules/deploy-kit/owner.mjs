@@ -20,6 +20,7 @@ import { recordDeployFailure } from './diagnostics.mjs';
 import { providerListShape } from './pagination.mjs';
 import { regularBytes } from './artifact.mjs';
 import { resourceKinds, findResource } from './resources.mjs';
+import { bucketsToDeploy, deployedBuckets, r2NotEnabled } from './optional-buckets.mjs';
 import { activeWorker, deployedFingerprint } from './worker.mjs';
 import { requiredAccountName } from './account-name.mjs';
 import { validateDatabaseMigrations } from './migrations.mjs';
@@ -71,7 +72,7 @@ export function ownerResourceName(worker, binding) {
  * Cloudflare also answers 403 to a new Worker once the account is at its Worker
  * limit (10037), to every R2 call while the account has R2 switched off (10042), and names a used-up free limit of Queues (10253):
  * the token is fine, so its own code and message stand. So does a reason the Business gives: the token is its own, and no permission is missing. */
-const accountRefusal = error => error.providerRefusal?.errors?.some(item => [10037, 10042, 10253].includes(item.code)) === true;
+const accountRefusal = error => r2NotEnabled(error) || error.providerRefusal?.errors?.some(item => [10037, 10253].includes(item.code)) === true;
 const SCOPES = [[/^\/d1\//,'d1'],[/^\/r2\//,'r2'],[/^\/storage\/kv\//,'kv'],[/^\/queues(?:[/?]|$)/,'queues'],[/^\/workers\//,'workers']];
 const WORKERS_OPERATIONS = [
   ['GET', /^\/workers\/scripts\/[^/?]+\/secrets$/, 'secret-list', 'secret-bindings'],
@@ -666,6 +667,8 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
   const exists = priorWorker !== null, fresh = !exists || newAddress(state);
   // Only a new address gets the time: an older record's address was live before.
   const answered = () => { if (fresh && !state.addressAnsweredAt) state.addressAnsweredAt = new Date().toISOString(); };
+  const buckets = await bucketsToDeploy(api, plan, {state, live:priorWorker, unfinished:firstClaim || Boolean(state.pendingUpload)});
+  plan = buckets.plan;
   const create = await ownedResourcesToCreate(api, plan, state);
   if (state.installerKey) assert(plan.installerJob === state.installerKey.job && priorWorker, 'installer-job-mismatch');
   // The first claim and installations without a Business pairing keep their ordinary lifecycle.
@@ -857,7 +860,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
     }
   }
   const {missing:sentSecrets,unset:unsetSecrets,defaulted:defaultedSecrets} = preparedSecrets;
-  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed, newAddress:fresh, schedulesWritten:scheduleUpdate !== undefined};
+  return {...(publicWorker ? {publicWorker} : {}), receipt, created:create.map(({kind,item}) => `${kind}:${item.name}`), bucketsLeftOut:buckets.leftOut, sentSecrets, unsetSecrets, defaults:publicBindings(preparedSecrets), defaultedSecrets, freshUpload:!exists && receipt.changed, newAddress:fresh, schedulesWritten:scheduleUpdate !== undefined};
 }
 
 /** Independent read-only health of the last owner deployment recorded in the state file. */
@@ -867,7 +870,7 @@ export async function ownerHealth({api: provider, target, plan, statePath, fetch
   const state = await readOwnerState(statePath, target);
   assert(state.receipt, 'missing-owner-receipt');
   const {vars = {}} = state.receipt.config ?? {};
-  plan = {...plan, secrets:plan.secrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(vars,binding))};
+  plan = {...deployedBuckets(plan, state.receipt), secrets:plan.secrets.filter(({binding}) => !pairedBindings.includes(binding) || !Object.hasOwn(vars,binding))};
   return verifyHealth({...healthOptions, api, plan, receipt:state.receipt, fetch,
     checkResources:resources => checkOwnedDatabases(state, resources)});
 }

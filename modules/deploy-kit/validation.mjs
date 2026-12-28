@@ -91,6 +91,7 @@ export function validateResources(plan) {
     for (const entry of entries) check(names.indexOf(entry.name) === names.lastIndexOf(entry.name), 'duplicate-resource-name', kind, entry.binding);
   }
   for (const entry of plan.r2) check(entry.locationHint === undefined || ['apac','eeur','enam','weur','wnam','oc'].includes(entry.locationHint), 'invalid-r2-location-hint', 'r2', entry.binding);
+  for (const entry of plan.r2) check(entry.optional === undefined || entry.optional === true, 'invalid-optional-bucket', 'r2', entry.binding);
   for (const entry of plan.d1) check(Array.isArray(entry.migrations), 'invalid-migrations', 'd1', entry.binding);
   for (const entry of plan.durableObjects) check(identifier(entry.className) && ['sqlite','classic'].includes(entry.storage), 'invalid-durable-object', 'durableObjects', entry.binding);
   for (const item of plan.services ?? []) check(Object.keys(item).every(k => ['binding','service','entrypoint','props','grant'].includes(k)) && resourceName(item.service) && item.service !== plan.worker

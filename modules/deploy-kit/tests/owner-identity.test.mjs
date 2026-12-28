@@ -185,6 +185,7 @@ test('owner re-pair replaces legacy trust, preserves unrelated secrets and still
     [{compatibilityDate:'2024-02-30'}, 'invalid-owner-declaration'],
     [{compatibilityDate:'1900-02-29'}, 'invalid-owner-declaration'],
     [{r2:[{binding:'FILES',locationHint:'unknown'}]}, 'invalid-r2-location-hint'],
+    [{r2:[{binding:'FILES',optional:false}]}, 'invalid-optional-bucket'],
     [{publicSettings:'MAIL_PROVIDER'}, 'invalid-public-settings'],
     [{queues:[{binding:'JOBS', consumer:{batch_size:'ten'}}]}, 'invalid-consumer-setting'],
     [{secrets:[{...doorSecret,environment:123}]}, 'invalid-secret-environment'],
@@ -598,6 +599,44 @@ test('a replaced R2 bucket, or a D1, KV or Queue record without its identity, re
     const writes = state.writes.length;
     await assert.rejects(ownerDeploy(change(args)),error => error.message === 'owned-resource-replaced' && error.resource === 'r2:penny-production-files');
     assert.equal(state.writes.length,writes);
+  });
+  await t.test('an optional bucket waits for R2, joins on a later deploy and is never dropped', async t => {
+    const optional = {...declaration,d1:[{binding:'DB'}],r2:[{binding:'FILES',optional:true}]};
+    const {args,state,fail} = await setup(t,optional);
+    const off = () => fail('GET',/^\/r2\/buckets/,{status:403,errors:[{code:10042,message:'Please enable R2 through the Cloudflare Dashboard.'}]});
+    const files = () => state.settings.bindings.filter(row => row.name === 'FILES');
+    const saved = async () => JSON.parse(await readFile(args.statePath,'utf8'));
+    // A token without the R2 permission, or a second reason beside 10042, is not an account without R2.
+    for (const errors of [[{code:10000,message:'Authentication error'}],[{code:10042,message:'Please enable R2.'},{code:10000,message:'Authentication error'}]]) {
+      fail('GET',/^\/r2\/buckets/,{status:403,errors});
+      await assert.rejects(ownerDeploy(args),{message:'token-scope-missing-r2'});
+    }
+    // The same answer stops a declaration that must have its bucket, in Cloudflare's own words.
+    off();
+    await assert.rejects(ownerDeploy({...args,plan:ownerPlan(args.target,{...optional,r2:[{binding:'FILES'}]},args.artifact)}),
+      error => error.message === 'provider-http-403' && error.providerRefusal.errors[0].code === 10042);
+    assert.equal(state.writes.length,0);
+    off();
+    const first = await ownerDeploy(args);
+    assert.deepEqual([first.bucketsLeftOut,files(),state.buckets,(await saved()).owned.r2],[['FILES'],[],[],{}]);
+    assert.equal((await ownerHealth(args)).ok,true);
+    off();
+    assert.equal((await ownerDeploy(args)).receipt.changed,false);
+    const database = (await saved()).owned.d1;
+    const second = await ownerDeploy(args);
+    assert.deepEqual([second.bucketsLeftOut,second.created],[[],['r2:penny-production-files']]);
+    assert.deepEqual([files().length,(await saved()).owned.d1],[1,database]);
+    // Declaring a held bucket optional leaves the recorded plan and its fingerprint as they were.
+    const {fingerprint} = second.receipt, writes = state.writes.length;
+    for (const r2 of [[{binding:'FILES'}],[{binding:'FILES',optional:true}]]) {
+      const again = await ownerDeploy({...args,plan:ownerPlan(args.target,{...optional,r2},args.artifact)});
+      assert.deepEqual([again.receipt.changed,again.receipt.fingerprint],[false,fingerprint]);
+    }
+    off();
+    const next = build('export default {scheduled() {},fetch(){return new Response("next")}}');
+    await assert.rejects(ownerDeploy({...args,artifact:next,plan:ownerPlan(args.target,optional,next)}),
+      error => error.providerRefusal.errors[0].code === 10042);
+    assert.deepEqual([state.writes.length,files().length],[writes,1]);
   });
   // After both creates are visible, replace only the second database. Even the first
   // database must receive no queries until all reconciled identities are known.

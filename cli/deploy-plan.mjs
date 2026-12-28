@@ -40,7 +40,7 @@ export function deployPlanLines(plan, declaration) {
   ...(database.ownerMigrations ?? []).map(group => `${declared(group.migrations)} in ${group.ledger}`)].join(', ')})`);
  if (!plan.d1.length) lines.push('  D1 databases: none');
  for (const [kind, label] of [['r2', 'R2 storage'], ['kv', 'KV storage'], ['queues', 'Queue'], ['services', 'Worker service']]) {
-  for (const item of plan[kind]) lines.push(`  ${label}: ${item.name ?? item.service}`);
+  for (const item of plan[kind]) lines.push(`  ${label}: ${item.name ?? item.service}${item.optional ? ' (optional: a new installation starts without it while R2 is off)' : ''}`);
  }
  if (plan.publicWorker) lines.push(`  Public Worker: ${plan.publicWorker} (the same build on its own workers.dev host, using this Worker's storage)`);
  for (const name of plan.send_email ?? []) lines.push(`  Email Sending binding: ${name}`);
