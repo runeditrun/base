@@ -859,6 +859,16 @@ words again under the decision lock, then uses the same decision and
 execution as the approval page. A missing offer means the request cannot
 be answered here. Never resubmit after a missing or uncertain response.
 
+After a yes that carried nothing out, the private offer has `returned: true`,
+whether that yes came from Today or from the approval page here. Every other
+offer leaves the field out. A Business then preselects no answer, also after a
+reload, and waits for a new choice. The version covers the return, and a second
+one that reads the same gets another version: an answer to an earlier offer reads
+`changed` and does nothing. The ordinary pull and the agent never see the field.
+A Business that does not know it shows no answer on Today for that request. The
+owner then decides on `/agents`. Refresh the whole module. There is no migration,
+and requests that were given back before the update have the field at once.
+
 No schema change is needed. Waiting requests with a saved
 Business reference keep their original decision and deadline. Older ones
 without a reference stay on `/agents`. To undo, restore the previous module

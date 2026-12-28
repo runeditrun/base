@@ -72,8 +72,9 @@ export async function approvalOffer(rt: Runtime, row: ApprovalRecord, kid: strin
   if (!value) return { guard: together(grant, owner), press: null }
   const history = standing ? await standingHistory(rt, saved) : null
   const guard = together(grant, owner, value.guard, history)
-  const press = await reviewedPress(value.content, {
-    version: row.version, asked, grant: saved.businessAuthority, principal: saved.principal, access,
+  // Each return moves the row's version on, so an answer to an earlier offer no longer counts, also where both read the same.
+  const press = await reviewedPress({ ...value.content, ...saved.returned ? { returned: true as const } : {} }, {
+    version: row.version, ...saved.returned ? { returned: saved.returned } : {}, asked, grant: saved.businessAuthority, principal: saved.principal, access,
     digest: saved.digest, args: saved.args, reads: saved.reads ?? null, fixed: saved.evidence.fixedRead ?? null,
     summary: saved.summary, standing, history, company: company ?? null, source: value.source, guard: value.guard,
     policy: { seq: state.seq, revision: state.revision, expires: state.expires },

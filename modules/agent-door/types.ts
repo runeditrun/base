@@ -79,7 +79,7 @@ export interface UndoContext {
   seed: string; origin: string; now(): number; door: 'mcp' | 'embedded'
   emit(type: string, uri: string, data?: Record<string, unknown>): void
 }
-export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, 'allows'> & {
+export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, 'allows' | 'returned'> & {
   /** Bind additional native state, never returned to the Business. No presentation-only identifiers. */
   source?: string
   /** Trusted native predicate for the state behind these words. Compare in the answer and the first native write. */
