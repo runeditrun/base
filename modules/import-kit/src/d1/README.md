@@ -297,13 +297,17 @@ all layers. An import still applying or reversing cannot be superseded
 The bounds below follow [D1 limits](https://developers.cloudflare.com/d1/platform/limits/).
 Bulk text insertion uses the supported [D1 JSON SQL functions](https://developers.cloudflare.com/d1/sql-api/query-json/).
 
-The port assumes Workers Paid: one Worker invocation allows 1,000 D1 queries;
-Workers Free allows only 50 and is not supported by this budget. Each direct
-read and each `batch()` call counts as one query, independent of batch members.
+The port spends at most 1,000 D1 queries in one Worker invocation. That is what
+D1 allows on Workers Free; Workers Paid allows 10,000 unless the account sets
+another number. Each direct read and each `batch()` call counts as one query,
+independent of batch members. Imports are still meant for Workers Paid. Free
+allows 100,000 written rows a day for the whole account, and an import writes
+several for each record. It also allows a Worker 10 ms of processor time a
+request, in which no import has been tried.
 Statement length, bound-parameter and value guards still check every member.
 Planning and creation preflight share the production batch-cost function; a
 plan exceeding the fresh creation query ceiling is refused during planning
-with `IMPORT_PLAN_TOO_LARGE`, naming the 1,000-query paid-plan limit.
+with `IMPORT_PLAN_TOO_LARGE`, naming the 1,000-query limit for one request.
 `preflightD1ImportJob().totalExecutions` measures those D1 queries;
 `totalStatements` and `mutationStatements` retain the individual statement
 counts, and `mutationExecutions` counts mutation batch calls.

@@ -463,8 +463,8 @@ operation's 2 MiB limit answers 413 `import_door_too_large` with its affected
 target kinds.
 
 Every statement a door request runs, the door's own, the adapter's and each kit
-call's, counts in one 1,000-statement budget (hosted D1's per-invocation limit
-on Workers Paid). A request that would exceed it answers 413
+call's, counts in one 1,000-statement budget (the kit's own, within what hosted D1
+allows one invocation on every plan). A request that would exceed it answers 413
 `import_door_too_large` instead of a provider error. Reconcile and catch-up
 planning take each target's current state from the native rows the kit read
 fenced under its atomic guard, and read every owning plan in one query, so
