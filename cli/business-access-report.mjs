@@ -28,7 +28,8 @@ export function businessAccessOutcome({ access, unchanged, owner }, { environmen
  ...(unchanged ? [] : [
   'Everybody is signed out, and every pass, agent key, connected app, open request, lasting yes and rule for agents given before has ended. Sign-in mail through Run Edit Run is off here.',
   `Sign in ${owner ? `as ${owner} ` : ''}with your password or your own mail provider's link. ${signin} opens the tool too, but may not be enough to answer a request. Then set your rules for agents and make your own agent's key at /agents, and look through the people, API keys and webhooks: those stay as they were.`]),
- access === 'ask-with-words' ? 'The words of a waiting request, which can quote a customer, go to your Business through the helper on your computer. Your answer comes back the same way. For that, make a key at /agents that may look, work and ask, and save it in your company folder with pack/own-key.'
+ access === 'ask-with-words' ? 'The words of a waiting request, which can quote a customer, go to your Business through the helper on your computer. Your answer comes back the same way. For that, make a key at /agents that may look, work and ask, and save it yourself with pack/own-key, in a terminal in your company folder. Your agent has the steps in pack/skills/set-up/own-key.md. If they are not there, run Connect again on that computer first.'
   : 'No words of a waiting request leave the tool. Your Business shows how many wait, and you answer them here.',
+ 'This is about what your Business signs. While it can still use your Cloudflare account, Run Edit Run can read what the tool stores there, and undo this choice. To end that, take its permission back in Cloudflare.',
  `Later deploys keep this. ${deploy} --business enter turns it off. A rollback in Cloudflare to a version from before it was on lets the Business in again.`];
 }
