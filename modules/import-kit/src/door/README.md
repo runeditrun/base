@@ -593,8 +593,23 @@ While a newer file's version of a record stands on top, undo answers 409
 `import_superseded`, whose `details.undoFirst` holds the newer plans to undo
 first, newest first. A strict undo after an owner edit answers 409 `native_edit_conflict`, and planning a
 change to records of a file part-way through its undo 409 `import_undo_unfinished`.
-Each has a one-sentence `details.reason`; an agent tool that undoes imports passes
-it on as its own refusal.
+Every refused undo has a `details.reason` for a person to read; an agent tool that
+undoes imports passes it on as its own refusal. The others are:
+
+| Answer | When |
+|---|---|
+| 409 `import_in_use` | Later work of the app uses the records: the adapter's `remove` refuses with `NATIVE_DEPENDENCY_CONFLICT`, or a foreign key does. |
+| 409 `undo_refused` | Another check of the app refuses. The reason is the adapter's own, from `undoRefused`, or names the check's code. |
+| 409 `undo_interrupted` | The database did not answer in time. Undo again. |
+| 410 `import_retired` | An erasure took everything kept about the import, because the import was named after the person. Status and apply say it too. |
+
+`details.left` counts the records the undo still has to take back (absent from 200 on), and
+`details.records` names up to twenty that are in the way. The door reads a code from
+an adapter's check of the form `SELECT CASE WHEN (…) THEN 1 ELSE json('CODE') END`,
+because the database itself only answers "malformed JSON". For better words give the
+adapter `undoRefused(db, destination, records)`: it is asked only after a refusal and
+returns `{ reason, records? }`, such as "2 meetings are booked with these customers.
+Cancel them first.", or null.
 
 With an adapter declaring `preparePreservedUndo`, new jobs instead preserve
 conflicts by default: undo reverses untouched imported rows, keeps native edits

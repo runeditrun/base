@@ -26,6 +26,7 @@ function reasonCode(error: unknown): string {
   }
   return 'import_door_apply_failed';
 }
+export const isTransient = (error: unknown): boolean => reasonCode(error) === 'import_door_apply_transient';
 export async function failedPlan(request: DoorRequest, planId: string): Promise<string | null> {
   const failure = await request.options.database.prepare('SELECT reason_code FROM ik_door_apply_failures WHERE plan_id=?').bind(planId).first();
   return failure?.reason_code ?? null;
