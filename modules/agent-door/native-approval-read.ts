@@ -1,5 +1,6 @@
 import { approvalState, type ApprovalMark, type ApprovalRecord, type SavedApproval } from './approvals.ts'
 import { approvalOffer } from './approval-offer.ts'
+import { settled } from './interrupted.ts'
 import { answerPull, describes } from './business-pull.ts'
 import { businessRunning } from './business-state.ts'
 import { describeRequest } from './business-today.ts'
@@ -60,19 +61,21 @@ interface Options { owned: boolean; follows: boolean; describes: boolean; signed
 /** One native record for the capability probe, the owner view and the re-read at consumption. Only `answer` goes on the wire. */
 export async function readNativeApproval(rt: Runtime, { business, manager, owner, approval, decision }: Identity, options: Options) {
   const { db, people } = rt.options, { owned, follows } = options, privateRead = !!options.signed
-  const row = await db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(approval).first<ApprovalRecord>()
-  const saved: SavedApproval | null = row && JSON.parse(row.saved), asked = saved?.today, state = await policyState(rt)
+  let row = await db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(approval).first<ApprovalRecord>()
+  let saved: SavedApproval | null = row && JSON.parse(row.saved)
+  const asked = saved?.today, state = await policyState(rt)
   if (!row || !saved || !asked || asked.decision !== decision || asked.actor !== manager || asked.business !== business || asked.owner !== owner ||
     asked.id !== approval || asked.installation !== rt.options.trust!.installationId ||
     state.business !== business || state.paused || state.localPaused || !state.document || !state.revision || state.seq === null ||
     !state.expires || state.expires <= rt.now() || !await businessRunning(people)) return null
   const person = await people.sponsor({ sub: owner })
   if (!person?.active || person.id !== asked.native_owner || await ownerId(rt, person) !== owner) return null
-  let status = approvalState(row.state, saved.expires_at, rt.now()), stands = false
+  row = await settled(rt, row); saved = JSON.parse(row.saved) as SavedApproval
+  let status = approvalState(row.state, saved.expires_at, rt.now(), (JSON.parse(row.approvals) as ApprovalMark[]).at(-1)?.at), stands = false
   if (status === 'expired' && !privateRead) status = 'ended'
   if (privateRead && saved.withdrawn && status === 'refused') status = 'withdrawn'
   // A yes can be given back before it starts. Do not retire a waiting referral on an ordinary poll in that interval.
-  if (!privateRead && status === 'executing' && (JSON.parse(row.approvals) as ApprovalMark[]).some(mark => rt.now() - Date.parse(mark.at) < 60_000)) return null
+  if (!privateRead && status === 'executing') return null
   const view = { row, kid: options.signed?.kid ?? '', offer: null as Offer }
   if (status === 'pending') {
     if (!follows && state.revision !== asked.policy.revision || !saved.args || saved.withdrawn) return null

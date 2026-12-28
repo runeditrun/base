@@ -336,6 +336,12 @@ function returnedYes(rt: Runtime, { name, at, message, again_from }: NonNullable
   return `<div class="notice" data-approval-returned><p><strong>${escape(name)} said yes ${time(at)}, and nothing ran.</strong></p><p>${escape(message)}</p><p>The request still waits, with the same words. ${next}</p></div>`
 }
 
+/** Who can still find out what came of a yes: the app's own record, read anew each time, or only the app and its service. */
+function notConfirmed(rt: Runtime, { since, saved, checks }: NonNullable<Approval['unconfirmed']>): string {
+  const heard = saved ? '' : since ? `The yes was given ${time(since)}, and the app has not said what came of it. ` : ''
+  return `<p data-approval-unconfirmed="${checks ? 'checks' : 'elsewhere'}">${heard}${checks ? 'Each time this page opens, the app looks in its own record. It does not show the outcome yet.' : `This page cannot find out by itself. See <a href="/app">${escape(rt.options.name)}</a>, or the service it uses.`} Opening this page repeats nothing.</p>`
+}
+
 /** Both sets of facts of a finished request, where they moved while it waited. */
 function factsMoved(rt: Runtime, approval: Approval, now: ClassAndFacts[]): string {
   const said = (classes: ClassAndFacts[]) => classes.map(entry => factsSentence(entry, moneyDisplay(rt, approval.tool))).join('; ')
@@ -370,6 +376,7 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(status ?? approvalStatus(approval.state, approval.code, waiting, eligible.length > 0, approval))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : approval.ran_at ? ` · ${time(approval.ran_at)}` : ''}</p>`
   if (approval.notice || approval.notice_unknown) content += `<p class="notice" data-approval-notice>${escape(approval.notice ?? `${rt.options.name} could not check now whether something has changed about this since it was asked.`)}</p>`
   if (approval.returned) content += returnedYes(rt, approval.returned)
+  if (approval.unconfirmed) content += notConfirmed(rt, approval.unconfirmed)
   if (approval.state === 'refused') content += `${approval.message && !knownReason(approval.code!) ? `<p data-approval-reason>${escape(approval.message)}</p>` : ''}${approval.late ? cameLate(approval) : approval.started === false || approval.code && !['execution_failed', 'output_invalid'].includes(approval.code) ? `<p class="meta">This request is closed. ${approval.code === 'agent_revoked' ? 'Nothing ran and nothing is left to answer. This agent can ask for nothing more.' : 'If you still want it, ask the agent to make a new one.'}</p>` : ''}`
   if (approval.state === 'expired') content += '<p class="meta">The time to answer is over and nothing was done. If you still want it, ask the agent to make a new request.</p>'
   if (approval.classes_now) content += factsMoved(rt, approval, approval.classes_now)

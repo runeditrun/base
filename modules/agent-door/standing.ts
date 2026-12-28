@@ -140,19 +140,20 @@ export async function grantStatements(rt: Runtime, state: PolicyState, execution
 }
 
 /** A yes is given with the start of one send. Where that send then certainly did not go out, its lasting yes goes too:
- * the next one asks again. */
+ * the next one asks again. While a run holds the request, the lasting yes is that run's. */
 export const dropGrant = (rt: Runtime, approval: string) =>
-  rt.options.db.prepare('DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?').bind(approval)
+  rt.options.db.prepare(`DELETE FROM agent_door_standing_approvals WHERE granted_by_approval=?1
+    AND EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=?1 AND state IN ('pending','refused'))`).bind(approval)
 
 /** A yes that carried nothing out is not used up: the request waits as before, unless a Stop, an erasure or its own committed write ended
  * it. `returned` is kept with it for the owner and the agent, where the reason ends by itself. */
-export async function giveBack(rt: Runtime, id: string, approvals: ApprovalMark[], returned?: Returned, granted = false): Promise<boolean> {
+export async function giveBack(rt: Runtime, id: string, version: number, approvals: ApprovalMark[], returned?: Returned, granted = false): Promise<boolean> {
   const { db } = rt.options, [marks, why] = await Promise.all([retire(db, approvals), returned && retire(db, returned)])
   // A yes is given with the start of one send. That send did not go out, so its lasting yes goes too, in the same write.
   const [changed] = await db.batch([db.prepare(`UPDATE agent_door_approvals SET state='pending',approvals=${marks.sql},version=version+1${why ? `,saved=json_set(saved,'$.returned',json(${why.sql}))` : ''}
-    WHERE id=? AND state='executing' AND result IS NULL AND json_extract(saved,'$.withdrawn') IS NULL
+    WHERE id=? AND state='executing' AND version=? AND result IS NULL AND json_extract(saved,'$.withdrawn') IS NULL
       AND json_extract(saved,'$.nativeCommitted') IS NULL AND json_extract(saved,'$.tombstone') IS NULL`)
-    .bind(marks.value, ...(why ? [why.value] : []), id), ...(granted ? [dropGrant(rt, id)] : [])])
+    .bind(marks.value, ...(why ? [why.value] : []), id, version), ...(granted ? [dropGrant(rt, id)] : [])])
   return changed!.meta.changes > 0
 }
 /** Why the last yes carried nothing out, and the time from which another can, where that is known. `untrusted`: the words can come from outside. */

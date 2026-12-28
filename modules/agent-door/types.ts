@@ -86,6 +86,9 @@ export type OwnerPreview = Omit<import('./native-press-wire.ts').PressContent, '
   guard?: import('./audit.ts').SqlGuard
 }
 
+/** What a tool can say of an earlier call of its own: see `reconcile`. */
+export type Recorded = Omit<Awaited<ReturnType<ToolDefinition['run']>>, 'undo' | 'fixedRead'> | 'nothing' | null
+
 export interface ToolDefinition {
   name: string; title: string; description: string; scope: string; readOnly: boolean
   /** Only invoke may call this tool; omitted keeps MCP discovery and calls. */
@@ -108,6 +111,11 @@ export interface ToolDefinition {
   /** `did` is one sentence on what an approved call did, as far as the tool itself knows. The person who said yes and the agent read it.
    * `planned` says that the act itself comes later. Return it whenever the tool holds the act until a time. */
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; did?: string; planned?: Planned; resources?: Array<{ uri: string; name: string }>; undo?: unknown; fixedRead?: FixedRead }>
+  /** What this app's own record says of an approved call whose run ended without an answer: what `run` would have returned; `'nothing'`, where
+   * the record shows that nothing was done; or null while neither is certain. The door calls it a minute or more after the yes, any number
+   * of times, and never runs the call again. It only reads, and finds the call by `ctx.operationId`: the arguments can be gone by then.
+   * An outside service that was or may have been called, and a receipt that is missing, are null. See ADOPTING.md. */
+  reconcile?(ctx: ToolContext): Promise<Recorded>
   /** For a read whose answer holds the company's own figures and settings and no records about people. Its approval covers the
    * answer as it stands at each call: leaving out changed rows, as for named records, would leave totals that do not add up. */
   presentAnswer?: boolean

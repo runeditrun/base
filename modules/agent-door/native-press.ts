@@ -1,5 +1,5 @@
 import { together } from './approval-offer.ts'
-import { answerApproval, approvalState, type ApprovalRecord, type SavedApproval } from './approvals.ts'
+import { answerApproval, approvalState, type ApprovalMark, type ApprovalRecord, type SavedApproval } from './approvals.ts'
 import { acquireDecision, releaseDecision } from './counting.ts'
 import { error, ToolRefusal } from './errors.ts'
 import { digest } from './execution.ts'
@@ -27,7 +27,7 @@ async function reservePress(rt: Runtime, c: OwnerPress) {
 /** The stored outcome, including a concurrent local answer, is authoritative. A counted vote is not success. */
 function outcome(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, won: boolean): PressStatus {
   const result = row.result && JSON.parse(row.result)
-  switch (approvalState(row.state, saved.expires_at, rt.now())) {
+  switch (approvalState(row.state, saved.expires_at, rt.now(), (JSON.parse(row.approvals) as ApprovalMark[]).at(-1)?.at)) {
     case 'executed': return result?.outcome === 'done' ? won ? 'executed' : 'already_executed' : 'uncertain'
     case 'rejected': return won ? 'rejected' : 'already_rejected'
     case 'expired': return 'expired'

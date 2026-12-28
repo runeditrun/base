@@ -72,12 +72,16 @@ export const doorAnswers = {
   // Nobody had answered it, so asking again repeats nothing.
   approval_unbound: { message: 'An update of this app closed this older request: it lacks the original Business authorization. Nothing ran.',
     next: 'Leave this request closed. If the work is still wanted, make the same call again with a new idempotency_key, or without requestState for a read: a person is asked again.' },
-  approval_authority_lost: { message: 'The original Business authorization for this approval is no longer valid.',
-    next: `This approval cannot be renewed. ${reconcile}` },
+  approval_authority_lost: f => ({ message: `The original Business authorization for this approval is no longer valid.${f.started === false ? ' Nothing ran.' : ''}`,
+    next: `This approval cannot be renewed. ${f.started === false ? 'If the work is still wanted, ask for it as new work.' : reconcile}` }),
   approval_executing: { message: 'The decision is in and the action is running.',
     next: 'Wait for the decision record to update. Do not start another action.' },
-  approval_uncertain: { message: 'The app cannot confirm the outcome of this approved action. It may have taken effect.',
-    next: 'Check the native record and audit with the owner. Do not repeat this action.' },
+  approval_uncertain: f => ({ message: `${f.saved ? 'This app saved the approved change once, but lost the rest of its answer.'
+    : `The app cannot confirm the outcome of this approved action${given(f.since, since => `: a person said yes at ${since} and nothing has been reported since`)}. It may have taken effect.`}`,
+    next: `${f.checks ? 'Do not repeat this action. The app looks in its own record each time this request is checked. To check it later, keep the same arguments and the original idempotency_key: that only looks, and runs nothing.'
+      : 'This request cannot find out by itself. Check the native record and audit with the owner. Do not repeat this action.'}` }),
+  approval_interrupted: f => ({ message: `A person said yes, and the app was interrupted${f.started === false ? ' before the action started' : ''}. Nothing was done, and this request is closed.`,
+    next: 'If the work is still wanted, make the same call again with a new idempotency_key: a person is asked again.' }),
   approval_rejected: f => f.reason ? { message: `A person declined this approval request. Their reason: ${f.reason}`,
     next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
     : { message: 'A person declined this approval request.',

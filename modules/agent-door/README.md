@@ -183,8 +183,11 @@ settings, never with records about people: its approval covers the whole answer 
 it stands at each call, changed and added rows included, and there is no notice.
 
 Only `pending` accepts a decision. During `executing`, a retry reports
-`approval_executing` without another prompt. An unconfirmed execution reports
-`approval_uncertain` and needs native reconciliation. A withdrawal can close
+`approval_executing` without another prompt. A minute after a yes that has not
+reported back, the door [looks again](ADOPTING.md#settle-an-interrupted-yes): a run
+that never began gives the yes back, the tool's `reconcile` can say what came of
+one that did, and what nobody knows reports `approval_uncertain` and runs nothing.
+A withdrawal can close
 a hold with `approval_authority_lost`. Older unbound Business holds close with
 `approval_unbound`. No retry substitutes a new grant. See the
 [required migration and native batch guard](ADOPTING.md#saved-business-approvals)

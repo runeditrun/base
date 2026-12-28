@@ -20,7 +20,7 @@ const reasons: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_unavailable: 'the Business policy expired',
   policy_blocked: 'the policy blocks it', insufficient_scope: 'outside its permissions', approval_required: 'it needs approval',
   approval_unbound: 'an update of this app closed it before anybody answered', approval_authority_lost: 'the original Business authorization ended',
-  approval_rejected: 'it was declined', approval_expired: 'the request expired', approval_evidence_changed: 'the facts or policy changed first',
+  approval_interrupted: 'the app was interrupted, and nothing was done', approval_rejected: 'it was declined', approval_expired: 'the request expired', approval_evidence_changed: 'the facts or policy changed first',
   consent_revoked: 'its access was withdrawn', agent_revoked: 'the key or access of this agent was stopped', sponsor_unavailable: 'the person it works for is unavailable', self_escalation: 'it would widen its own access',
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record, or another one that shares its revision, changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
@@ -166,18 +166,19 @@ const running = 'Approved. The action is running'
 const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
 const failed = 'Tool call failed. Check the record before retrying.'
 const neverStarted = 'The app failed before this started. Nothing ran.'
+const savedOnce = 'Approved. The app saved this change once, but lost the rest of its answer. Do not repeat it.'
 
 /** Owner status for an approval: what happened, in a few words. */
-export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed, planned: later, late }: { started?: boolean; did?: string | null; changed?: string[]; planned?: object; late?: string } = {}): string {
+export function approvalStatus(state: string, code: string | null, waiting: boolean, eligible: boolean, { started = true, did, changed, planned: later, late, unconfirmed }: { started?: boolean; did?: string | null; changed?: string[]; planned?: object; late?: string; unconfirmed?: { saved?: boolean } } = {}): string {
   if (state === 'pending') return waiting ? 'Waiting for your decision' : eligible ? 'Waiting for other approvers' : 'Waiting for an approver'
   if (state === 'executing') return running
-  if (state === 'uncertain') return uncertain
+  if (state === 'uncertain') return unconfirmed?.saved ? savedOnce : uncertain
   if (state === 'executed') return did ? approvedDid(did) : later ? planned : approved
   if (state === 'rejected') return 'Declined'
   if (state === 'expired') return 'Expired'
   if (state !== 'refused') return words(state)
   if (late) return tooLate
-  if (!started) return neverStarted
+  if (!started) return code && !['execution_failed', 'approval_interrupted'].includes(code) && knownReason(code) ? `Refused: ${reason(code)}. Nothing ran.` : neverStarted
   if (code === 'execution_failed' || code === 'output_invalid') return failed
   const moved = changed && `Changed after this was asked: ${changed.join(', ')}`
   // Where policy refused what changed, the owner reads both.

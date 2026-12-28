@@ -103,7 +103,7 @@ export function withOwnKeys(options: AgentDoorOptions): AgentDoorOptions {
 export async function ownKeys(rt: Runtime) {
   const now = rt.now()
   const { results } = await rt.options.db.prepare(`SELECT g.*,COALESCE(a.revoked,0) AS agent_revoked,CASE WHEN a.requests>0 THEN a.window*60000 END AS used,
-      l.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,NULL AS item,${lastingKind('l')}
+      l.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.approvals,'$[#-1].at') AS yes,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,NULL AS item,${lastingKind('l')}
     FROM agent_door_installer_grants g LEFT JOIN agent_door_agents a ON a.id=g.agent
       LEFT JOIN agent_door_audit l ON l.sequence=(SELECT sequence FROM agent_door_audit WHERE agent=g.agent AND json_extract(row,'$.tool') NOT IN (?,?) ORDER BY sequence DESC LIMIT 1)
       LEFT JOIN agent_door_approvals p ON p.id=json_extract(l.row,'$.approval.id')
@@ -115,7 +115,7 @@ export async function ownKeys(rt: Runtime) {
     id: row.id, agent: row.agent, name: row.agent_name, access: row.job, scopes: JSON.parse(row.scopes) as string[],
     state: keyState(rt.options, row, makers.get(row.sponsor)!.version), made_by: { id: row.sponsor, name: makers.get(row.sponsor)!.person?.name ?? null },
     made_at: iso(row.issued_at)!, ends_at: iso(row.expires_at)!, stopped_at: iso(row.revoked_at), last_used_at: iso(row.used),
-    last: row.row === null ? null : { row: row.row, state: row.state, expires: row.expires, code: row.code, did: row.did, item: row.item, surface: row.surface } satisfies Work,
+    last: row.row === null ? null : { row: row.row, state: row.state, expires: row.expires, yes: row.yes, code: row.code, did: row.did, item: row.item, surface: row.surface } satisfies Work,
   }))
 }
 

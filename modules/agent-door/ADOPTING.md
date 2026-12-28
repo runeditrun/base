@@ -489,6 +489,60 @@ throw new ToolRefusal('time_passed', 'The post was for 12:00 today.', { too_late
 
 There is no migration. Without `too_late_since` the page shows only the message.
 
+## Settle an interrupted yes
+
+A Worker can stop between a person's yes and the outcome. A minute after the yes
+the door says so instead of "running". Whoever looks then, the owner, their
+Business or the agent with the same call, makes the door look once more. Looking
+runs nothing. What the door finds decides what follows:
+
+| What is known | What happens |
+| --- | --- |
+| The run never began. It has to write its audit row first, and there is none | The request waits for the person again and says why. That run can no longer start |
+| An approved read began | The same. A read changes nothing |
+| The tool's own record shows the outcome | The request ends as done, with the tool's words and a receipt |
+| The tool's own record shows that nothing was done | The request waits again, or closes with `approval_interrupted` where its words are gone or its time is over |
+| The door saved the change with `ctx.approvalBatch`, and the tool cannot say more | It stays closed. The owner and the agent read that it was saved once |
+| Anything else | It stays closed as `approval_uncertain`. A late answer of the run still counts |
+
+A Stop, a withdrawal, a changed record or an erasure in between ends the request
+as it would have ended a waiting one. A lasting yes given with an interrupted
+send stands only if the send did.
+
+The door never asks a person or an agent to repeat an action whose outcome is
+unknown. Only your tool can end that state. Give each tool that writes a
+`reconcile(ctx)`. It finds the call by `ctx.operationId`, since the arguments can
+be gone, only reads, and can be called any number of times:
+
+```ts
+async reconcile(ctx) {
+  const sent = await receiptFor(ctx.db, ctx.operationId)
+  if (sent) return { result: sent.result, did: 'Sent the reply.' }
+  // Written before the service is called, so without it the service never was.
+  return await attemptFor(ctx.db, ctx.operationId) ? null : 'nothing'
+}
+```
+
+- Return what `run` would have returned once your record holds the outcome.
+- Return `'nothing'` only where the record proves it: every effect goes through
+  `ctx.approvalBatch` or `approvalStages`, in one write with a row under the
+  operation ID, and an outside call is made only after a claim written that way.
+  A new yes runs the call again, so it must also be able to pass your own
+  uniqueness rules.
+- Return `null` for everything else: a service that was or may have been called,
+  a missing receipt, a record that was erased or is kept only for a while. The
+  door asks again at the next look. Let a delivery report or a job of your own
+  write the receipt.
+
+`'nothing'` moves a call that began only where the Business admitted it, because
+only then does each write ask whether the run still holds the request. Calls of
+an own key, an installer or an embedded agent stay closed, unless they never
+began. Requests answered by an older door are never moved.
+
+Copy the whole module. No schema change is needed over 0.2.286. To undo, restore
+the previous module. Requests that wait again keep waiting there, and outcomes
+that were found stay.
+
 ## Ask before the first customer send
 
 A tool can declare that some of its calls write to a company's customers in a
@@ -738,7 +792,8 @@ here and take back a lasting yes here.
    whether a lasting yes is on offer under the policy in force. `ended` means a yes
    can no longer carry it out. In the first minute after a yes, while the call is
    still being carried out, the read answers 404: a yes that could not start
-   the call is given back and the request waits again. `standing` is true only
+   the call is given back and the request waits again. After that minute it
+   reads what [an interrupted yes](#settle-an-interrupted-yes) came to. `standing` is true only
    where the send would accept a lasting yes: with a daily limit used up, or a
    company rule holding the act, the yes is for this one only. The approval page
    here makes the same test. A request given back stays `pending`, also while the
@@ -1321,8 +1376,8 @@ success. Never fall back to an unguarded write or split an effect across
 batches. The marker on the executing approval is committed with the effect.
 Withdrawal after commit leaves that effect intact. An interruption can still
 lose the final response or audit completion. `executing` and `uncertain` are
-both closed to another decision. Check the native operation ID before resolving
-uncertainty. Neither state grants permission to repeat the work.
+both closed to another decision. Let the tool [settle it](#settle-an-interrupted-yes)
+by the native operation ID. Neither state grants permission to repeat the work.
 
 The ordering guarantee covers withdrawals committed in this D1 before the
 guarded batch. Missed or delayed delivery cannot stop an earlier local commit.
@@ -1372,7 +1427,8 @@ erasure, target, intent and revision against trusted state. Any change that
 must survive restoration of access needs a durable veto or version advance.
 
 No step can be resumed by a replacement Worker. A same-key poll under valid
-access can show `approval_executing`, then `approval_uncertain` at expiry.
+access can show `approval_executing`, then `approval_uncertain` a minute after
+the yes, until the tool's [`reconcile`](#settle-an-interrupted-yes) knows the outcome.
 Join the owner approval's decision ID to the audit, relay `execution_of` and
 native runner. Even a settled row can have a running audit after interruption.
 Reconcile against original evidence without another dispatch. Include job,

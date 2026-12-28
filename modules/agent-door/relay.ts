@@ -11,7 +11,7 @@ const claims = ['v', 'iss', 'aud', 'sub', 'business', 'after', 'limit', 'iat', '
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 interface FeedRow {
   business: string | null; head: number; sequence: number | null; row: string | null
-  approval_state: string | null; expires_at: string | null; review_state: string | null
+  approval_state: string | null; expires_at: string | null; yes_at: string | null; review_state: string | null
 }
 
 export async function pullBody(request: Request): Promise<string | null> {
@@ -35,7 +35,7 @@ function project(record: FeedRow, now: number, asks: boolean) {
     approval: record.approval_state === null ? null : {
       // A Business that may only ask has no other way to link to the request it counts.
       ...(asks && row.approval ? { id: row.approval.id } : {}),
-      state: approvalState(record.approval_state!, record.expires_at!, now),
+      state: approvalState(record.approval_state!, record.expires_at!, now, record.yes_at),
       expires_at: record.expires_at,
     }, review: record.review_state === null ? null : { state: record.review_state },
     resources, resource_count: Math.max(resources.length, row.tool === 'resources/read' ? links.length : row.resource_count ?? links.length) }
@@ -61,7 +61,7 @@ export async function relayDecisions(rt: Runtime, request: Request, bound: strin
   // One snapshot and one indexed feed range read, including empty pages and the
   // current pairing. Join only public state from approvals and reviews.
   const records = (await db.prepare(`SELECT context.business,head.head,feed.sequence,a.row,
-      p.state AS approval_state,json_extract(p.saved,'$.expires_at') AS expires_at,v.state AS review_state
+      p.state AS approval_state,json_extract(p.saved,'$.expires_at') AS expires_at,json_extract(p.approvals,'$[#-1].at') AS yes_at,v.state AS review_state
     FROM (SELECT COALESCE(?1,(SELECT json_extract(envelope,'$.business') FROM agent_door_state WHERE id=1 AND json_extract(envelope,'$.iss')=?5
       AND json_extract(envelope,'$.aud')=?6 AND json_extract(envelope,'$.sub')=?7)) AS business) context
     CROSS JOIN (SELECT COALESCE(MAX(sequence),0) AS head FROM agent_door_relay WHERE business=?2) head

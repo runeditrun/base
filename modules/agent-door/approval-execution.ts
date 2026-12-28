@@ -1,10 +1,10 @@
-import type { Confirmation } from './approval-offer.ts'
+import { together, type Confirmation } from './approval-offer.ts'
 import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
 import { HELD_BYTES, payloadDropped, textBytes, withoutPayload } from './held-payload.ts'
 import { retire } from './retired-refs.ts'
 import { captureFence, REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
-import type { Person, Runtime } from './types.ts'
+import type { CallResult, Person, Runtime } from './types.ts'
 import { audit, newAudit, nextDay, recordDecision, outcomeRow } from './audit.ts'
 import { classify, context, livePrincipal, runTool, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
@@ -38,18 +38,41 @@ const lostScopes = (saved: SavedApproval, tool: { scope: string }, held: readonl
   [...new Set([...saved.principal.scopes, ...tool.scope ? [tool.scope] : []])].filter(scope => !held.includes(scope)).join(' ')
 const named = (people: Person[]) => people.map(({ id, name }) => ({ id, name }))
 
-/** This person request executes once and has an audit separate from the held call. A yes that carried nothing out, for a reason that says
- * nothing about the request, is given back: the request waits again, with the marks it had `before`. `closing` is an answer that can only
- * close the request. */
-export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false, confirmed?: Confirmation): Promise<{ state: string; code?: string; returned?: Returned }> {
+/** The audit row of the run a yes began, apart from the row of the held call. */
+export function runRow(rt: Runtime, saved: SavedApproval, run: string) {
   const row = newAudit(rt, saved.principal, saved.tool, saved.door, null)
-  if (confirmed) row.id = confirmed.lease
-  const args = saved.args!
+  row.id = run
   row.decision_id = saved.decision_id
   row.operation_id = saved.principal.operationId ?? saved.decision_id
   row.idempotency_key = saved.key
-  if (saved.tool === 'resources/read') row.resource = String(args.uri)
-  else row.resource = saved.summary.nativeTarget ?? null
+  row.resource = saved.tool === 'resources/read' ? String(saved.args?.uri ?? '') : saved.summary.nativeTarget ?? null
+  return row
+}
+
+/** The one write that ends a request after a yes, for the call and its key alike. False where the request is no longer as `held`. */
+export async function endRun(rt: Runtime, id: string, held: { state: string; version: number }, saved: SavedApproval, state: string, result: CallResult) {
+  const { db } = rt.options, stored = await retire(db, result), dropped = await payloadDropped(db, saved.summary)
+  const [ended] = await db.batch([
+    db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},saved=${dropped.sql} WHERE id=? AND state=? AND version=? AND json_extract(saved,'$.tombstone') IS NULL`)
+      .bind(state, stored.value, dropped.value, id, held.state, held.version),
+    ...(saved.key === null ? [] : [db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE changes()=1 AND agent=? AND key=? AND decision_id=?`)
+      .bind(state === 'uncertain' ? 'uncertain' : result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key, saved.decision_id)]),
+    // Refused for certain, by the door or by the tool: a send that did not go out leaves no lasting yes behind.
+    ...(state === 'refused' ? [dropGrant(rt, id)] : []),
+  ])
+  return ended!.meta.changes > 0
+}
+
+export const decidedEvent = (rt: Runtime, id: string, saved: SavedApproval, person: { id: string; name: string }, state: string, yes?: Yes | false, code?: string) =>
+  ({ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person' as const, person }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state, ...(yes ? { yes } : {}), ...(code ? { code } : {}) } })
+
+/** This person request executes once and has an audit separate from the held call. A yes that carried nothing out, for a reason that says
+ * nothing about the request, is given back: the request waits again, with the marks it had `before`. `closing` is an answer that can only
+ * close the request. `version` is the request as this yes left it: once anything else moved the request on (interrupted.ts), this run can
+ * neither start, nor write through the door, nor record an outcome, and answers `overtaken`. */
+export async function executeApproval(rt: Runtime, id: string, version: number, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false, confirmed?: Confirmation): Promise<{ state: string; code?: string; returned?: Returned; overtaken?: true }> {
+  const row = runRow(rt, saved, approvals.at(-1)!.run!), args = saved.args!
+  const holds = { sql: "EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=? AND state='executing' AND version=?)", bindings: [id, version] }
   let result = { ...saved.result }, locked = false, started = false, unconfirmed = false, effects: Effect[] = [], evidence = saved.evidence
   let execution: ApprovalExecution | undefined
   const by = [...new Set(approvals.map(mark => mark.person))]
@@ -66,7 +89,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     // A fixed read is paid once and collected under the policy it was asked under.
     else if (saved.evidence.fixedRead && state.revision !== saved.revision) result = { ...result, outcome: 'refused', code: 'approval_evidence_changed' }
     else {
-      execution = { id, saved, seq: state.seq, revision: state.revision, confirmed }
+      execution = { id, saved, version, seq: state.seq, revision: state.revision, confirmed }
       await checkApproval(rt, execution)
       people = await currentApprovers(rt, approvals, principal.person.id)
       let ctx = context(rt, principal, saved.door, [], named(people))
@@ -140,7 +163,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         execution.revision = state.revision
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true, undefined, undefined,
-          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined, confirmed?.guard)
+          yes === 'standing' ? await grantStatements(rt, state, row.id, id, kind!, owner!, people[0]!) : undefined, together(confirmed?.guard, holds))
         locked = false
         started = true
         given = first ? { yes, ...(yes === 'standing' ? { standing_approval: (await activeStanding(rt, state, first.surface))?.id } : {}) } : {}
@@ -180,7 +203,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   const returned: Returned | undefined = again === undefined ? undefined
     : { code: result.code!, message: result.message!, ...(Object.keys(fields).length ? { fields } : {}), ...(result.untrusted ? { untrusted: true } : {}), again_from: again, at: approvals.at(-1)!.at, name: approvals.at(-1)!.name }
   if (returned || (saved.standing || confirmed) && !started && NOT_USED_UP.includes(result.code!)) {
-    if (await giveBack(rt, id, before, returned, given?.yes === 'standing')) {
+    if (await giveBack(rt, id, version, before, returned, given?.yes === 'standing')) {
       if (returned) {
         row.outcome = 'refused'; outcomeRow(row, result); row.approval = { id, by }
         await audit(rt, row, evidence)
@@ -193,7 +216,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (execution && ended?.committed) execution.committed = true
     else if (ended?.code) result = { ...saved.result, decision: result.decision, outcome: 'refused', code: ended.code }
   }
-  let stored = await retire(rt.options.db, result)
+  const stored = await retire(rt.options.db, result)
   if (result.outcome === 'done' && savedTool(rt, saved.tool, args)?.readOnly && textBytes(stored.value) > HELD_BYTES) {
     result = { ...saved.result, outcome: 'refused', code: 'answer_too_large', fields: { max_bytes: HELD_BYTES, sent_bytes: textBytes(stored.value) } }
   }
@@ -204,16 +227,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by, ...given }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : uncertain ? 'uncertain' : 'refused'
-  stored = await retire(rt.options.db, result)
-  const dropped = await payloadDropped(rt.options.db, saved.summary)
   // Keep the recorded outcome durable before attempting the final audit write.
-  await rt.options.db.batch([
-    rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},saved=${dropped.sql} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, dropped.value, id),
-    ...(saved.key === null ? [] : [rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=? AND decision_id=?`)
-      .bind(uncertain ? 'uncertain' : result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key, saved.decision_id)]),
-    // Refused for certain, by the door or by the tool: a send that did not go out leaves no lasting yes behind.
-    ...(given?.yes === 'standing' && state === 'refused' ? [dropGrant(rt, id)] : []),
-  ])
+  if (!await endRun(rt, id, { state: 'executing', version }, saved, state, result)) return { state, code: result.code, overtaken: true }
   if (row.outcome === 'running') row.outcome = result.outcome
   outcomeRow(row, result); row.approval = { id, by }
   if (evidence.fixedRead && result.outcome === 'done') evidence.readResult = await readResult(withoutPayload(saved), approvals, result, row, evidence)

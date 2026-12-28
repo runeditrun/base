@@ -29,6 +29,7 @@ export function registry(options: AgentDoorOptions): ToolDefinition[] {
     if (tool.ownerPreview !== undefined && typeof tool.ownerPreview !== 'function') throw new TypeError(`Invalid owner preview: ${tool.name}`)
     if (tool.target !== undefined && typeof tool.target !== 'function') throw new TypeError(`Invalid target resolver: ${tool.name}`)
     if (tool.reads !== undefined && typeof tool.reads !== 'function') throw new TypeError(`Invalid reads resolver: ${tool.name}`)
+    if (tool.reconcile !== undefined && (tool.readOnly || typeof tool.reconcile !== 'function')) throw new TypeError(`Invalid reconcile: ${tool.name}`)
     if (tool.fixedRead !== undefined && (!tool.readOnly || !tool.target || typeof tool.fixedRead !== 'function')) throw new TypeError(`Invalid fixed read: ${tool.name}`)
     if (tool.laterRecords !== undefined && (!tool.readOnly || tool.laterRecords !== 'separate')) throw new TypeError(`Invalid later records mark: ${tool.name}`)
     if (tool.acknowledges !== undefined && (tool.acknowledges !== true || !tool.readOnly || tool.fixedRead)) throw new TypeError(`Invalid acknowledged read: ${tool.name}`)

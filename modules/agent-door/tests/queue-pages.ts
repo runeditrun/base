@@ -4,6 +4,7 @@ import { runtime } from './runtime.mjs'
 import { checkMoneyPages } from './money-pages.ts'
 import { checkOwnerDecisions } from './owner-decisions.ts'
 import { checkTwoAnswers } from './two-answers.ts'
+import { checkInterruptedYes } from './interrupted-yes.ts'
 import { checkLostReply } from './lost-reply.ts'
 import { checkStandingYes } from './standing-yes.ts'
 import { checkBusinessToday } from './business-today.ts'
@@ -16,6 +17,7 @@ export async function checkQueuePages() {
  await checkOwnerDecisions()
  await checkTwoAnswers()
  await checkLostReply()
+ await checkInterruptedYes()
  for (const paired of [true, false]) await checkStandingYes(paired)
  await checkBusinessToday()
  await checkImportWords()

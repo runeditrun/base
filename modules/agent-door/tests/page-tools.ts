@@ -67,10 +67,14 @@ export const pageTools = (db: D1Database): ToolDefinition[] => [
         const notice = await db.prepare("SELECT value FROM test_records WHERE id=?").bind('notice:' + chat).first<string>('value')
         return { action: 'Send', preview: { kind: 'reply', to: [String(customer)], subject: 'Widget chat ' + chat, text: String(body) },
           notices: notice ? [notice] : [], guard: { sql: '(SELECT value FROM test_records WHERE id=?) IS ?', bindings: ['notice:' + chat, notice] } }
+      },
+      async reconcile(ctx) {
+        const chat = await db.prepare('SELECT saved FROM test_effects WHERE id=?').bind(ctx.operationId).first<string>('saved')
+        return chat ? { result: { id: chat } } : 'nothing'
       } } satisfies Partial<ToolDefinition> : {}),
     async run({ chat, customer }, ctx) {
       const write = db.prepare('INSERT INTO test_sent(id) VALUES(?)').bind(chat)
-      if (ctx.approvalBatch) await ctx.approvalBatch(write)
+      if (ctx.approvalBatch) await ctx.approvalBatch(write, [db.prepare('INSERT INTO test_effects(id,saved) VALUES(?,?)').bind(ctx.operationId, chat)])
       else await write.run()
       return { result: { id: chat }, resources: [{ uri: `synthetic://reply/${chat}`, name: `Reply to ${customer}` }, { uri: `${ctx.origin}/replies/${chat}`, name: `Reply to ${customer}` }] }
     } })),
