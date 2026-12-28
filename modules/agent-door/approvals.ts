@@ -69,6 +69,11 @@ export async function openApproval(rt: Runtime, saved: SavedApproval, state: Pol
   if (!inserted.meta.changes) return { outcome: 'refused', decision: saved.result.decision, code: 'approval_authority_lost' }
   return saved.result
 }
+/** The request that this decision left waiting, if it was written. */
+export async function requestFor(rt: Runtime, decision: string): Promise<CallResult | null> {
+  const saved = await rt.options.db.prepare("SELECT saved FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.decision_id')=?").bind(decision).first<string>('saved')
+  return saved ? (JSON.parse(saved) as SavedApproval).result : null
+}
 /** `yes` is when the last person said yes. A run that has not reported back is no longer called running (interrupted.ts). */
 export function approvalState(state: string, expires: string, now: number, yes?: string | null) {
   if (quietSince(state, yes, now)) return 'uncertain'
@@ -139,7 +144,9 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
   const legacy = row.state === 'pending' && unbound(saved)
   const result: CallResult | null = row.result ? JSON.parse(row.result) : null, stands = result?.receipt?.standing_approval as string | undefined
   // A yes that nothing followed, because the time for it was over: the tool's own time, or the deadline of the request.
-  const state = approvalState(row.state, saved.expires_at, rt.now(), lastYes(row)), late = row.state === 'refused' && row.approvals !== '[]' && (tooLateSince(result?.fields) ?? (result?.code === 'approval_expired' ? saved.expires_at : undefined))
+  // A tool said that it may have been sent, and an older door closed the request as refused.
+  const unclear = row.state === 'refused' && result?.fields?.uncertain === true
+  const state = unclear ? 'uncertain' : approvalState(row.state, saved.expires_at, rt.now(), lastYes(row)), late = row.state === 'refused' && row.approvals !== '[]' && (tooLateSince(result?.fields) ?? (result?.code === 'approval_expired' ? saved.expires_at : undefined))
   return { id: row.id, decision_id: saved.decision_id, revision: saved.revision, state: legacy ? 'refused' : state,
     code: legacy ? 'approval_unbound' : result?.code ?? null, summary: saved.summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,

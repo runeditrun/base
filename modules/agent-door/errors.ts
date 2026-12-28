@@ -2,12 +2,16 @@ export class ToolRefusal extends Error {
   code: string
   details: Record<string, unknown>
   untrusted?: boolean
-  uncertain?: boolean
+  uncertain: boolean
+  repeatable: boolean
   /** `message` says what happened, naming the record; `details.next` (or the code's entry in the answers table) says what the agent can do next.
    * `untrusted` says whether the message or details repeat words from outside the company; left out, the tool's own mark holds.
-   * `uncertain` says that the effect may have landed all the same, as after a lost reply: the call then stays counted in the day's limits. */
+   * `uncertain` says that the effect may have landed all the same, as after a lost reply: the call then stays counted in the day's limits.
+   * In `details` it also closes the key: the same call answers this again and does not run. As an option it says that the tool looks for
+   * what the earlier run did before it does anything, so that the same call can run again to find out (`repeatable`). */
   constructor(code: string, message: string, details: Record<string, unknown> = {}, { untrusted, uncertain }: { untrusted?: boolean; uncertain?: boolean } = {}) {
-    super(message); this.name = 'ToolRefusal'; this.code = code; this.details = details; this.untrusted = untrusted; this.uncertain = uncertain
+    super(message); this.name = 'ToolRefusal'; this.code = code; this.details = details; this.untrusted = untrusted
+    this.repeatable = uncertain === true; this.uncertain = uncertain ?? details.uncertain === true
   }
 }
 /** When a call the tool refused can work again: `again_from` in the refusal's details, an ISO time, or null where the tool knows only

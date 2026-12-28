@@ -57,8 +57,13 @@ async function whyLapsed(rt: Runtime, saved: SavedApproval): Promise<{ code: 'no
 /** Close a waiting request that a yes could no longer carry out, so that the owner and the agent both read why. A decision made at the
  * same moment wins. The answer is what the request ended with, or null while it still waits or is being decided. */
 export async function closeLapsed(rt: Runtime, row: Waiting): Promise<CallResult | null> {
-  const { db, origin } = rt.options, saved: SavedApproval = JSON.parse(row.saved), why = await whyLapsed(rt, saved)
-  if (!why) return null
+  const saved: SavedApproval = JSON.parse(row.saved), why = await whyLapsed(rt, saved)
+  return why && closeWaiting(rt, row, saved, why)
+}
+interface Why { code: string; fields: Record<string, unknown>; classes?: ClassAndFacts[] }
+/** Close this version of a waiting request before anybody answered it. */
+export async function closeWaiting(rt: Runtime, row: Waiting, saved: SavedApproval, why: Why): Promise<CallResult | null> {
+  const { db, origin } = rt.options
   // The trigger agent_door_approval_withdrawn ends the request and the saved call with this code and these fields.
   const fields = await retire(db, why.fields), classes = why.classes && await retire(db, why.classes)
   const closed = await db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.result.fields',json(${fields.sql}),${classes ? `'$.classes_now',json(${classes.sql}),` : ''}'$.withdrawn',?) WHERE id=? AND version=? AND state='pending'`)

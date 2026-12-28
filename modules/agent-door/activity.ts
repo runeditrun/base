@@ -24,7 +24,7 @@ export const lastingKind = (from: string) => `(SELECT s.surface FROM agent_door_
 export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
   if (record.state && (row.outcome === 'pending' || row.outcome === 'running')) return approvalStatus(approvalState(record.state, record.expires, rt.now(), record.yes), record.code, false, false, { did: record.did })
   if (row.outcome === 'done' && (row.standing_approval || row.decision === 'autonomous')) return ranUnasked(row, record.surface && kindWords(rt, record.surface))
-  return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row.decision, row.outcome, row.code)
+  return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row)
 }
 
 // What the page tells about a call. The audit keeps no names. They come from the records that erasure clears, and go with them.

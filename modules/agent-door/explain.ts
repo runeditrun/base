@@ -5,6 +5,8 @@ import { againFrom, tooLateSince } from './errors.ts'
 import { accessWords, isOwnKeyAgent, offeredScopes, type KeyAccess } from './own-keys.ts'
 import { actionName, approverNames } from './page-words.ts'
 import type { CallResult, Runtime } from './types.ts'
+import { marks, unclearNext } from './unclear.ts'
+import { withdrawName } from './withdraw.ts'
 
 /** The words every refused or held answer carries: `{code, message, next}`. */
 export type Said = { code: string; message?: string; next?: string; owner_reads?: OwnerReads }
@@ -34,16 +36,18 @@ export async function explain(rt: Runtime, result: CallResult, agent: string): P
     const row = await rt.options.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(result.approval!.id).first<{ saved: string }>()
     const saved = JSON.parse(row!.saved) as SavedApproval
     const answer = answerFor('approval_required', { url: result.approval!.url, expires_at: result.approval!.expires_at, requestState: result.requestState,
-      approvers: await approverNames(rt, saved.approvers), action: actionName(rt, saved.tool),
+      approvers: await approverNames(rt, saved.approvers), action: actionName(rt, saved.tool), withdraw: withdrawName(rt),
       ...(result.business_request ? { business_tool: result.business_request.tool } : {}),
       ...(saved.returned ? { returned: saved.returned } : {}),
       ...(saved.standing && !rt.tools.find(tool => tool.name === saved.tool)?.standing?.once ? { first: true } : {}) }, rt.options.answers)!
     return { code: 'approval_required', ...answer, owner_reads: ownerReads(rt, saved) }
   }
   const code = result.code!
-  const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id, ...ownKey(rt, agent, result.fields?.scope) }, rt.options.answers)
+  const answer = answerFor(code, { ...result.fields, origin: rt.options.origin, decision_id: result.decision?.id, ...(result.approval ? { approved: true } : {}), ...ownKey(rt, agent, result.fields?.scope) }, rt.options.answers)
+  // A tool's own word that something may have left, under any code, ends in the one safe step, unless the tool names another.
+  const uncertain = result.fields?.uncertain === true && !marks(code) && !Object.hasOwn(rt.options.answers ?? {}, code)
   const late = result.approval && tooLateSince(result.fields) ? 'The yes came after the time this was for, and nothing was done. This request is closed. If it is still wanted, call again with a time that is still to come and a new idempotency_key: a person is asked again.' : undefined
-  const message = result.message ?? answer?.message, next = typeof result.fields?.next === 'string' ? result.fields.next : late ?? answer?.next ?? refusedNext(result)
+  const message = result.message ?? answer?.message, next = typeof result.fields?.next === 'string' ? result.fields.next : late ?? (uncertain ? unclearNext : answer?.next ?? refusedNext(result))
   return { code, ...(message === undefined ? {} : { message }), ...(next === undefined ? {} : { next }) }
 }
 /** What comes next after a tool's own refusal that does not say it. */

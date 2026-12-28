@@ -5,6 +5,7 @@ import { narrowingContract } from './narrowing.mjs';
 import { validateAgentSurface, validDiscoveryRoles } from './surface.mjs';
 import { scopedSurface } from './subset.mjs';
 import { VERSION } from './protocol.mjs';
+import { withdrawName } from './tool-name.mjs';
 
 async function protocolCompatibility(c) {
  const token = await accessToken(c);
@@ -61,8 +62,9 @@ const sameValues = (actual, expected) => Array.isArray(actual) && actual.every(i
  isDeepStrictEqual([...actual].sort(), [...expected].sort());
 
 function checkListing(declarations, first, second, add) {
- const tools = Array.isArray(first?.tools) ? first.tools : [];
  const expected = new Set(declarations.map(tool => tool.name));
+ const own = new Set([...expected].map(name => withdrawName(name.split('.')[0])));
+ const tools = (Array.isArray(first?.tools) ? first.tools : []).filter(tool => expected.has(tool?.name) || !own.has(tool?.name));
  const listed = new Map(), duplicates = [];
  for (const tool of tools) {
   const name = typeof tool?.name === 'string' ? tool.name : '<invalid name>';
@@ -147,7 +149,7 @@ export async function listedDoor(c, roles, union, step) {
  const first = await c.mcp('tools/list'), second = await c.mcp('tools/list');
  c.listed = checkListing(declarations, first.result, second.result, add);
  if (union) mergeListing(c.listed, union, add);
- const names = [...c.listed.keys()];
+ const names = (first.result?.tools ?? []).map(tool => tool.name);
  for (const version of [VERSION, '2025-11-25', '2025-06-18']) {
   const initialized = await c.mcp('initialize', { protocolVersion: version, capabilities: {}, clientInfo: { name: 'rer-agent-conformance', version: '1' } }, { version });
   const listed = await c.mcp('tools/list', {}, { version });

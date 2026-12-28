@@ -6,6 +6,7 @@ import { checkOwnerDecisions } from './owner-decisions.ts'
 import { checkTwoAnswers } from './two-answers.ts'
 import { checkInterruptedYes } from './interrupted-yes.ts'
 import { checkLostReply } from './lost-reply.ts'
+import { checkTakenBack } from './taken-back.ts'
 import { checkStandingYes } from './standing-yes.ts'
 import { checkBusinessToday } from './business-today.ts'
 import { checkImportWords } from './import-words.ts'
@@ -18,6 +19,7 @@ export async function checkQueuePages() {
  await checkTwoAnswers()
  await checkLostReply()
  await checkInterruptedYes()
+ await checkTakenBack()
  for (const paired of [true, false]) await checkStandingYes(paired)
  await checkBusinessToday()
  await checkImportWords()

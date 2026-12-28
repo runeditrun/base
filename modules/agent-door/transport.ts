@@ -67,7 +67,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     const words = await explain(rt, answer.result, principal.agent.id)
     if (answer.status === 401) return refuseCredential(rpc.id)
     if (answer.status === 409) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 409)
-    if (answer.status === 500) return rpcError(rpc.id, -32603, words!, 500)
+    if (answer.status === 500) return rpcError(rpc.id, -32603, { ...words!, ...answer.result.fields }, 500)
     if (answer.result.code === 'tool_not_found') return rpcError(rpc.id, -32602, { ...words!, ...answer.result.fields }, 400)
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
     return rpcResult(rpc, toolResult({ ...answer.result, ...(offers(rt.options.capabilities, 'resources') ? {} : { resources: undefined }) }, words, protocolVersion(request, rpc), meta['io.modelcontextprotocol/clientCapabilities'], rt.tools.find(tool => tool.name === params.name)))

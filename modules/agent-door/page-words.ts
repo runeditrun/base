@@ -1,5 +1,6 @@
 import { classDefinition, isClass, type ClassId } from './policy/catalogue.ts'
 import { monetary, scopeFields, type Disposition, type PolicyDocument, type Rule } from './policy/document.ts'
+import type { AuditRow } from './audit.ts'
 import { savedTool } from './resource-tool.ts'
 import type { ApprovalDisplaySummary, ApprovalSummary, ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
 
@@ -25,7 +26,7 @@ const reasons: Record<string, string> = {
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record, or another one that shares its revision, changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
   execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
-  standing_approval_withdrawn: 'the lasting yes was taken back. Check the record before it is repeated', no_approver: 'nobody who may answer it is left', taken_back: 'the agent took it back',
+  standing_approval_withdrawn: 'the lasting yes was taken back', no_approver: 'nobody who may answer it is left', taken_back: 'the agent took it back',
   too_late_to_ask: 'the time it was for had passed', answer_too_large: 'the answer was too large to keep',
   summary_invalid: 'the app could not describe it',
 }
@@ -53,10 +54,11 @@ export const className = (cls: string) => isClass(cls) ? classLabels[cls] : word
 export const decisionName = (decision: string) => decisions[decision] ?? words(decision)
 export const reason = (code: string) => reasons[code] ?? words(code).toLowerCase()
 
+const titles: Record<string, string> = { 'approvals.withdraw': 'Take back a request' }
 /** The action's own title (the tool's or the resource's), never its id. */
 export function actionName(rt: Runtime, tool: string, resource?: unknown): string {
   const found = savedTool(rt, tool, tool === 'resources/read' ? { uri: typeof resource === 'string' ? resource : '' } : {})
-  return found?.title || words(tool.replace(/^[^./]+[./]/, ''))
+  return found?.title || titles[tool] || titles[tool.replace(/^[^.]+\./, '')] || words(tool.replace(/^[^./]+[./]/, ''))
 }
 
 // A policy measure and a summary amount can use different units. Only declare
@@ -167,8 +169,9 @@ export const approvedDid = (did: string) => `Approved. ${did}`
 const planned = 'Approved, for a later time'
 const tooLate = 'The yes came too late. Nothing was done'
 const running = 'Approved. The action is running'
-const uncertain = 'Approved. The action may have taken effect even without a receipt. Do not repeat it. Keep the original request, including its key and arguments. Check the app’s records and audit log.'
-const failed = 'Tool call failed. Check the record before retrying.'
+const look = 'It may have been sent or saved. Look at the record in this app and at the service it sends or pays through. Do not do it again, and do not ask the agent to, until you know that nothing went out.'
+const uncertain = `Approved, but the app cannot say what came of it. ${look}`
+const failed = `The call stopped after it started. ${look}`
 const neverStarted = 'The app failed before this started. Nothing ran.'
 const savedOnce = 'Approved. The app saved this change once, but lost the rest of its answer. Do not repeat it.'
 
@@ -200,12 +203,17 @@ export function ranUnasked({ standing_approval, rules }: { standing_approval?: s
 }
 const unasked = 'Ran without asking, as the policy allows'
 
-/** One quiet line for an audit row: decision and outcome, with the refusal reason. */
-export function activityOutcome(decision: string, outcome: string, code: string | null): string {
+/** Who made what no rule of the policy was asked about. */
+const makers: Record<string, string> = { owner: decisions.owner!, agent: 'Taken back by the agent that asked for it. Nothing ran.' }
+/** One quiet line for an audit row: decision and outcome, with the refusal reason. `reads`: the call could only read. */
+export function activityOutcome({ decision, outcome, code, started, uncertain: unclear }: Pick<AuditRow, 'decision' | 'outcome' | 'code' | 'started' | 'uncertain'>, reads = false): string {
   if (code === 'approval_executing') return running
   if (code === 'approval_uncertain') return uncertain
   if (code === 'approval_rejected') return 'Declined'
-  if (outcome === 'failed' || code === 'execution_failed' || code === 'output_invalid') return failed
+  if (started === false && code === 'execution_failed') return neverStarted
+  if (outcome === 'failed' || code === 'execution_failed' || code === 'output_invalid') return reads ? 'The app failed while it read this. Nothing was changed.' : failed
+  if (code === 'call_in_progress') return 'Sent again while an earlier call with the same key had no outcome. This one did not run'
+  if (unclear) return `${code && knownReason(code) ? `The call stopped: ${reason(code)}` : 'The app cannot say what came of this'}. ${look}`
   if (outcome === 'refused' || outcome === 'replayed' && code) {
     if (code === 'approval_required' || code === 'review_required' || code === 'policy_blocked' || code === 'company_policy_denied') {
       const rule = code === 'approval_required' ? 'Approval rules' : code === 'review_required' ? 'Review rules' : 'Company policy'
@@ -216,7 +224,7 @@ export function activityOutcome(decision: string, outcome: string, code: string 
   // A repeat can still be pending. The audit records no delivery acknowledgment.
   if (outcome === 'replayed') return 'Repeated request'
   if (outcome === 'pending') return 'Waiting for approval'
-  if (outcome === 'done') return decision === 'owner' ? decisions.owner : decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : unasked
+  if (outcome === 'done') return decision in makers ? makers[decision]! : decision === 'approval' ? approved : decision === 'review' ? 'Ran, for you to review' : unasked
   return words(outcome)
 }
 

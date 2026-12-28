@@ -215,6 +215,25 @@ point says so.
   your hook reads rules like that, say [what it still asks](#declare-a-native-company-policy-decision)
   in `companyPolicy.unnamed`, and ask owners who saved the form before to look at
   that answer once.
+- An answer that leaves open whether something was sent, paid or saved carries
+  `uncertain: true` and says to repeat nothing, with any key. A crash in the door
+  itself answers so too, instead of a bare 500. A refusal of a tool with
+  [`uncertain: true` in its details](#say-when-the-effect-may-have-landed) now
+  closes its key, and a request as `uncertain`. Before, the detail reached the
+  agent and the same call could run again. Words of your own for
+  `execution_failed`, `approval_uncertain` and `call_in_progress` can go. Tests
+  that match the door's old sentences change. Take `unclear.ts`, `pipeline.ts`,
+  `execution.ts`, `approval-execution.ts`, `errors.ts`, `answers.ts`,
+  `explain.ts`, `transport.ts`, `waiting.ts` and the page files together.
+- An agent [takes back its own waiting request](#let-an-agent-take-back-its-request)
+  with `<seed>.approvals.withdraw`. A test that lists every tool name gets one more
+  where an agent has a tool that writes. Take `withdraw.ts`, `tool-list.ts`,
+  `lapsed-requests.ts` and `conformance/` together.
+- `events.list` leaves out the event of an erased approval or review instead of
+  failing for everybody. Take `events.ts`.
+- A mistake in the policy box is said by its rule and field, as `message` beside
+  `path` and `problems`. Take `policy-words.ts`, `policy-store.ts`,
+  `policy-input.ts`, `policy/document.ts` and `page-style.ts` together.
 - The first form selects no answer for sending outside the company where an action
   would go at once: one of class `external` with neither `standing` nor
   `companyPolicy.unnamed.external`. It names those actions, and Save waits for an
@@ -410,21 +429,42 @@ throw new ToolRefusal('outside_sending_hours', 'It is 18:00 where Ada is. Letter
 ### Say when the effect may have landed
 
 A refusal takes the call out of the day's limits, because nothing was done. Where
-the tool sent something and lost the reply, it does not know that. Say so:
+the tool sent, paid or saved something and lost the reply, it does not know that.
+Say so in the details:
+
+```ts
+throw new ToolRefusal('carrier_response', 'The carrier did not confirm parcel 12.', { uncertain: true })
+```
+
+- The answer says `uncertain: true`, and that the agent looks at the record and at
+  the sending service, repeats nothing with any key, and tells the owner. Your own
+  `next` replaces those words. It must not invite the same work again.
+- The call stays counted and keeps its key. The same call answers the same and
+  runs nothing.
+- An approved call closes as `uncertain`, with the tool's message, and its key
+  answers `approval_uncertain`. The yes is used, and `again_from` has no effect.
+  The owner's page says that it may have been sent or saved, on a later request
+  for the same work too.
+
+Only where the tool looks for what an earlier run did, by its own record or the
+provider's key, before it sends, let the same call run again with the option:
 
 ```ts
 throw new ToolRefusal('carrier_response', 'The carrier did not confirm parcel 12.',
   { next: 'Make the same call again: it finds the parcel if it left.' }, { uncertain: true })
 ```
 
-- The call stays counted and keeps its key. The same call with the same key runs
-  again and is counted once with the earlier one, also at a full limit; the same
-  key with other arguments answers `idempotency_conflict`. So look first for what
-  the earlier run did, by your own record or the provider's key, before sending.
-- An approved call closes as `uncertain`, with the tool's message. The yes is
-  used, and `again_from` has no effect.
-- Any other error already keeps the call counted. Its key then only answers
-  `execution_failed`.
+That call is counted once with the earlier one, also at a full limit. The same key
+with other arguments answers `idempotency_conflict`. After a person's yes it
+closes as above: a yes runs once.
+
+The door says the same of its own answers. `execution_failed`,
+`approval_uncertain`, `call_in_progress`, `output_invalid` and
+`standing_approval_withdrawn` carry `uncertain: true` once the tool has started,
+also when the door could not save its own record of the call. With
+`started: false` nothing ran and the same call may be made again. A tool that only
+reads has `read_only: true` instead, because nothing was sent or saved. So let any
+other error through: it needs no code of your own.
 
 There is no migration. To undo, restore the previous files: a call left open then
 answers `call_in_progress` for up to 30 days, and works again under a new key.
@@ -443,6 +483,22 @@ call after such a refusal, that is right only with `again_from`. To undo, restor
 the previous files: requests given back keep waiting, without the reason. If the
 older files then close one, its reason stays in the saved record. After the next
 update, erasing a person the reason names removes it.
+
+### Let an agent take back its request
+
+An agent that asked for something wrong, or no longer wanted, closes its request
+with `<seed>.approvals.withdraw` and `{ "request": "<approval id or link>" }`. The
+door has this tool in every app and lists it where the agent has a tool that
+writes. The held answer names it.
+
+- Only the agent that asked, for the same person, can do it. Anything else reads
+  `request_unknown`. One that a person has answered, that runs or that is over
+  reads `request_not_waiting`, and stays as it is.
+- The request closes as `refused` with `taken_back`. Its key is used, so the same
+  call answers that and runs nothing. A yes at the same moment runs once or not at all.
+- No rule of the policy is asked, also not one that holds everything, because the
+  tool only ends the agent's own question. A pause and a stop still count.
+- An app with a tool of this name keeps its own.
 
 ## Say what an approved call did
 

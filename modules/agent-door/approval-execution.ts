@@ -193,6 +193,8 @@ export async function executeApproval(rt: Runtime, id: string, version: number, 
     // Until the call starts a refusal is the whole story, the tool's own included: nothing ran.
     const own = cause instanceof ToolRefusal && (!started || kept.includes(cause.code) || rt.options.companyPolicy && ['company_policy_invalid', 'company_policy_unavailable'].includes(cause.code))
     if (cause instanceof ToolRefusal && !started) result.fields = cause.details
+    // Also before the start: the tool says that an earlier send of the same may have left.
+    if (own && cause.uncertain) unconfirmed = true
     result = { ...result, outcome: 'refused', code: own ? cause.code : cause instanceof Error && kept.includes(cause.message) ? cause.message : 'execution_failed', message: own ? cause.message : undefined,
       // As in runTool: a refusal in the tool's own words keeps the tool's mark on them.
       ...(own && (cause.untrusted ?? savedTool(rt, saved.tool, args)?.untrusted) ? { untrusted: true } : {}) }
@@ -223,8 +225,8 @@ export async function executeApproval(rt: Runtime, id: string, version: number, 
     result = { ...saved.result, outcome: 'refused', code: 'answer_too_large', fields: { max_bytes: HELD_BYTES, sent_bytes: textBytes(stored.value) } }
   }
   // A thrown error after dispatch cannot prove that no native effect landed, nor can a tool that says it does not know.
-  const uncertain = execution?.dispatched && result.outcome !== 'done' &&
-    (unconfirmed || execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid')
+  const uncertain = result.outcome !== 'done' && (unconfirmed || execution?.dispatched &&
+    (execution.committed || result.code === 'execution_failed' || result.code === 'output_invalid'))
   if (uncertain) result = { ...saved.result, outcome: 'refused', code: 'approval_uncertain', ...(unconfirmed ? { message: result.message, untrusted: result.untrusted } : {}) }
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by, ...given }
   result.execution_id = row.id

@@ -11,8 +11,10 @@ import { durationSeconds } from './policy/document.ts'
 import { validateSchema } from './json-schema.ts'
 import { ignoredArguments, invalidArguments, undeclaredArguments } from './arguments.ts'
 import { againFrom, ToolRefusal } from './errors.ts'
+import { marked } from './unclear.ts'
+import { withdrawName, withdrawTool } from './withdraw.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
-import { openApproval, approvalReplay, type SavedApproval } from './approvals.ts'
+import { openApproval, approvalReplay, requestFor, type SavedApproval } from './approvals.ts'
 import { argumentBytes, HELD_BYTES, waitingLimit } from './held-payload.ts'
 import { readable } from './resource-tool.ts'
 import { endOf, requestReads, stillAsShown } from './request-reads.ts'
@@ -31,17 +33,33 @@ import { namedAnswer } from './approved-records.ts'
 import { activeStanding, asGuard, callKind, heldDigest, kindOf, standingApplies, standingGuard, standingOwner, STANDING_WITHDRAWN, type StandingKind, type StandingRow } from './standing.ts'
 
 export interface PipelineAnswer { result: CallResult; status?: number; scope?: string }
-export async function callTool(rt: Runtime, name: string, input: unknown, principal: Principal, door: ToolContext['door'], trace?: unknown, resourceTool?: ToolDefinition, requestState?: unknown, proofReference?: unknown, operationId?: string): Promise<PipelineAnswer> {
+/** How far a call came, for the answer when the door itself fails: whether the tool began, the tool it reached
+ * and the decision that let it run. */
+interface Progress { began: boolean; reached?: ToolDefinition; decision: DecisionMeta | null }
+/** What the door answers when it failed. Before the tool began, nothing was done; after that nobody here can tell. */
+const failure = ({ began }: Progress) => began ? undefined : { started: false }
+type Asked = [name: string, input: unknown, principal: Principal, door: ToolContext['door'], trace?: unknown, resourceTool?: ToolDefinition, requestState?: unknown, proofReference?: unknown, operationId?: string]
+export async function callTool(rt: Runtime, ...asked: Asked): Promise<PipelineAnswer> {
+  const progress: Progress = { began: false, decision: null }
+  let answer: PipelineAnswer
+  try { answer = await admitted(rt, progress, ...asked) }
+  catch (cause) {
+    // A write of the door's own record failed after the outcome was known, or its store is away. The app's log keeps the reason.
+    console.error('Agent door could not finish a call', cause)
+    answer = { status: 500, result: { outcome: 'refused', decision: progress.decision, code: 'execution_failed', fields: failure(progress) } }
+  }
+  return { ...answer, result: marked(answer.result, progress.reached?.readOnly === true) }
+}
+async function admitted(rt: Runtime, progress: Progress, name: string, input: unknown, principal: Principal, door: ToolContext['door'], trace?: unknown, resourceTool?: ToolDefinition, requestState?: unknown, proofReference?: unknown, operationId?: string): Promise<PipelineAnswer> {
   await expireReplayCalls(rt)
   const row = newAudit(rt, principal, name, door, trace)
   if (operationId !== undefined) row.operation_id = operationId
   if (name === 'resources/read') row.resource = briefly(String((input as { uri: string }).uri), 2048)
   let claimKey: string | null = null
   let confirmRead: (() => Promise<void>) | undefined
-  // The tool this call reached, for what the catch below says about its words.
-  let reached: ToolDefinition | undefined
   let notice: CallNotice | undefined, waits: CallResult | undefined
-  let evidence: Evidence | undefined, owned = false, effected = false, locked = false, privateRefusal = false
+  // `asking` while a request for a person's yes is being written; `open` is an earlier run of this very call whose effect may have landed.
+  let evidence: Evidence | undefined, owned = false, effected = false, locked = false, privateRefusal = false, asking = false, open: string | undefined
   let result: CallResult = { outcome: 'refused', decision: null }, status: number | undefined, scope: string | undefined
   // A return inside the try already holds this object when the final checks run.
   const replaceResult = (replacement: CallResult) => {
@@ -52,13 +70,15 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
   try {
     const optional = name === `${rt.options.seed}.events.list` ? 'events' : name === 'resources/read' ? 'resources' : null
     if (optional && !offers(rt.options.capabilities, optional)) return refuse('capability_not_declared', { capability: optional })
-    const tool = resourceTool ?? rt.tools.find(tool => tool.name === name && (door !== 'mcp' || tool.exposure !== 'invoke'))
+    const offered = resourceTool ?? rt.tools.find(tool => tool.name === name && (door !== 'mcp' || tool.exposure !== 'invoke'))
+    // The one tool of the door itself that writes. An app with one of that name keeps its own.
+    const own = !offered && name === withdrawName(rt), tool = own ? withdrawTool(rt) : offered
     if (!tool && optional === 'resources') {
       status = 400
       return refuse('tool_not_found', { address: briefly(String((input as { uri?: unknown } | undefined)?.uri ?? '')), addresses: readable(rt, principal).map(resource => resource.uriTemplate) })
     }
     if (!tool) { status = 400; return refuse('tool_not_found', { name: briefly(name) }) }
-    reached = tool
+    progress.reached = tool
     if (tool.authority === 'none') row.authority = 'none'
     const raw = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : null
     const properties = tool.inputSchema.properties ?? {}
@@ -128,6 +148,12 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     // Argument detail starts here, after access, Pause, Stop and an unavailable policy have had their answer.
     // An embedded caller's undefined value was never sent.
+    if (own) {
+      if (!validInput) return refuse('invalid_arguments', invalidArguments(tool, input, declared))
+      row.decision = 'agent'
+      result = { ...result, outcome: 'done', result: (await tool.run(args, context(rt, principal, door, []))).result }
+      return { result }
+    }
     const undeclared = ignored.filter(key => raw![key] !== undefined)
     if (undeclared.length) notice = ignoredArguments(tool, undeclared)
     const refuseUndeclared = (code: string, names: string[]) => { notice = undefined; return refuse(code, undeclaredArguments(tool, names)) }
@@ -143,8 +169,6 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     let previous: { outcome: string | null; decision_id: string } | undefined
     // What was asked, not which credential asked: an agent whose access was renewed repeats the same request.
     const request = { name, arguments: declared }, requestDigest = await digest(request)
-    // An earlier run of this very call whose effect may have landed.
-    let open: string | undefined
     let approvedRead: SavedApproval | undefined
     if (tool.readOnly && requestState !== undefined) {
       if (typeof requestState !== 'string') return refuse('invalid_arguments', { field: 'requestState', reason: 'invalid' })
@@ -375,8 +399,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         const current = await tool.revision(args, ctx)
         if (expected !== current) return refuse('revision_conflict', { current_revision: current })
       }
+      asking = true; owned = key !== null
       await startPending(rt, row, principal, state, evidence, claim)
-      owned = key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
         classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(Math.min(waits, ends ?? waits)).toISOString(), door, evidence,
         ...(kind ? { standing: kind } : {}), ...(reads ? { reads } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)
@@ -390,10 +414,10 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       const guard = standing ? standingGuard(rt, standing) : undefined
       if (standing) evidence.standing = row.standing_approval = standing.id
       if (routine && decision.result === 'autonomous') evidence.document = rulesFor(state.document!, classes)
-      await startExecution(rt, row, principal, classes, state, evidence, locked, claim, guard && asGuard(guard))
       owned = key !== null
+      await startExecution(rt, row, principal, classes, state, evidence, locked, claim, guard && asGuard(guard))
       locked = false
-      effected = true
+      effected = progress.began = true; progress.decision = meta
       const run = await runTool(rt, tool, args, principal, result, door, approvers, row.id, undefined, guard)
       confirmRead = run.confirmRead
       result = run.result
@@ -402,7 +426,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // A tool that put the guard in its own write refuses there. Say why, so that the agent asks again.
       else if (standing && !run.uncertain && result.code !== 'output_invalid' && !await activeStanding(rt, state, standing.surface)) result = { ...result, code: STANDING_WITHDRAWN, message: undefined, fields: undefined, untrusted: undefined }
       if (result.outcome === 'done' && decision.result === 'review') result.review = await openReview(rt, name, principal, row.id, evidence, run.undo, door, savedSummary)
-      if (result.code && result.code !== 'output_invalid') effected = false
+      // A tool that says it does not know, and does not look for the earlier run first, keeps the key: the same call answers this again.
+      if (result.code && result.code !== 'output_invalid' && !(run.uncertain && !run.repeatable)) effected = false
       if (run.uncertain) row.outcome = 'failed'
       // An earlier run stays open until one of them is certain to have done the work: then the later one alone counts.
       if (owned && !effected && (run.uncertain || open)) { await leaveOpen(rt, principal, claimKey!, run.uncertain ? row.id : open!); owned = false }
@@ -416,12 +441,25 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (cause instanceof ToolRefusal) {
       // A repeat of a waiting request that the tool refuses for now: the request is still there.
       const refusal = refuse(cause.code, waits && againFrom(cause.details) !== undefined ? { ...cause.details, status: 'pending', approval: waits.approval, ...(waits.business_request ? { business_request: waits.business_request } : {}) } : cause.details, cause.message)
-      if (cause.untrusted ?? reached?.untrusted) refusal.result.untrusted = true
+      if (cause.untrusted ?? progress.reached?.untrusted) refusal.result.untrusted = true
       return refusal
     }
+    // The request for a yes can be written although the door failed after it. It then waits, and a second one would ask for the same.
+    // Where even that cannot be read, the key stays taken.
+    const claimed = owned
+    if (asking) owned = false
+    const waiting = asking ? await requestFor(rt, row.id) : null
+    owned = claimed
+    if (waiting) {
+      result = waiting; effected = true
+      if (owned) await saveCall(rt, principal, claimKey, result)
+      return { result }
+    }
     row.outcome = 'failed'; status = 500
-    const failed = refuse('execution_failed')
+    const failed = refuse('execution_failed', failure(progress))
     if (owned && effected) await saveCall(rt, principal, claimKey, result)
+    // This attempt did nothing, and says nothing about the earlier one.
+    else if (owned && open) { await leaveOpen(rt, principal, claimKey!, open); owned = false }
     return failed
   } finally {
     if (locked) await releaseDecision(rt, row.id)

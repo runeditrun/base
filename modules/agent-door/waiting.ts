@@ -26,6 +26,12 @@ export function overtaken(items: readonly Approval[]): Map<string, Approval> {
   return found
 }
 
+/** The latest earlier request of the same agent for the same action on the same item whose outcome nobody knows. */
+export function unclearBefore(items: readonly Approval[], current: Approval): Approval | undefined {
+  const about = subject(current), from = items.findIndex(item => item.id === current.id)
+  return about === null || from < 0 ? undefined : items.slice(from + 1).find(item => item.state === 'uncertain' && item.tool === current.tool && agentOf(item) === agentOf(current) && subject(item) === about)
+}
+
 /** Other requests of the same kind from the same agent that wait beside `current`, oldest first. */
 export function alongside(items: readonly Approval[], current: Approval): Approval[] {
   const replaced = overtaken(items)

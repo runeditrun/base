@@ -11,7 +11,7 @@ export const ACTIVITY_PAGE = '/agents/activity'
 const PER_PAGE = 50
 
 const caller = (row: AuditRow) => row.tombstone ? 'Erased record' : row.agent.id ? `${row.agent.name} for ${row.sponsor.name}` : row.sponsor.name
-const readStatus = (row: AuditRow) => row.outcome === 'done' || row.outcome === 'replayed' && !row.code ? 'Read' : activityOutcome(row.decision, row.outcome, row.code)
+const readStatus = (row: AuditRow) => row.outcome === 'done' || row.outcome === 'replayed' && !row.code ? 'Read' : activityOutcome(row, true)
 
 function work(rt: Runtime, record: Work & Asked, status = workStatus): string {
   const row: AuditRow = JSON.parse(record.row)

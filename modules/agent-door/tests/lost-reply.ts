@@ -37,7 +37,7 @@ export async function checkLostReply() {
   await found()
   assert.deepEqual([state, message], ['uncertain', 'The post did not confirm.'])
   assert.deepEqual([await code('asked'), ...await counts('asked')], ['approval_uncertain', 1, 2])
-  assert.match(await (await r.fetch('/agents/approvals/' + id, { headers: { cookie: r.c.person.cookie } })).text(), /may have taken effect/)
+  assert.match(await (await r.fetch('/agents/approvals/' + id, { headers: { cookie: r.c.person.cookie } })).text(), /may have been sent or saved/)
 
   // A refusal that says nothing of the kind did nothing: it is not counted, and its key is free.
   assert.equal((await r.adopt(limited({ do: 'autonomous', max_per_day: 3 }))).status, 200)
@@ -46,5 +46,43 @@ export async function checkLostReply() {
   await found()
   assert.equal((await counts('refused'))[1], 2)
   assert.equal(await code('refused', 'Other words'), 'done')
+
+  // Where the tool only says so in its details, nothing promises that a repeat looks first: the key answers the same and runs nothing.
+  assert.equal((await r.adopt(limited({ do: 'autonomous', max_per_day: 50 }))).status, 200)
+  const fault = (step: string, value: object) => r.db.prepare('INSERT INTO test_records(id,value,version) VALUES(?,?,1)').bind('fault:' + step, JSON.stringify(value)).run()
+  const said = async (id: string) => {
+   const answer = await r.tool('letters.send', { id, to: 'Ada Example', body: 'Hello from us.', idempotency_key: id }) as any, body = answer.error?.data ?? answer.result._meta['com.runeditrun/error']
+   return [body?.code ?? (answer.result.isError === false && answer.result.structuredContent ? 'done' : 'waits'), body?.uncertain ?? body?.started]
+  }
+  const sent = async (id: string) => (await counts(id))[0]
+  await fault('sent', { code: 'reply_lost', message: 'The post did not confirm.', unclear: true })
+  assert.deepEqual(await said('closed'), ['reply_lost', true])
+  await found()
+  assert.deepEqual([await said('closed'), await sent('closed')], [['reply_lost', true], 1])
+  // A crash after the letter left, and a door that cannot write its own record of a letter that left.
+  await fault('sent', { message: 'Synthetic crash.' })
+  assert.deepEqual(await said('crashed'), ['execution_failed', true])
+  await found()
+  assert.deepEqual([await said('crashed'), await sent('crashed')], [['execution_failed', true], 1])
+  const broken = async <T>(write: string, work: () => Promise<T>) => {
+   await r.db.prepare(`CREATE TRIGGER test_dead BEFORE ${write} BEGIN SELECT RAISE(ABORT,'dead'); END`).run()
+   try { return await work() } finally { await r.db.prepare('DROP TRIGGER test_dead').run() }
+  }
+  assert.deepEqual(await broken('UPDATE OF outcome ON agent_door_calls', () => said('unsaved')), ['execution_failed', true])
+  assert.deepEqual([await said('unsaved'), await sent('unsaved')], [['call_in_progress', true], 1])
+  // Nothing had begun: the answer says so, and the same call then does the work once.
+  assert.deepEqual(await broken('INSERT ON agent_door_usage', () => said('before')), ['execution_failed', false])
+  assert.deepEqual([await said('before'), await sent('before')], [['done', undefined], 1])
+  // A request that was written before the door failed waits, once, and is no failure.
+  assert.equal((await r.adopt(limited({ do: 'approval', approver: ['role:owner'], wait: 'P1D', max_per_day: 50 }))).status, 200)
+  assert.equal((await broken('INSERT ON agent_door_events', () => said('waits')))[0], 'waits')
+  assert.equal((await said('waits'))[0], 'waits')
+  assert.equal(await r.db.prepare("SELECT count(*) AS n FROM agent_door_approvals WHERE json_extract(saved,'$.key')='waits'").first('n'), 1)
+  // The tool's word closes a request as unclear too, and its key answers that from then on.
+  const asked = (await letter('unclear-yes')).result._meta['com.runeditrun/approval'].id, view = (await r.person('/agents/api/approvals/' + asked)).body.approval
+  await fault('sent', { code: 'reply_lost', message: 'The post did not confirm.', unclear: true })
+  const ended = (await r.person(`/agents/api/approvals/${asked}/approve`, { revision: view.revision, summary_sha256: view.summary_sha256 })).body.approval
+  await found()
+  assert.deepEqual([ended.state, await said('unclear-yes'), await sent('unclear-yes')], ['uncertain', ['approval_uncertain', true], 1])
  } finally { await r.close() }
 }

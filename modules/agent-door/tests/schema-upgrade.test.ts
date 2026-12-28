@@ -151,7 +151,7 @@ test('documented 0.2.93 deltas repair tool admission and relay and support pagin
   Authorization: `Bearer ${await r.token()}`, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/call', 'Mcp-Name': 'synthetic.records.list',
  })
  assert.equal(failed.status, 500)
- assert.match(await failed.text(), /no such column: expires_at/)
+ assert.equal(JSON.parse(await failed.text()).error.data.started, false)
  const conformance = async () => {
   // This legacy store already had a Business head before its first call.
   const c = createProtocol({ ...r.c, fetch: r.fetch, points: [], listed: new Map(), unattributedAuditIds: new Set() })

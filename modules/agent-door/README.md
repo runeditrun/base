@@ -448,8 +448,8 @@ The words come from one table, `doorAnswers` in `answers.ts`, keyed by code. A s
 the door's words for one, with `createAgentDoor({ answers: { code: { message, next } } })`; an entry can also be a
 function of the refusal's fields. `new ToolRefusal(code, message, details)` requires its message, which names the
 record and replaces the table's; `details.next` replaces the table's `next` for that one refusal,
-and `details.again_from` says that [the reason ends by itself](ADOPTING.md#say-when-a-refusal-ends-by-itself). The option
-`{ uncertain: true }` says that [the effect may have landed](ADOPTING.md#say-when-the-effect-may-have-landed). Generic seed codes
+and `details.again_from` says that [the reason ends by itself](ADOPTING.md#say-when-a-refusal-ends-by-itself). `details.uncertain: true`
+says that [the effect may have landed](ADOPTING.md#say-when-the-effect-may-have-landed) and closes the key. Generic seed codes
 `not_found`, `forbidden`, `conflict` and the `invalid_*` family have door entries already.
 
 ### Arguments
@@ -482,8 +482,9 @@ The tool error metadata keeps the bare code and fields:
 {"_meta":{"com.runeditrun/error":{"code":"policy_unset"}}}
 ```
 
-Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision, and for a request that waited `changed`, what moved in words), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `standing_approval_withdrawn` (with `started: false` when the tool never started; otherwise something may have been sent), `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
-Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, or `policy_managed_by_business`.
+Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision, and for a request that waited `changed`, what moved in words), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `standing_approval_withdrawn`, `taken_back`, `request_unknown`, `request_not_waiting`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
+A refusal after which something may have been sent, paid or saved carries `uncertain: true`, or `read_only: true` for a tool that only reads. `started: false` says that nothing ran.
+Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, both with a `message` for the person who wrote it, or `policy_managed_by_business`.
 
 Provider spend caps are **not enforced**. Standalone saves containing
 `spend.caps` return 409 `spend_caps_not_enforced`; `{ none: true }` works.

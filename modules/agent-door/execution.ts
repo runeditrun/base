@@ -81,7 +81,7 @@ export function completed(tool: ToolDefinition, result: CallResult, value: Exclu
   const did = approved && oneSentence(value.did), planned = approved && plannedFor(value.planned)
   return { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}), ...(planned ? { planned } : {}) }
 }
-export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void>; uncertain?: boolean }> {
+export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void>; uncertain?: boolean; repeatable?: boolean }> {
   const effects: Effect[] = []
   try {
     if (await businessEnded(rt, principal)) throw refused('sponsor_unavailable')
@@ -118,9 +118,9 @@ export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<st
   } catch (cause) {
     if (cause instanceof ToolRefusal && !execution?.committed) {
       // What the tool cannot rule out may have left. It stays counted.
-      const uncertain = cause.uncertain === true
+      const { uncertain, repeatable } = cause
       if (!uncertain) await removeUsage(rt, usageId)
-      return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [], uncertain }
+      return { result: { ...result, outcome: 'refused', code: cause.code, fields: uncertain ? { ...cause.details, uncertain } : cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [], uncertain, repeatable }
     }
     throw cause
   }
