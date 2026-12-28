@@ -5,7 +5,7 @@ import { relative } from 'node:path';
 import { readArchive, PortabilityError } from '../modules/portability/index.mjs';
 import { readLegacyArchive } from '../modules/portability/format.mjs';
 import { fileRecords } from '../modules/portability/files.mjs';
-import { RerError, refuse } from './errors.mjs';
+import { RerError, refuse, restoreRecovery } from './errors.mjs';
 import { policyModuleURL, serializablePolicy } from './portability-policy.mjs';
 import { emptyNativePreflight } from './portability-empty.mjs';
 import { withManagedDataImport } from './managed-data.mjs';
@@ -14,7 +14,7 @@ import { applyNativeOwnerMigrations, ownerMigrationSources } from './portability
 
 export { withManagedDataImport };
 
-const reExport = `Re-export from the original installation with ${rerInvocation()} export --output exports/recovered.rer (add --target remote for a hosted installation), then retry ${rerInvocation()} import --input exports/recovered.rer. Keep the original archive until recovery succeeds.`;
+const reExport = `Keep the original archive. To make a fresh backup, run rer export --output FILE on the stopped source. ${restoreRecovery}`;
 
 // Seeds declare their real bindings and data policy. The shared module owns the
 // archive format and atomic restore; the shared runner owns its native children.
@@ -72,7 +72,7 @@ export function localPortability({ database, binding = 'DB', buckets = {}, polic
   if(direction==='import' && !legacyRecovery) {
    try { await emptyNativePreflight(input); }
    catch(error) {
-    if(error instanceof PortabilityError && error.code.startsWith('target_not_empty:'))throw new RerError('restore_refused',occupiedRefusal(input,'target_not_empty'),4);
+    if(error instanceof PortabilityError && error.code.startsWith('target_not_empty:'))throw new RerError('restore_refused',occupiedRefusal('target_not_empty'),4);
     if(error instanceof PortabilityError)throw refuse(`Local restore refused (${error.code}).`);
     throw error;
    }
@@ -128,10 +128,10 @@ async function nativeWorker(store,direction,input,signal) {
    : receipt.reason === 'schema_mismatch:owner_migration_history' ? 'Restore refused (schema_mismatch:owner_migration_history): the recorded migration order or file contents differ from this checkout.'
    : receipt.reason?.startsWith('migration_ledger:') ? ledgerRefusal(receipt)
    : receipt.migration ? `Restore refused (schema_mismatch:migration_data): migration ${receipt.migration} changed data after this archive was made, so its rows would skip that change. Restore an archive made after it.`
-   : ['erasure_epoch','erased_row'].includes(receipt.reason) ? `Restore refused (${receipt.reason}): after the archive was made, people were erased from this installation, or an agent's access or a lasting yes was ended. Restore a later backup, or add --journal and the latest one: the restore then leaves the erased people out, brings over the stops this tool declares and says by table what it did. Look at /agents afterwards.`
-   : receipt.reason === 'later_journal' ? 'Restore refused (later_journal): the archive given with --journal is not a later backup of the same installation as --input.'
-   : receipt.laterTable ? `Restore refused (${receipt.reason}): ${receipt.reason === 'later_columns' ? `somebody was erased after the --input archive was made, and the later backup's "${receipt.laterTable}" rows lack a column of this version, so the two cannot be compared` : `a "${receipt.laterTable}" record of the later backup and another one of the older backup have the same unique value`}. Nothing was changed. Restore the later backup by itself instead: ${rerInvocation()} import --input ${input.journal ? relative(input.root, input.journal) : 'LATER'}.`
-   : receipt.occupied ? occupiedRefusal(input,receipt.reason)
+   : ['erasure_epoch','erased_row'].includes(receipt.reason) ? `Restore refused (${receipt.reason}): after the archive was made, people were erased from this installation, or an agent's access or a lasting yes was ended. ${restoreRecovery}`
+   : receipt.reason === 'later_journal' ? `Restore refused (later_journal): the second archive is not a later backup of the same installation. ${restoreRecovery}`
+   : receipt.laterTable ? `Restore refused (${receipt.reason}): ${receipt.reason === 'later_columns' ? `somebody was erased after the --input archive was made, and the later backup's "${receipt.laterTable}" rows lack a column of this version, so the two cannot be compared` : `a "${receipt.laterTable}" record of the later backup and another one of the older backup have the same unique value`}. Nothing was changed. ${restoreRecovery}`
+   : receipt.occupied ? occupiedRefusal(receipt.reason)
    : receipt.storageTransport ? `The connection to the local Wrangler storage runtime failed (${receipt.storageTransport}) while ${receipt.step}. Keep the archive and retry the import once local Wrangler can start and respond.`
    : direction === 'import' && receipt.native?.class === 'TypeError' ? `Local restore stopped while ${receipt.step} (TypeError). Keep the archive. Report this stage and the rer version if the same command fails again.`
    : `The portability module refused or failed the archive operation (${receipt.reason ?? 'incomplete'}${receipt.native ? `: ${receipt.native.class}${receipt.native.code && receipt.native.code !== receipt.reason ? `, code ${receipt.native.code}` : ''}` : ''})${receipt.step ? ` during ${receipt.step}` : ''}.${receipt.native && receipt.exitCode === 1 ? ' Run the same command again; it starts over.' : ''}`, receipt.exitCode ?? 1);
@@ -139,6 +139,6 @@ async function nativeWorker(store,direction,input,signal) {
   return receipt;
 }
 
-function occupiedRefusal(input,reason) {
- return `Restore refused (${reason}): this installation already contains ${reason === 'bucket_not_empty' ? 'files' : 'people or data'}. Import restores into an empty installation. Use a fresh installation, or to replace this installation's data, keep a copy with ${rerInvocation()} export --output exports/before-restore.rer, then run ${rerInvocation()} reset --yes and ${rerInvocation()} import --input ${relative(input.root, input.path)} again.`;
+function occupiedRefusal(reason) {
+ return `Restore refused (${reason}): this installation already contains ${reason === 'bucket_not_empty' ? 'files' : 'people or data'}. Keep this installation intact. ${restoreRecovery}`;
 }

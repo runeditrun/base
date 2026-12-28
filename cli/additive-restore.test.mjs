@@ -106,8 +106,12 @@ test('an archive made before later additive migrations restores into the upgrade
  await seed.data("INSERT INTO app_settings VALUES('locale','en-AU')");
  const occupied = await seed.run(['import', '--input', 'exports/settings.rer', '--yes'], 4);
  const refusal=occupied.find(event => event.event === 'error').message;
- assert.match(refusal,/empty installation/);
- assert.match(refusal, /\breset --yes and [^\n]+\bimport --input exports\/settings\.rer again\./);
+ assert.equal(occupied.find(event => event.event === 'error').code, 'restore_refused');
+ assert.match(refusal,/target_not_empty/);
+ for (const privatePath of [seed.root, 'settings.rer', process.env.HOME]) {
+  if (privatePath) assert.ok(!refusal.includes(privatePath));
+ }
+ assert.doesNotMatch(refusal,/reset --yes/);
  assert.doesNotMatch(refusal,/app_settings/);
  assert.deepEqual((await seed.data(settings))[0].results, [{ key: 'currency', value: 'USD' }, { key: 'locale', value: 'en-AU' }, defaults[1]]);
 

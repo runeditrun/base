@@ -60,15 +60,15 @@ function restoreRefusal(code, message, journal) {
  if (code === 'safety_refusal' && message === invalidStructure) return invalidStructure;
  if (code !== 'restore_refused' || !journal) return;
  if (message === `${erasedSinceBackup} Restore the backup given with --journal instead: rer import --input FILE.`) {
-  return `${erasedSinceBackup} Use the --journal backup only if it passes the checks below.`;
+  return erasedSinceBackup;
  }
  return laterStops.get(message);
 }
 
-const recovery = [
+export const restoreRecovery = [
  'Keep the source and destination stopped. Never use an older backup.',
- 'Get an intact, verified copy of the latest backup made after all erasures, or export again from the stopped source and verify the new backup.',
- 'Restore that backup alone with rer import --input FILE.',
+ 'Get an intact, verified copy of the latest backup made after all erasures and restrictions, or export again from the stopped source and verify the new backup.',
+ 'Preserve the original and its audit history. In an empty, isolated installation for human review, restore that backup alone with rer import --input FILE.',
 ].join(' ');
 export async function restoreHookError(error, root, journal) {
  const { code, exitCode, message } = error ?? {};
@@ -76,7 +76,7 @@ export async function restoreHookError(error, root, journal) {
  const native = error instanceof RerError;
  const refusal = exitCode === 4 && restoreRefusal(code, message, journal);
  if (refusal && error instanceof Error && (native || await isPinnedRerError(error, root))) {
-  return new RerError(code, `${refusal}\n${recovery}`, 4);
+  return new RerError(code, `${refusal}\n${restoreRecovery}`, 4);
  }
  // Keep other dispatcher failures (such as an occupied target) intact.
  // A near match from a seed sharing our class still cannot be displayed.
