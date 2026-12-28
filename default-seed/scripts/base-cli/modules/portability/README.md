@@ -1251,9 +1251,13 @@ Where a batch ends access or a permission and erases nobody, include
 itself in the same way, and restored with a later one it loads whole, with the
 stops and permissions below as the later one has them.
 
-A complete later archive does more than its journal. `rer import --input OLDER
---journal LATER` restores the older archive without the people erased since
-(`erased-rows.mjs`; a direct caller passes `laterJournal.records`):
+**Recovery requires the latest verified backup alone.** Keep the stopped
+source and audit evidence. Check the result in isolation. A journal can carry
+a stop without later messages, corrections or audit entries. The comparisons
+below describe the local algorithm, not a complete desk recovery.
+
+When a caller supplies `laterJournal.records`, `erased-rows.mjs` checks the
+earlier rows against the later archive.
 
 - rows the journal names are left out, with their files and the rows that
   reference them;
@@ -1283,7 +1287,7 @@ its older link when it now belongs to a record only the later archive has. Two
 cases are refused before anything is written: `later_columns:<table>` (after a
 redaction, the later rows lack a column of this schema) and
 `later_row_conflict:<table>` (both archives claim one unique value). Restore the
-later archive by itself then. An erasure that adds neither an erasure statement
+latest verified backup by itself in isolation. An erasure that adds neither an erasure statement
 nor a checkpoint leaves nothing to go by: every redaction must include
 `redactionStatements()`, a scheduled or provider-driven one too.
 

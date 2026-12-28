@@ -30,15 +30,69 @@ export async function approvedFailureFor(error, root) {
  return (await import(pinned)).approvedFailure?.(error);
 }
 
+async function isPinnedRerError(error, root) {
+ const path = pinnedExport(root, 'errors');
+ if (!path) return false;
+ const { RerError: PinnedError } = await import(path);
+ return typeof PinnedError === 'function' && error instanceof PinnedError;
+}
+
+// The seed reports these reasons only in prose. Match the whole diagnostic,
+// including the old recovery advice, and render only our own strings.
+const invalidStructure = 'Import refused before restore: invalid archive structure.';
+const erasedSinceBackup = 'Restore refused (erasure_epoch): somebody was erased after the --input backup was made, and it would bring them back. Nothing was changed.';
+const laterStops = new Map([
+ 'the contact or AI settings cannot be compared',
+ 'the later AI stop does not turn replies off',
+ 'Pause has no matching AI stop',
+ 'the later AI mode would allow more replies',
+ 'a later do-not-write mark needs a matching contact and its source message',
+ 'a later AI restriction has no matching project settings',
+ 'agent access or Pause cannot be preserved',
+ 'a journal requires matching current backup formats',
+].map(reason => {
+ const refusal = `Restore refused (later_stops): ${reason}. Nothing was changed.`;
+ return [`${refusal} Restore the later backup by itself with rer import --input FILE.`,
+  `${refusal} Verify the contact restrictions, Pause and AI stops before reopening.`];
+}));
+
+function restoreRefusal(code, message, journal) {
+ if (code === 'safety_refusal' && message === invalidStructure) return invalidStructure;
+ if (code !== 'restore_refused' || !journal) return;
+ if (message === `${erasedSinceBackup} Restore the backup given with --journal instead: rer import --input FILE.`) {
+  return erasedSinceBackup;
+ }
+ return laterStops.get(message);
+}
+
+export const restoreRecovery = [
+ 'Keep the source and destination stopped. Never use an older backup.',
+ 'Get an intact, verified copy of the latest backup made after all erasures and restrictions, or export again from the stopped source and verify the new backup.',
+ 'Preserve the original and its audit history. In an empty, isolated installation for human review, restore that backup alone with rer import --input FILE.',
+].join(' ');
+export async function restoreHookError(error, root, journal) {
+ const { code, exitCode, message } = error ?? {};
+ if (exitCode !== 4 && code !== 'restore_refused' && code !== 'safety_refusal') return error;
+ const native = error instanceof RerError;
+ const refusal = exitCode === 4 && restoreRefusal(code, message, journal);
+ if (refusal && error instanceof Error && (native || await isPinnedRerError(error, root))) {
+  return new RerError(code, `${refusal}\n${restoreRecovery}`, 4);
+ }
+ // Keep other dispatcher failures (such as an occupied target) intact.
+ // A near match from a seed sharing our class still cannot be displayed.
+ if (native) {
+  if (typeof message !== 'string' || ![invalidStructure, erasedSinceBackup, 'Restore refused (later_stops)'].some(prefix => message.startsWith(prefix))) return error;
+ } else if (!pinnedExport(root, 'errors')) return error;
+ // Even a lookalike can carry identifiers in its code or a path in its cause.
+ return new RerError('command_failed', 'Local import failed.', 1);
+}
+
 // A deploy run by the launcher can still refuse through the seed's pinned
 // controller. Its own words reach the owner, redacted: recognized by class as well as code.
 export async function deployHookError(error, root, redact) {
  const kinds = { missing_input: missing, invalid_invocation: invalid, safety_refusal: refuse };
  if (error instanceof RerError || !Object.hasOwn(kinds, error?.code ?? '')) return error;
- const path = pinnedExport(root, 'errors');
- if (!path) return error;
- const { RerError: PinnedError } = await import(path);
- return typeof PinnedError === 'function' && error instanceof PinnedError ? kinds[error.code](redact(error.message)) : error;
+ return await isPinnedRerError(error, root) ? kinds[error.code](redact(error.message)) : error;
 }
 
 export async function lifecycleError(error, store, root) {

@@ -325,22 +325,23 @@ accepted. An absolute path outside the checkout is also accepted. Export
 refuses other paths in the checkout, `..` segments, unsafe symlinks and any
 path served by the app. Archive restore requires an empty destination.
 
-To back up and restore this installation locally, run these in order from the same checkout:
+**Keep the original stopped and intact.** Stop the app with `rer dev --stop`
+and keep writers, schedules, mail and deliveries off. Make a fresh backup with
+`rer export --output exports/x.rer`. Verify the source, date and digest. Use the
+latest intact backup after all erasures, restrictions and corrections, by itself.
+Keep the original and its audit history.
 
-```sh
-rer dev --stop
-rer export --output exports/x.rer
-rer reset --yes
-rer import --input exports/x.rer
-rer setup --owner-email you@example.com
-rer dev
-```
+In a separate, empty installation, place that private file in `exports/` and run
+`rer import --input exports/x.rer`. Wait for the command to finish. Keep the copy
+isolated for human review. Check the rows, absences, access, pending work, holds
+and audit history against the original. If they disagree, stop.
 
-Stop the running app so no operation can write during the backup. Export saves
-its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+Before any startup, even a health check, verify that the tool's running code
+uses the updated first-run module. An installed launcher alone cannot update a
+tool's bundled code. Retain the completed import record until the first private
+start records the restore. The updated module skips company setup, even for an
+empty restore. A previous start may already have changed data. Reconcile any
+such change separately. Check the data and holds again after a private restart.
 
 After restore or upgrade to installation-local mail authority, the owner requests
 a fresh sign-in email on the hosted app and confirms the link once. This
@@ -363,17 +364,8 @@ keeps source, dependencies, exports and deployment receipts. It refuses active
 operations and ambiguous or linked state.
 
 When the local database, or a table in it, is gone, `rer setup` and `rer dev` stop
-and say what is missing, and `rer doctor` names it without changing anything. To
-bring the data back from a backup, keep what is left and load the backup beside it:
-
-```sh
-mv .wrangler/state .wrangler/state-kept
-rer import --input BACKUP
-rer setup
-```
-
-`.dev.vars` and its keys stay. `rer reset --yes` and `rer setup` start with an empty
-tool instead.
+and say what is missing, and `rer doctor` names it without changing anything. Keep
+what is left, including local configuration, and recover separately as above.
 
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Export, reset and import print only their own steps: Node's
@@ -387,8 +379,9 @@ writes any, because the archive opens with a manifest that holds the final part 
 stops part-way (the machine slept, or the process was killed), run the same command again: it removes
 the unfinished import's staged data, says so, and starts over. An unexpected failure names its error
 class and code, never row data, and says to run the same command again.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded.
+After verification, a fresh installation may need `rer setup` to establish the
+owner and private configuration the archive excludes. Keep the destination
+isolated and check the restored content again before opening it.
 
 The same archives move a hosted tool. `rer export --target remote --output FILE`
 writes the hosted tool's own data, and `rer import --target remote --input FILE --yes`
@@ -401,10 +394,10 @@ and with several others it lists their names. Without the credentials, give
 `--origin URL` and `--session-file FILE`, a private file (0600) with the owner's
 session cookie (`name=value`). Keep it outside the checkout and give its absolute
 path. A hosted tool deployed before this road existed answers that it has no
-backup service yet: deploy the current version first. `--journal`
-works on a local import only; to leave later-erased people out of a hosted
-restore, import both backups locally, export that copy and import the result with
-`--target remote`.
+backup service yet. The local `--journal` option can carry a stop without the
+later messages, corrections or audit entries. Do not use a combined copy for
+operations. Preserve the original evidence and recover from the latest verified
+backup alone for isolated human review.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this
