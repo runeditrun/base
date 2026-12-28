@@ -684,6 +684,30 @@ have: a path whose selectors are all optional may match nothing. Pass optional
 references this way rather than omitting fields after discovery; with a
 `redaction` adapter the discovery snapshot depends on the selectors.
 
+**A person inside somebody else's record.** `fields` removes exact leaves. Where a
+whole item of a list has to go (a contact inside a customer's record) or a sentence
+names the person, pass `related.rewrite(value, of)`. It gets each retained source
+payload, effect value, native value and before-image, and the texts that say why a
+record was left out (`of` is `{ store: 'source' | 'target' | 'text', kind, id }`),
+and returns the value without the person, or the value as it is:
+
+```ts
+const leave = (value: Json) => typeof value === 'string' ? withoutName(value) : withoutContact(value, person);
+await retireD1ImportCustody({ related: { rewrite: leave } }, nativeStatements, context, checkpoint);
+```
+
+The kit also writes the changed native records, with their revision as it was, so
+that the import can still be undone. **Leave those records out of your own
+`nativeStatements`**: a second change there makes the call fail, and a change of your
+own instead of the kit's makes every later undo answer `native_edit_conflict`. The
+uploaded files, reviewed plans and originals that held the person go whole. The
+function must be pure and final: given its own answer it returns it unchanged, or
+the call refuses with `IMPORT_REWRITE_NOT_FINAL`. It reads the adapter's whole
+native set in one unbounded call; `resumable` and `operationKey` refuse it with
+`IMPORT_REWRITE_UNBOUNDED_ONLY`. The answer's `rewrittenRecords` counts the entries
+that changed. A later file from the old service can still hold the person: the
+source's parser has to leave them out.
+
 **Fields without a target.** A person who never became a native record (a
 cancelled invitee on another person's booking) is erased from custody with
 `retireD1ImportCustody({ values, related: { fields } }, [], context, checkpoint)`:

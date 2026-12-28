@@ -44,7 +44,7 @@ export async function prepareErasureSelection(person:D1ImportPerson,nativeStatem
   const writes=[...nativeStatements],post=target?targetGuards(targets,null,context.destination,kind,targetId):[],final=[...privateErasure.final];
   const fields=related?.fields??[];
   if(fields.length||related?.snapshot!==undefined){
-    const redaction=await redactedNativeFields(kind,targetId,context,fields,scan!.fieldMatches);
+    const redaction=await redactedNativeFields(kind,targetId,context,{fields},scan!.fieldMatches);
     if(related?.snapshot!==undefined&&related.snapshot!==fieldSelectionSnapshot([...(scan!.discoveryGuards??scan!.guards),...redaction.before]))throw new Error('IMPORT_REDACTION_SNAPSHOT_CHANGED');
     if(unmatchedPath(fields,scan!.fieldMatches))throw new Error('IMPORT_REDACTION_PATH_UNMATCHED');
     before.push(...redaction.before);snapshotGuards.push(...redaction.before);

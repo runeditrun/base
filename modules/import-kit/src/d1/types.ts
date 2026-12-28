@@ -30,6 +30,9 @@ export interface D1PlanCodec {
   decode(payload: Json): ImportPlan;
 }
 export interface D1TargetAdapter extends Partial<D1PreservedUndoAdapter> {
+  /** Why these records of an import cannot be taken back now, in words for the owner, or null. Asked only after an undo was refused,
+   * about the records it still had to take back. Read only. `records` names the ones in the way, as many as help. */
+  undoRefused?(db: D1Database, destination: string, records: readonly { kind: string; id: string }[]): Promise<{ reason: string; records?: { kind: string; id: string }[] } | null>;
   planCodec?: D1PlanCodec;
   /** Optional transport staging support. Guards must fence every native field
    * from before the first read, including same-revision edits and absence. */
@@ -99,7 +102,14 @@ export interface D1RelatedErasure {
    * Peer records and explicit aggregate counts remain. Each distinct path must
    * match at least one exact leaf across all supplied values or erasure refuses. */
   fields?: readonly D1FieldRedaction[];
+  /** Take the person out of a record that stays: return the value without them, or the value as it is. Asked for every retained source
+   * payload, effect value, native value and before-image, and for the texts that say why a record was left out. For what `fields` cannot
+   * name: an item of a list that goes as a whole, or a sentence. Pure, final (its own answer comes back unchanged) and never logged. It
+   * reads the adapter's whole native set, in one unbounded call. */
+  rewrite?(value: import('../types.ts').Json, of: D1RetainedValue): import('../types.ts').Json;
 }
+/** Where a value stands: a source record's payload, a native record's value (planned, stored or before), or a text about a record. */
+export interface D1RetainedValue { store: 'source' | 'target' | 'text'; kind: string; id: string }
 export interface D1FieldRedaction {
   path: readonly (string | number)[];
   value: string;
@@ -175,6 +185,8 @@ export interface D1RetirementProgress {
 export interface D1CustodyRetirement extends D1ErasureJournalEntry {
   phase: 'complete';
   fieldMatches: D1FieldMatch[];
+  /** Retained entries that stay and lost a value to `fields` or `rewrite`. An unbounded call answers it. */
+  rewrittenRecords?: number;
   /** Jobs and streams whose whole custody was retired: no undo or resume. */
   retiredJobs: string[];
   retiredStreams: string[];

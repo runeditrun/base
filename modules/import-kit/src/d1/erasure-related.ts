@@ -3,7 +3,7 @@ import { authorize, guard, sql } from './database.ts';
 import { loadPlans } from './plans.ts';
 import { readOriginals } from './originals.ts';
 import { exactRows, jsonChunks } from './sets.ts';
-import { fieldMatches, fieldRedactions, inRange, redactFields, type EntryRange } from './field-redaction.ts';
+import { fieldMatches, fieldRedactions, inRange, redactEntry, redactValue, redaction, redacts, type EntryRange } from './field-redaction.ts';
 import { requestContext } from './budget.ts';
 import { redactedNativeFields } from './redacted-custody.ts';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
@@ -42,21 +42,19 @@ export async function relatedSelection(context: D1ImportContext, related: D1Rela
   }
   rows.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const identities = new Set<string>(), originals = new Map<string, Set<string>>(), redactedJobs = new Set<string>();
-  const fields = related.fields ?? [], counts = fieldMatches(fields);
+  const taken = redaction(related), counts = fieldMatches(taken.fields);
   for (const row of rows) {
     const raw = await db.prepare('SELECT * FROM ik_jobs WHERE id=? AND destination=?').bind(row.id, context.destination).first();
     if (!raw) throw new Error('IMPORT_JOB_NOT_FOUND');
     if (raw.fingerprint !== row.fingerprint) throw new Error('IMPORT_CUSTODY_STATE_CHANGED');
     const plan = (await loadPlans([raw], db, context.storage.targets.planCodec)).get(row.id)!;
     if (related.source) for (const entry of plan.entries) if (!entry.erased && related.source(entry.source)) identities.add(entry.identity);
-    if (fields.length) {
+    if (redacts(taken)) {
       for (const [ordinal, entry] of plan.entries.entries()) {
-        if (!inRange(selection?.range, ordinal)) continue;
-        if (redactFields(entry.source.payload, fields, counts) !== entry.source.payload) redactedJobs.add(row.id);
-        for (const effect of entry.effects) if (redactFields(effect.value, fields, counts) !== effect.value) redactedJobs.add(row.id);
+        if (inRange(selection?.range, ordinal) && redactEntry(entry, taken, counts) !== entry) redactedJobs.add(row.id);
       }
     }
-    if (fields.length || related.snapshot !== undefined) {
+    if (redacts(taken) || related.snapshot !== undefined) {
       // Three near-limit records fit a bounded read. Release their decoded
       // values immediately; the monotonic job revision carries the fence.
       for (const table of ['ik_provenance', 'ik_d1_history']) {
@@ -66,8 +64,8 @@ export async function relatedSelection(context: D1ImportContext, related: D1Rela
           const { results } = await db.prepare(`SELECT id,ordinal,record_json FROM ${table} WHERE job_id=?${after} ORDER BY id LIMIT 3`).bind(row.id, ...cursor === undefined ? [] : [cursor]).all();
           for (const beforeImage of results) {
             if (!inRange(selection?.range, beforeImage.ordinal)) continue;
-            const before = JSON.parse(beforeImage.record_json).before;
-            if (before && redactFields(before.value, fields, counts) !== before.value) redactedJobs.add(row.id);
+            const { before, targetKind, targetId } = JSON.parse(beforeImage.record_json);
+            if (before && redactValue(before.value, { store: 'target', kind: targetKind, id: targetId }, taken, counts) !== before.value) redactedJobs.add(row.id);
           }
           if (results.length < 3) break;
           cursor = results.at(-1)!.id;
@@ -90,7 +88,7 @@ export async function relatedSelection(context: D1ImportContext, related: D1Rela
     guards.push(...exactRows('ik_d1_custody_states', ['job_id', 'revision'], [...selection.clean].map(([job_id, revision]) => ({ job_id, revision }))));
   }
   let discoveryGuards: D1Sql[] | undefined;
-  if (fields.length || related.snapshot !== undefined) {
+  if (redacts(taken) || related.snapshot !== undefined) {
     // Incomplete private plans cannot be safely field-rewritten. Cancel every
     // private preparation in this destination atomically, including other actors.
     discoveryGuards = [...guards];
@@ -116,7 +114,7 @@ export async function readD1ImportFieldMatches(fields: readonly D1FieldRedaction
   const context = requestContext(input);
   await authorize(context, 'read');
   const selection = await relatedSelection(context, { fields, snapshot: '' });
-  const native = await redactedNativeFields('', '', context, fields, selection.fieldMatches);
+  const native = await redactedNativeFields('', '', context, { fields }, selection.fieldMatches);
   await authorize(context, 'read');
   return { fieldMatches: selection.fieldMatches, snapshot: fieldSelectionSnapshot([...selection.guards, ...native.before]) };
 }

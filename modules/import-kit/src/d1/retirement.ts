@@ -10,7 +10,7 @@ import { overflow, redactionSteps, type LineageSever } from './redaction-step.ts
 import { targetIdentity } from './erasure-index.ts';
 import { headerAbsence, retirementScope, retirementWrites, scopeGuards } from './retirement-scope.ts';
 import { tallyBefore, tallyJournal, tallyStores, tallyWithdraw, type Store } from './retirement-tally.ts';
-import { fieldRedactions } from './field-redaction.ts';
+import { fieldRedactions, redaction, redacts } from './field-redaction.ts';
 import { doorCustodyInScope, doorLineage, type DoorLineage } from './retirement-door.ts';
 import { retireD1ImportCustodyStep } from './retirement-bounded.ts';
 import { chainFirst } from './erasure-superseded.ts';
@@ -52,12 +52,13 @@ export async function retireD1ImportCustody(person: D1ImportPerson, nativeStatem
   const values = [...new Set(person.values ?? [])].sort();
   for (const value of values) requireText(value, 'person value');
   if (person.target) { requireText(person.target.kind, 'target kind'); requireText(person.target.id, 'target id'); }
-  const fields = person.related?.fields ?? [];
-  if (!person.target && !values.length && !fields.length && !person.aliases?.length) throw new Error('IMPORT_RETIREMENT_PERSON_REQUIRED');
+  const fields = person.related?.fields ?? [], redacting = redacts(redaction(person.related));
+  if (person.related?.rewrite && options.resumable) throw new Error('IMPORT_REWRITE_UNBOUNDED_ONLY');
+  if (!person.target && !values.length && !redacting && !person.aliases?.length) throw new Error('IMPORT_RETIREMENT_PERSON_REQUIRED');
   for (const alias of person.aliases ?? []) for (const value of [alias.installationId,alias.namespace,alias.kind,alias.sourceId]) requireText(value,'source alias');
-  // Without a native target only field redaction applies: whole-record erasure
+  // Without a native target only records that stay change (`fields`, `rewrite`): whole-record erasure
   // (`source`, `original`) binds what it severs to the erased target.
-  if (person.related && !person.target && (person.related.source || person.related.original || !fields.length)) throw new Error('IMPORT_RETIREMENT_TARGET_REQUIRED');
+  if (person.related && !person.target && (person.related.source || person.related.original || !redacting)) throw new Error('IMPORT_RETIREMENT_TARGET_REQUIRED');
   // The steps of a resumable redaction are sized by the statements they run.
   const stepped = !!options.resumable && fields.length > 0;
   if (stepped) limitStatements(context, 1000);
@@ -69,13 +70,13 @@ export async function retireD1ImportCustody(person: D1ImportPerson, nativeStatem
 /** One attempt: reads and validates custody, then commits everything or nothing.
  * `steps` marks a resumable redaction and carries its continuation. */
 async function retireOnce(person: D1ImportPerson, values: string[], nativeStatements: D1Sql[], context: D1ImportContext, checkpoint: D1Sql[], steps: D1RetirementOptions | undefined, custody: ErasureCustody): Promise<D1CustodyRetirement | D1RetirementProgress> {
-  const fields = person.related?.fields ?? [];
+  const fields = person.related?.fields ?? [], redacting = redacts(redaction(person.related));
   const db = context.storage.database, destination = context.destination;
   const wave = await waveRetirementSeeds(db,destination,person,context.storage.targets.planCodec);
   const scope = await retirementScope(db, destination, values,wave.jobs), retiring = new Set(scope.jobs);
   // Withdrawn door content is custody too: a values-only erasure that removes it is fenced.
   let stores: Store[] | undefined;
-  const fenced = Boolean(person.target) || !!person.aliases?.length || fields.length > 0 || scope.jobs.length + scope.streams.length + scope.stages.length + scope.anchors.length + scope.preparations.length > 0
+  const fenced = Boolean(person.target) || !!person.aliases?.length || redacting || scope.jobs.length + scope.streams.length + scope.stages.length + scope.anchors.length + scope.preparations.length > 0
     || await doorCustodyInScope(db, destination, stores = await tallyStores(db));
   if (fenced && !checkpoint.length) throw new Error('IMPORT_RETIREMENT_CHECKPOINT_REQUIRED');
   const fence = fenced ? checkpoint : [];
@@ -108,7 +109,7 @@ async function retireOnce(person: D1ImportPerson, values: string[], nativeStatem
   const start = remaining(context);
   try {
     lineage ??= await doorLineage(person, db, destination, context.storage.targets.planCodec);
-    const erasure: Awaited<ReturnType<typeof targetErasure>> = person.target || fields.length ? await targetErasure(person.target, context, lineage.person.related, retiring, step, custody) : { before: [], after: [], final: [], decisions: [], jobs: [], fieldMatches: [], custody: [] };
+    const erasure: Awaited<ReturnType<typeof targetErasure>> = person.target || redacting ? await targetErasure(person.target, context, lineage.person.related, retiring, step, custody) : { before: [], after: [], final: [], decisions: [], jobs: [], fieldMatches: [], rewrittenRecords: 0, custody: [] };
     const receiptId = randomUUID(), recordedAt = new Date().toISOString();
     const touched = { destination, jobs: [...new Set([...erasure.jobs, ...scope.jobs])].sort(), streams: [] as string[] };
     touched.streams = [...new Set([...scope.anchors, ...await pageStreams(db, touched.jobs)])].sort();
@@ -121,7 +122,7 @@ async function retireOnce(person: D1ImportPerson, values: string[], nativeStatem
     const { native: nativeResults } = await publishErasure(context, { before, native: nativeStatements, checkpoint: fence, after, final: erasure.final },
       { key: person.target && targetIdentity(destination, person.target.kind, person.target.id), custody: erasure.custody, returnReads: 1, smaller: steps !== undefined && pending.length > 0 && person.related?.snapshot === undefined, refusal: overflow });
     const [journal] = await readJournal(db, destination, receiptId);
-    return { ...journal, phase: 'complete', fieldMatches: erasure.fieldMatches, retiredJobs: scope.jobs, retiredStreams: scope.anchors, nativeResults };
+    return { ...journal, phase: 'complete', fieldMatches: erasure.fieldMatches, rewrittenRecords: erasure.rewrittenRecords, retiredJobs: scope.jobs, retiredStreams: scope.anchors, nativeResults };
   } catch (error) {
     // A redaction too large for one request goes on in steps; nothing was written.
     if (!step || !pending.length || person.related?.snapshot !== undefined || !(error instanceof D1RequestLimitError)) throw error;
