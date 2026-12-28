@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { autonomousPolicy } from '../conformance/crypto.mjs'
+import { answerFor } from '../answers.ts'
 import { runtime } from './runtime.mjs'
 
 /** A letter whose reply was lost may have gone: it stays counted in the day's limit, and the same call finds it again. */
@@ -73,6 +74,9 @@ export async function checkLostReply() {
   // Nothing had begun: the answer says so, and the same call then does the work once.
   assert.deepEqual(await broken('INSERT ON agent_door_usage', () => said('before')), ['execution_failed', false])
   assert.deepEqual([await said('before'), await sent('before')], [['done', undefined], 1])
+  // An app's own words for a call that stopped are for one that had begun.
+  const own = { execution_failed: { message: 'It may have gone.', next: 'Look.' } }
+  assert.deepEqual([{}, { started: false }, { read_only: true }].map(fields => answerFor('execution_failed', fields, own)!.message === 'It may have gone.'), [true, false, false])
   // A request that was written before the door failed waits, once, and is no failure.
   assert.equal((await r.adopt(limited({ do: 'approval', approver: ['role:owner'], wait: 'P1D', max_per_day: 50 }))).status, 200)
   assert.equal((await broken('INSERT ON agent_door_events', () => said('waits')))[0], 'waits')

@@ -234,9 +234,11 @@ export const doorAnswers = {
 
 export type DoorCode = keyof typeof doorAnswers
 
-/** The answer for a code: a seed entry first, then the door's, then the `invalid_*` family. */
+/** The answer for a code: a seed entry first, then the door's, then the `invalid_*` family. A seed's own `execution_failed` tells of a change
+ * that may have landed, so it is not used where nothing ran or the tool only reads. */
 export function answerFor(code: string, fields: Record<string, unknown> = {}, seed: Record<string, AnswerEntry> = {}): DoorAnswer | null {
-  const entry: AnswerEntry | undefined = Object.hasOwn(seed, code) ? seed[code] : Object.hasOwn(doorAnswers, code) ? doorAnswers[code as DoorCode]
+  const harmless = code === 'execution_failed' && (fields.started === false || fields.read_only === true)
+  const entry: AnswerEntry | undefined = Object.hasOwn(seed, code) && !harmless ? seed[code] : Object.hasOwn(doorAnswers, code) ? doorAnswers[code as DoorCode]
     : code.startsWith('invalid_') ? doorAnswers['invalid_*'] : undefined
   if (!entry) return null
   return typeof entry === 'function' ? entry({ ...fields, code }) : entry
