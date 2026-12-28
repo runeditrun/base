@@ -559,7 +559,7 @@ only then does each write ask whether the run still holds the request. Calls of
 an own key, an installer or an embedded agent stay closed, unless they never
 began. Requests answered by an older door are never moved.
 
-Copy the whole module. No schema change is needed over 0.2.286. To undo, restore
+Copy the whole module. No schema change is needed. To undo, restore
 the previous module. Requests that wait again keep waiting there, and outcomes
 that were found stay.
 
