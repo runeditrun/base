@@ -7,7 +7,7 @@ import { readNativeApproval } from './native-approval-read.ts'
 import { pressResult, sameRequest, verifyPress, type OwnerPress, type PressStatus } from './native-press-wire.ts'
 import { matchingRefs } from './people.ts'
 import { policyState } from './policy-store.ts'
-import { activeStanding } from './standing.ts'
+import { activeStanding, arrival, type Arrival } from './standing.ts'
 import type { Runtime } from './types.ts'
 
 /** Consume even a refused answer. No pause, changed record or passing hold can revive the same signature.
@@ -46,7 +46,7 @@ async function actual(rt: Runtime, c: OwnerPress, won = false) {
   return pressResult(c, outcome(rt, row, saved, won), !!grant && grant.granted_by_approval === row.id)
 }
 
-async function answer(rt: Runtime, c: OwnerPress & { kid: string }, lease: string, unused: boolean) {
+async function answer(rt: Runtime, c: OwnerPress & { kid: string }, lease: string, unused: boolean, said: Arrival) {
   if (rt.now() >= c.exp * 1000) return pressResult(c, 'expired')
   const read = await readNativeApproval(rt, c, { signed: c, owned: true, follows: true, describes: true })
   if (!read) return pressResult(c, 'blocked')
@@ -61,7 +61,7 @@ async function answer(rt: Runtime, c: OwnerPress & { kid: string }, lease: strin
     AND min(decision_until,?)>max(?,unixepoch('subsec')*1000))`, bindings: [lease, c.exp * 1000, rt.now()] })
   const decided = await answerApproval(rt, row, saved, person, refs, {
     action: c.answer === 'no' ? 'reject' : 'approve', yes: c.answer === 'yes' && c.standing ? 'standing' : 'once',
-    reason: c.note, confirmed: { ...offer, lease, guard },
+    reason: c.note, said, confirmed: { ...offer, lease, guard },
   })
   return actual(rt, c, !!decided)
 }
@@ -71,10 +71,10 @@ export async function relayNativePress(rt: Runtime, request: Request) {
   if (!c) return error('native_approval_press_unauthenticated', 401)
   const lease = crypto.randomUUID()
   try {
-    const unused = await reservePress(rt, c)
+    const said = await arrival(rt, c.approval), unused = await reservePress(rt, c)
     if (!await acquireDecision(rt, lease)) return pressResult(c, 'blocked')
     // The same lease serializes the re-read, the mark and admission. startExecution releases it before tool code runs.
-    try { return await answer(rt, c, lease, unused) }
+    try { return await answer(rt, c, lease, unused, said) }
     finally { await releaseDecision(rt, lease) }
   } catch (cause) { return pressResult(c, cause instanceof ToolRefusal ? 'blocked' : 'uncertain') }
 }

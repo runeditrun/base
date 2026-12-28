@@ -600,6 +600,8 @@ standing: {
   then refuses that send, the lasting yes ends with it.
 - A take-back answers every lasting yes to that kind said before it. A send whose
   yes was said earlier and that starts later still goes, and leaves nothing standing.
+  The door reads when a yes arrived, and which take-backs storage already had, before
+  anything else, so equal or uneven clocks do not change the order.
 - Add `once: true` when a yes to these kinds must never last.
 - Put `ctx.standing` in the write that sends, when it is set:
   `... WHERE ${ctx.standing.sql}` with `ctx.standing.values`. A take-back that

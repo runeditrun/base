@@ -23,7 +23,7 @@ import { addressees } from './page-words.ts'
 import { savedTool } from './resource-tool.ts'
 import { waitingNotice } from './request-reads.ts'
 import { BUSINESS_REQUEST_TOOL, businessRequest, carried, type BusinessRequest } from './business-today.ts'
-import { EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Returned, type StandingKind, type Yes } from './standing.ts'
+import { arrival, EFFECT_CHANGED, isYes, kindWords, ownerId, yesEffect, type Arrival, type Returned, type StandingKind, type Yes } from './standing.ts'
 
 export interface SavedApproval {
   businessAuthority?: BusinessAuthority
@@ -193,9 +193,10 @@ function waitsAgain(rt: Runtime, row: ApprovalRecord) {
 }
 /** What a person sent, read once, and how often another answer landed before it. */
 interface Sent { revision?: unknown; summary_sha256?: unknown; reason?: unknown; yes?: unknown }
-export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string, sent?: Sent, overtaken = 0): Promise<Response> {
+export async function approvalDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string, sent?: Sent, overtaken = 0, said?: Arrival): Promise<Response> {
   if (!id) return queueResponse(request, 'approvals', after => approvalQueue(rt, person, after))
   const load = () => rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>()
+  if (action === 'approve') said ??= await arrival(rt, id)
   let row = await load()
   if (!row) return error('not_found', 404)
   let saved: SavedApproval = JSON.parse(row.saved)
@@ -264,9 +265,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   }
   // A session allowed only to close a request cannot leave a partial mark.
   if (unshown && action === 'approve' && saved.approvers.some(ref => !unsatisfied.includes(ref) && !approvals.some(mark => mark.ref === ref))) return unshown
-  const answered = await answerApproval(rt, row, saved, person, unsatisfied, { action: action as 'approve' | 'reject', yes, reason: body.reason as string | undefined, closing: !!unshown })
+  const answered = await answerApproval(rt, row, saved, person, unsatisfied, { action: action as 'approve' | 'reject', yes, reason: body.reason as string | undefined, closing: !!unshown, said })
   // A local answer can contribute a different mark on a multi-person request. A signed press is never retried.
-  if (!answered) return overtaken < 5 ? approvalDoor(rt, request, person, id, action, body, overtaken + 1) : error('approval_conflict', 409)
+  if (!answered) return overtaken < 5 ? approvalDoor(rt, request, person, id, action, body, overtaken + 1, said) : error('approval_conflict', 409)
   const { current, final } = answered
   if (final.state === 'pending' && final.code && !final.returned) return error(final.code, 409, { approval: approvalView(rt, current) })
   if (final.overtaken && current.state === 'pending') return waitsAgain(rt, current)
@@ -278,7 +279,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
 
 /** Both doors prove the person and the references before this single compare-and-set. No second way to run a tool. */
 export async function answerApproval(rt: Runtime, row: ApprovalRecord, saved: SavedApproval, person: Person, unsatisfied: string[],
-  { action, yes, reason, closing, confirmed }: { action: 'approve' | 'reject'; yes: Yes; reason?: string; closing?: boolean; confirmed?: Confirmation }) {
+  { action, yes, reason, closing, said, confirmed }: { action: 'approve' | 'reject'; yes: Yes; reason?: string; closing?: boolean; said?: Arrival; confirmed?: Confirmation }) {
   const { id } = row, before: ApprovalMark[] = JSON.parse(row.approvals), approvals = [...before]
   // Read before the send checks this person again: a change in between ends the lasting yes, never extends it.
   const access = yes === 'standing' ? confirmed?.access ?? await rt.options.people.accessVersion?.(person.id) : null
@@ -292,7 +293,7 @@ export async function answerApproval(rt: Runtime, row: ApprovalRecord, saved: Sa
     WHERE id=? AND version=? AND state='pending' AND saved=? AND (${guard?.sql ?? '1'})`)
     .bind(nextState, stored.value, ...closed.values, id, row.version, row.saved, ...guard?.bindings ?? []).run()
   if (!changed.meta.changes) return null
-  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, row.version + 1, saved, approvals, before, closing, confirmed) : { state: nextState }
+  const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, row.version + 1, saved, approvals, before, said!, closing, confirmed) : { state: nextState }
   const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
   if (final.overtaken || complete && final.state === 'pending' && !final.returned) return { current, final }
   // What this one changed can end others that waited for the same item. This one ran, whatever comes of closing those.

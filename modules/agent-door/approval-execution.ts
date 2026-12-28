@@ -21,7 +21,7 @@ import { factsStand, sinceAsked, sinceShown } from './request-reads.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
 import { fixedRead, readResult } from './fixed-read.ts'
-import { activeStanding, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
+import { activeStanding, type Arrival, callKind, dropGrant, EFFECT_CHANGED, giveBack, grantStatements, kindOf, NOT_USED_UP, ownerId, weigh, yesCounts, type Returned, type Yes } from './standing.ts'
 
 /** Everyone who approved, still active and still entitled to the approval they gave. */
 async function currentApprovers(rt: Runtime, approvals: ApprovalMark[], sponsor: string) {
@@ -70,7 +70,7 @@ export const decidedEvent = (rt: Runtime, id: string, saved: SavedApproval, pers
  * nothing about the request, is given back: the request waits again, with the marks it had `before`. `closing` is an answer that can only
  * close the request. `version` is the request as this yes left it: once anything else moved the request on (interrupted.ts), this run can
  * neither start, nor write through the door, nor record an outcome, and answers `overtaken`. */
-export async function executeApproval(rt: Runtime, id: string, version: number, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], closing = false, confirmed?: Confirmation): Promise<{ state: string; code?: string; returned?: Returned; overtaken?: true }> {
+export async function executeApproval(rt: Runtime, id: string, version: number, saved: SavedApproval, approvals: ApprovalMark[], before: ApprovalMark[], said: Arrival, closing = false, confirmed?: Confirmation): Promise<{ state: string; code?: string; returned?: Returned; overtaken?: true }> {
   const row = runRow(rt, saved, approvals.at(-1)!.run!), args = saved.args!
   const holds = { sql: "EXISTS(SELECT 1 FROM agent_door_approvals WHERE id=? AND state='executing' AND version=?)", bindings: [id, version] }
   let result = { ...saved.result }, locked = false, started = false, unconfirmed = false, effects: Effect[] = [], evidence = saved.evidence
@@ -163,7 +163,7 @@ export async function executeApproval(rt: Runtime, id: string, version: number, 
         execution.revision = state.revision
         await checkApproval(rt, execution)
         await startExecution(rt, row, principal, classes, state, evidence, true, undefined, undefined,
-          yes === 'standing' ? await grantStatements(rt, state, row.id, id, approvals.at(-1)!.at, kind!, owner!, people[0]!) : undefined, together(confirmed?.guard, holds))
+          yes === 'standing' ? await grantStatements(rt, state, row.id, id, said, kind!, owner!, people[0]!) : undefined, together(confirmed?.guard, holds))
         locked = false
         started = true
         // The receipt says what the yes did: a lasting one that was taken back before this started covered this send alone.
