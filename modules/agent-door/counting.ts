@@ -86,7 +86,7 @@ export async function startExecution(rt: Runtime, row: AuditRow, principal: Prin
   if (leased) statements.push(releaseLock(rt, row.id, true))
   const result = await rt.options.db.batch(statements)
   if (!result[0]!.meta.changes) {
-    if (standing && !await rt.options.db.prepare(`SELECT 1 WHERE ${standing.sql}`).bind(...standing.bindings).first()) throw refused(STANDING_WITHDRAWN)
+    if (standing && !await rt.options.db.prepare(`SELECT 1 WHERE ${standing.sql}`).bind(...standing.bindings).first()) throw refused(STANDING_WITHDRAWN, { started: false })
     await admissionFailure(rt, row, principal, claim)
   }
 }

@@ -88,8 +88,12 @@ export const doorAnswers = {
       next: 'Respect the decision. Leave this request closed and carry on with other work.' },
   approval_effect_changed: { message: 'A yes to this request no longer does what its page said. Nothing ran and the request still waits.',
     next: 'Wait for the owner to read the request again. Do not start another action.' },
-  standing_approval_withdrawn: { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before it was sent.',
-    next: 'Check the native record. If nothing was sent and it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner.' },
+  // Only the door's own check, before the tool starts, knows that nothing was sent. After that the tool may have refused a send, or lost
+  // the record of one that left.
+  standing_approval_withdrawn: f => f.started === false ? { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before the tool started. This call sent nothing.',
+    next: 'If it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner. If an earlier call with this key left its result unclear, do first what that answer says.' }
+    : { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, while the call was under way. The tool confirmed no result, so something may have been sent.',
+      next: 'Check the record in this app and the service it sends through. If it was sent, or you cannot tell, do not repeat this action, with this key or another one, and tell the owner. Only if nothing was sent and it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner.' },
   no_approver: { message: 'Only an editor could answer this request, and nobody here is one. It is closed and nothing ran.',
     next: 'If it is still wanted, tell the person you work for that the owner has to add an editor or change who approves this. After that, make the same call again with a new idempotency_key, or without requestState for a read.' },
   too_late_to_ask: f => ({ message: `A person must approve this call, and the time it was for has passed${given(f.ended_at, ended => `: ${ended}`)}. Nothing ran and nobody was asked.`,
