@@ -1,5 +1,6 @@
 """Read exact copy preimages from pinned commits in public Base."""
 import hashlib
+import json
 import subprocess
 import tempfile
 
@@ -12,6 +13,8 @@ class CopyOrigins:
     def __init__(self):
         self.temporary = None
         self.revisions, self.files = {}, {}
+        self.versions = {}
+        self.tags = None
 
     def run(self, *args):
         return subprocess.run(['git', '-C', self.temporary.name, *args], env=git_environment(),
@@ -47,6 +50,27 @@ class CopyOrigins:
         except (OSError, ValueError, subprocess.SubprocessError):
             pass
         return self.files[key]
+
+    def released(self, revision, version):
+        # Use the same bounded, regular-file lookup as for copy baselines.
+        if not self.read(revision, 'global/package.json'):
+            return False
+        try:
+            if revision not in self.versions:
+                self.versions[revision] = None
+                package = json.loads(self.run('cat-file', 'blob', revision + ':global/package.json'))
+                if isinstance(package, dict):
+                    self.versions[revision] = package.get('version')
+            if self.versions[revision] != version:
+                return False
+            if self.tags is None:
+                self.tags = {}
+                lines = self.run('ls-remote', '--tags', '--', BASE, 'refs/tags/rer-v*').splitlines()
+                self.tags = {ref: oid for oid, ref in (line.split(b'\t') for line in lines)}
+            ref = b'refs/tags/rer-v' + version.encode('ascii')
+            return self.tags.get(ref + b'^{}', self.tags.get(ref)) == revision.encode('ascii')
+        except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+            return False
 
     def close(self):
         if self.temporary is not None:

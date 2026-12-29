@@ -2,9 +2,10 @@
 import hashlib
 import json
 import secrets
+import subprocess
 import unittest
 from gitleaks import executable, inspect
-from test_repo import RepositoryFixture, generic_credential
+from test_repo import ROOT, RepositoryFixture, generic_credential
 from test_source_metadata import public_scan
 
 
@@ -39,6 +40,30 @@ class CopyDigestTests(RepositoryFixture, unittest.TestCase):
         self.write(root, valid)
         self.commit()
         self.assertEqual(scan()['status'], 'PASS')
+
+        # Exercise the inventory the current authoring commands actually write.
+        door = 'modules/agent-door/credential-names.ts'
+        origin.write(door, upstream)
+        origin.write('global/package.json', json.dumps(dict(version='1.2.3')))
+        released = origin.commit()
+        origin.git('tag', '-a', 'rer-v1.2.3', '-m', 'fixture')
+        for args in [('record-base', name, door, released, '--base', str(origin.repo)), ('adapt-base', name)]:
+            subprocess.run(['node', str(ROOT / 'edition-authoring/cli.mjs'), *args],
+                           cwd=self.repo, check=True, capture_output=True)
+        recorded = json.loads((self.repo / root).read_bytes())
+        current, = recorded['copies']
+        release = current['rerRelease']
+        self.commit()
+        self.assertEqual(scan()['status'], 'PASS')
+        for case, invalid in [('unknown member', dict(release, extra=revision)),
+                              ('wrong pin', dict(release, revision=revision)),
+                              ('wrong version', dict(release, version='1.2.4')),
+                              ('malformed', dict(release, version=['1.2.3']))]:
+            with self.subTest(case=case):
+                current['rerRelease'] = invalid
+                self.write(root, json.dumps(recorded, indent=2))
+                assert_assignment(root)
+        self.write(root, valid)
 
         for other in ('metadata.json', 'nested/base-copies.json'):
             with self.subTest(path=other):

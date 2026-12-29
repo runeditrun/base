@@ -196,7 +196,7 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
         if not committed_tree and not (Path(history.repo) / 'LICENSE').is_file():
             add('license.missing', 'LICENSE', scope='working-tree')
         identities = {'working-tree': timings.call('identities.prepare', ContentIdentities, working_identities,
-            lambda path: working_regular(Path(history.repo), path), copy_origins.read)}
+            lambda path: working_regular(Path(history.repo), path), copy_origins)}
         checksums = {}
         # A no-parent snapshot contains the full postimage of each changed
         # entry, including renames and intermediate versions later deleted.
@@ -241,7 +241,7 @@ def scan(repo, ref='HEAD', public_base=None, env_file=None, project=None, reposi
                             identities[identity_scope] = timings.call('identities.prepare', ContentIdentities, {
                                 p: history.blob(e['oid']) for p, e in scoped_entries.items()
                                 if identity_candidate(p) and e['kind'] == 'blob' and e['mode'] in ('100644', '100755')},
-                                read_regular, copy_origins.read)
+                                read_regular, copy_origins)
                         if identities[identity_scope].matches(path, hit):
                             continue
                     else:

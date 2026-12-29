@@ -12,9 +12,9 @@ def candidate(path):
 
 
 class ContentIdentities:
-    def __init__(self, files, read_regular=None, read_origin=None):
+    def __init__(self, files, read_regular=None, origins=None):
         self.documents, self.allowed = {}, {}
-        self.read_regular, self.read_origin = read_regular, read_origin
+        self.read_regular, self.origins = read_regular, origins
         self.adaptations = None
         for path, data in files.items():
             if not candidate(path):
@@ -38,8 +38,8 @@ class ContentIdentities:
         allowed = self.allowed[path]
         if document.matches(hit, allowed):
             return True
-        if path != 'base-copies.json' or self.read_regular is None or self.read_origin is None:
+        if path != 'base-copies.json' or self.read_regular is None or self.origins is None:
             return False
         if self.adaptations is None:
-            self.adaptations = adaptation_pointers(document.value, self.read_regular, self.read_origin)
+            self.adaptations = adaptation_pointers(document.value, self.read_regular, self.origins)
         return bool(self.adaptations and document.matches(hit, allowed | self.adaptations))

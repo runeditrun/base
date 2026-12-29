@@ -7,7 +7,8 @@ from json_identity import GIT_REVISION, HEX
 
 MODES = ('100644', '100755')
 RECORD_FIELDS = {'schemaVersion', 'copies', 'ignore', 'repository'}
-COPY_FIELDS = {'path', 'originPath', 'revision', 'files', 'modes', 'originFiles', 'adapted', 'acknowledged'}
+COPY_FIELDS = {'path', 'originPath', 'revision', 'files', 'modes', 'originFiles', 'adapted', 'acknowledged', 'rerRelease'}
+DOOR = 'modules/agent-door'
 
 
 def relative_path(value):
@@ -39,6 +40,14 @@ def valid_record(record):
                 or not hex_string(copy.get('revision'), GIT_REVISION)):
             return False
         path, origin = copy['path'], copy['originPath']
+        # recordDoorRelease labels only copies covering all or part of the door.
+        if 'rerRelease' in copy:
+            release = copy['rerRelease']
+            if (not (within(origin, DOOR) or within(DOOR, origin))
+                    or not isinstance(release, dict) or release.keys() != {'version', 'revision'}
+                    or release['revision'] != copy['revision'] or not isinstance(release['version'], str)
+                    or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', release['version'])):
+                return False
         if any(within(path, other) or within(other, path) for other in paths):
             return False
         paths.add(path)
@@ -66,11 +75,14 @@ def valid_record(record):
     return True
 
 
-def adaptation_pointers(record, read_regular, read_origin):
+def adaptation_pointers(record, read_regular, origins):
     if not valid_record(record):
         return set()
     allowed = set()
     for index, copy in enumerate(record['copies']):
+        # The label must agree with public Base. It grants no identity pointers.
+        if 'rerRelease' in copy and not origins.released(copy['revision'], copy['rerRelease']['version']):
+            return set()
         for name, snapshot in copy.get('acknowledged', {}).items():
             local = read_regular(name)
             if not local or local[1] != snapshot['mode'] or hashlib.sha256(local[0]).hexdigest() != snapshot['sha256']:
@@ -82,6 +94,6 @@ def adaptation_pointers(record, read_regular, read_origin):
             revision = copy['adapted'][name]
             origin = copy['originPath'] + name[len(copy['path']):]
             baseline = (copy['files'][name], copy.get('modes', {}).get(name))
-            if baseline[1] and read_origin(revision, origin) == baseline:
+            if baseline[1] and origins.read(revision, origin) == baseline:
                 allowed.update({(*prefix, 'adapted', name), (*prefix, 'files', name)})
     return allowed
