@@ -129,11 +129,14 @@ export function unmarkedOwnerFactory(root, entry) {
 // detached worker.
 export function pinnedEnvironment(root, selected, env, { deployKit = false } = {}) {
  const slots = queueSlots(selected, env);
- if (selected.mode !== 'package') return slots;
+ if (selected.mode === 'bundled') return slots;
+ const directory = selected.mode === 'package' ? dirname(dirname(selected.entry)) : join(dirname(selected.entry), 'base-cli');
+ const fixes = [];
+ // Older package and vendored pins describe a restart from inside the checkout.
+ if (env.RER_RESTART_FROM && env.RER_RESTART_FROM !== root && needsRestartNote(directory)) fixes.push('restart');
+ if (selected.mode === 'vendored') return preloadFixes(directory, fixes, slots, env);
  const pin = pinnedPackage(root), version = pin?.installed;
  if (!exactVersion.test(version)) return slots;
- const directory = dirname(dirname(selected.entry));
- const fixes = [];
  if (deployKit && version === pin.declared && nativeVersionKit(directory)) fixes.push('native-version');
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
@@ -146,9 +149,19 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (deployKit && version === pin.declared && !version.includes('-') && executorBoundInstallerKit(directory)) fixes.push('installer-key');
  if (deployKit && version === pin.declared && !version.includes('-') && mailSettingsKit(directory)) fixes.push('mail-settings');
  if (deployKit && needsOwnerInheritance(pin, directory)) fixes.push('owner-inheritance');
+ return preloadFixes(directory, fixes, slots, env);
+}
+
+function needsRestartNote(directory) {
+ let source;
+ try { source = readFileSync(join(directory, 'cli/local-run.mjs'), 'utf8'); } catch { return false; }
+ return source.includes('export function lifetimeNote(') && !source.includes('RER_RESTART_FROM');
+}
+
+function preloadFixes(directory, fixes, slots, env) {
  if (!fixes.length) return slots;
  const preload = new URL('./launch/pinned-preload.mjs', import.meta.url);
- preload.searchParams.set('package', dirname(dirname(selected.entry)));
+ preload.searchParams.set('package', directory);
  preload.searchParams.set('fixes', fixes.join(','));
  const option = `--import=${preload.href}`;
  if (env.NODE_OPTIONS?.includes(option)) return slots;

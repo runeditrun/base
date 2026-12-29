@@ -1355,7 +1355,7 @@
     },
     "cli/local-run.mjs": {
       "source": "cli/local-run.mjs",
-      "sha256": "6a4e1e35089c1efb3da4a5a8222e5976f9df814885f37ccf4bb8c21257838734"
+      "sha256": "d6840cd6e0ed8897e74ae253a8c28e927f83fadd184a48ddc70db2e0ed4d36dd"
     },
     "cli/local.mjs": {
       "source": "cli/local.mjs",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.288
+
+**Return to the same local copy.** After Ctrl+C, paste the restart command from the ready message into the same terminal, in the folder where you started. For example, after `rer dev just-every/run-uptime` the command names the checkout with `--cwd 'run-uptime'`. With npx it also names the original launcher version and locates the npm cache from that folder. Inside the checkout the command stays short. This works for `dev` and `preview`, including earlier package and vendored versions that print this message. The tool keeps its own pin and data.
+
+**For tool maintainers.** This package includes the updated publication checker and agent door from Base. Tools that adopt that door keep rules when replacing a key and respect closed requests. A refusal can still follow a saved change. Check the original operation, decision and delivery before taking further action. A later permission cannot settle an uncertain outcome. Never repeat a change whose outcome is unknown.
+
+**Return the CLI alone** with `npx -y @runeditrun/rer@0.2.287 cli install`. Check `rer --version` and `rer cli status --json`. With that version, run the original launch command again from the original folder. A CLI update or return leaves the desktop helper, Business connection and bookings in place. Returning a helper separately needs approval, an idle desk, reconciled work, appointment cover and its matching package, settings and Pack.
+
 ## 0.2.287
 
 **When a report comes back.** Before writing or returning after an interruption, run `rer business call read_handover --json`. Check the current request, instructions and limits, including Stop, Pause and Look only. Only correct a report once the Business explicitly says it saved nothing and you have the complete list of fields to fix. Correct it once, keeping the owner's choices. Hold a partial list, a withdrawal, changed instructions or lost access. If the receipt is missing, check the report, decision and delivery separately. An empty read proves nothing. Never submit an uncertain report again.

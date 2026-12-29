@@ -8,6 +8,7 @@ const options = new URL(import.meta.url).searchParams;
 const directory = options.get('package'), fixes = new Set((options.get('fixes') ?? '').split(','));
 const pinned = file => pathToFileURL(join(directory, 'onboarding', file)).href;
 const pinnedGroup = pinned('owned-group.mjs'), pinnedDiagnostics = pinned('process-diagnostics.mjs');
+const pinnedServer = pathToFileURL(join(directory, 'cli', 'managed-server.mjs')).href;
 const pinnedPolicy = pathToFileURL(join(directory, 'modules', 'job-queue', 'policy.mjs')).href;
 const pinnedSocket = new URL('socket-path.mjs', pinnedPolicy).href;
 const diagnostics = new URL('./pinned-diagnostics.mjs', import.meta.url);
@@ -39,6 +40,11 @@ function replaceDeployKit(resolved) {
 }
 
 export function resolve(specifier, context, nextResolve) {
+ if (fixes.has('restart') && specifier === './local-run.mjs' && context.parentURL === pinnedServer) {
+  const url = new URL('./pinned-local-run.mjs', import.meta.url);
+  url.searchParams.set('pinned', new URL(specifier, pinnedServer).href);
+  return { url: url.href, shortCircuit: true };
+ }
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
   return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };
  }

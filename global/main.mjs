@@ -94,6 +94,9 @@ export async function main(argv) {
  // Whatever rer a checkout pins runs Wrangler under this launcher: each `wrangler d1` command it starts keeps one workerd (miniflare-reuse.cjs).
  process.env.NODE_OPTIONS = miniflareReuseEnv(process.env).NODE_OPTIONS;
  const [verb] = argv;
+ // Repository launches and checkout pins start their children in the checkout.
+ // A restart is pasted in the shell that called the outer launcher.
+ if (verb === 'dev' || verb === 'preview') process.env.RER_RESTART_FROM ??= process.cwd();
  const installsFirst = checkoutBootstrap(argv) === 'before';
  if (verb === 'release' && argv[1] === 'candidate') return (await import('../cli/release-candidate.mjs')).candidateCommand(argv.slice(2));
  if (verb === 'rehearse') return (await import('../cli/rehearse.mjs')).rehearseCommand(argv.slice(1));

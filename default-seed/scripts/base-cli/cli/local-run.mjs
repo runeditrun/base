@@ -1,7 +1,8 @@
 import { rerInvocation, shared } from './shared.mjs';
 import { readFile, rm, stat, utimes } from 'node:fs/promises';
 import { uptime } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
+import { shellQuote } from './node-runtime-cache.mjs';
 import { alive } from '../modules/job-queue/identity.mjs';
 
 // What a local copy tells the people who rely on it: before and at its start,
@@ -25,6 +26,13 @@ const at = time => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeS
 // journey keeps the limit, since no server cap counts it.
 export const quietLimit = ({ options, crons, journey }) => crons.length && !options.idleChosen && !journey ? null : options.idleTimeout;
 
+function restartCommand(verb) {
+ const from = process.env.RER_RESTART_FROM;
+ const directory = from && relative(from, process.cwd());
+ const cwd = directory ? ` --cwd ${shellQuote(directory.startsWith('-') ? './' + directory : directory)}` : '';
+ return `${rerInvocation({ workingDirectory: from })} ${verb}${cwd}`;
+}
+
 export function lifetimeNote({ quietSeconds, scheduled, terminal = false }, verb = 'dev') {
  const ends = quietSeconds === null
   ? `This copy runs until someone stops it${terminal ? ' or closes this terminal' : ''}, or this computer restarts.`
@@ -32,7 +40,7 @@ export function lifetimeNote({ quietSeconds, scheduled, terminal = false }, verb
  const work = !scheduled ? '' : quietSeconds === null
   ? ' Its scheduled work runs only while it does, and not while this computer sleeps.'
   : ' Its scheduled work ends with it and does not count as use.';
- return `${ends}${work} Nothing starts it again by itself: ${rerInvocation()} ${verb} goes on with the same data.`;
+ return `${ends}${work} Nothing starts it again by itself: ${restartCommand(verb)} goes on with the same data.`;
 }
 
 // A local copy uses the development mail sender, which accepts a message and sends nothing. Where its owner saved a
