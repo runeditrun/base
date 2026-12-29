@@ -131,7 +131,7 @@ ${live ? action(`/agents/api/agents/${encodeURIComponent(key.agent)}/revoke`, 'S
 <p class="meta">Suggested entry name <code>${escape(connectionName(rt.options.seed, key.id))}</code></p>
 <p class="id">Key ID <code>${id}</code></p>
 ${key.replaces ? `<p class="id">Replaces key ID <code>${escape(key.replaces)}</code></p>` : ''}
-${key.replaced ? '' : `<p class="meta" data-own-key-used>${key.last_used_at ? `Agent last active ${time(key.last_used_at)}` : 'Agent not used yet'}</p>`}
+${key.replaced ? '' : `<p class="meta" data-own-key-used>${key.last_used_at ? `Agent last active ${time(key.last_used_at)}` : 'Not used yet'}</p>`}
 ${row && link ? `<p data-own-key-last>Last action with this key · ${link} <span class="meta">· ${escape(workStatus(rt, key.last!, row))} · ${time(row.at)}</span></p>` : ''}
 ${replace ? replaceForm(key) : ''}</li>`
 }
