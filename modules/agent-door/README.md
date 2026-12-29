@@ -18,7 +18,11 @@ An approved local agent can use its granted tool scopes immediately. The default
 
 With `ownKeys`, the owner of a tool lets their own agent in without a Business. On `/agents/keys` they make a key with a name, "Look only" or "Look and work", and an end date at most 90 days ahead, and get the address, the key and the lines that add it to Claude Code and Codex. The key is shown once and kept as a digest. Its calls take the same path as any other agent's: policy, approvals, Pause and audit. It carries no owner's right, so it cannot approve a request or make another key. The owner sees when each key was last used and what it did last, and stops it at once. A key also ends when its maker's role or status changes. [How a seed takes it](ADOPTING.md#let-the-owners-own-agent-in).
 
-For Claude Code, run the entire block in Bash or zsh. Copy **Key** separately and paste it only at the hidden prompt. The shell pipes the HTTP settings to `claude mcp add-json` on standard input. Update Claude Code if `claude mcp add-json --help` does not offer `-` for stdin. The connection is available across projects on later starts. Claude Code stores the bearer in plain text in its user configuration and may retain backups. Keep those and your clipboard private. To retire a key, stop it on the page, then remove the named connection with `claude mcp remove --scope user NAME`.
+For Claude Code, run the entire block in an interactive Bash or zsh terminal with `stty`. Wait for
+**Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Never paste it at
+the shell prompt. Press Ctrl+C to cancel. If you see the key as you paste, stop that key on the page.
+
+The shell pipes the HTTP settings to `claude mcp add-json` on standard input. Update Claude Code if `claude mcp add-json --help` does not offer `-` for stdin. The connection is available across projects on later starts. Claude Code stores the bearer in plain text in its user configuration and may retain backups. Keep those and your clipboard private. To retire a key, stop it on the page, then remove the named connection with `claude mcp remove --scope user NAME`.
 
 ## Routes
 

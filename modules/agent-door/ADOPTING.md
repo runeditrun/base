@@ -3800,10 +3800,15 @@ error. The reference app has it on. Without the option the door writes no checkp
 
 ## Let the owner's own agent in
 
-For Claude Code setup, refresh `own-key-connection.ts`, `own-keys.ts` and `own-keys-page.ts` together.
-This change needs no migration. A custom page should show `connect.claude_code` unchanged and let the owner
-copy `key.token` separately for the hidden prompt. Keep the entire creation response private. The Codex
-settings in it still contain the key. [Setup and removal](README.md#agent-door).
+If you have the 0.2.287 own-key files, refresh only `own-key-connection.ts` to turn off terminal echo
+before the Claude Code prompt appears. For an older setup that puts the key in the command, take
+`own-key-connection.ts`, `own-keys.ts` and `own-keys-page.ts` together. Update the copy record and any
+source lock. The prompt change needs no migration and keeps the same response fields.
+
+On a custom page, show `connect.claude_code` unchanged. Have the owner run the whole block in an
+interactive Bash or zsh terminal with `stty`, then copy `key.token` separately at the hidden prompt.
+Keep the entire creation response private. The Codex settings in it still contain the key.
+[Setup and removal](README.md#agent-door).
 
 An owner without a Business account makes a key on `/agents/keys`, gives it to an agent they run and stops it
 there. A seed takes it with one option on `createAgentDoor`:
