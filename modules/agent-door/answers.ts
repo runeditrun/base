@@ -89,13 +89,13 @@ export const doorAnswers = {
     next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
     : { message: 'A person declined this approval request.',
       next: 'Respect the decision. Leave this request closed and carry on with other work.' },
-  taken_back: { message: 'You took this request back before anybody answered it. Nothing ran.',
-    next: 'If the work is wanted after all, make the call again with a new idempotency_key, or without requestState for a read: a person is asked again.' },
+  taken_back: { message: 'You took this request back while it was waiting. Nothing ran.',
+    next: 'Leave this request closed. Check the current instructions before starting any new work.' },
   request_unknown: { message: 'No request of yours has that id.',
     next: 'Pass the approval id, or the link, from the answer that said the request waits. Only the agent that asked, for the same person, can take a request back.' },
   request_not_waiting: f => ({ message: `${({ executing: 'A person said yes, and the action is running', executed: 'A person said yes, and the app carried it out', uncertain: 'A person said yes, and the app cannot say what came of it',
     rejected: 'A person declined this request', expired: 'The time to answer this request is over' } as Record<string, string>)[String(f.state)] ?? 'This request is closed'}. There is nothing left to take back.`,
-    next: 'To read how it ended, send the original call again with the same arguments and idempotency_key: that only reads the answer.' }),
+    next: 'Read the original request in the app to check the outcome. Do not repeat the action.' }),
   approval_effect_changed: { message: 'A yes to this request no longer does what its page said. Nothing ran and the request still waits.',
     next: 'Wait for the owner to read the request again. Do not start another action.' },
   // Only the door's own check, before the tool starts, knows that nothing was sent. After that the tool may have refused a send, or lost

@@ -151,6 +151,7 @@ async function admitted(rt: Runtime, progress: Progress, name: string, input: un
     if (own) {
       if (!validInput) return refuse('invalid_arguments', invalidArguments(tool, input, declared))
       row.decision = 'agent'
+      progress.began = true
       result = { ...result, outcome: 'done', result: (await tool.run(args, context(rt, principal, door, []))).result }
       return { result }
     }
@@ -401,6 +402,7 @@ async function admitted(rt: Runtime, progress: Progress, name: string, input: un
       }
       asking = true; owned = key !== null
       await startPending(rt, row, principal, state, evidence, claim)
+      progress.began = true
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
         classes, principal, businessAuthority: rt.admission?.businessAuthority, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(Math.min(waits, ends ?? waits)).toISOString(), door, evidence,
         ...(kind ? { standing: kind } : {}), ...(reads ? { reads } : {}), result, ...(expected === undefined ? {} : { expected_revision: expected as string | number }) }, state)

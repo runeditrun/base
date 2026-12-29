@@ -38,7 +38,8 @@ export async function checkLostReply() {
   await found()
   assert.deepEqual([state, message], ['uncertain', 'The post did not confirm.'])
   assert.deepEqual([await code('asked'), ...await counts('asked')], ['approval_uncertain', 1, 2])
-  assert.match(await (await r.fetch('/agents/approvals/' + id, { headers: { cookie: r.c.person.cookie } })).text(), /may have been sent or saved/)
+  const closed = await (await r.fetch('/agents/approvals/' + id, { headers: { cookie: r.c.person.cookie } })).text()
+  assert.ok(closed.includes('data-approval-state="uncertain"') && closed.includes(message) && !closed.includes('data-approval-action='))
 
   // A refusal that says nothing of the kind did nothing: it is not counted, and its key is free.
   assert.equal((await r.adopt(limited({ do: 'autonomous', max_per_day: 3 }))).status, 200)
@@ -76,7 +77,7 @@ export async function checkLostReply() {
   assert.deepEqual([await said('before'), await sent('before')], [['done', undefined], 1])
   // An app's own words for a call that stopped are for one that had begun.
   const own = { execution_failed: { message: 'It may have gone.', next: 'Look.' } }
-  assert.deepEqual([{}, { started: false }, { read_only: true }].map(fields => answerFor('execution_failed', fields, own)!.message === 'It may have gone.'), [true, false, false])
+  assert.deepEqual([{}, { started: false }, { read_only: true }].map(fields => answerFor('execution_failed', fields, own) === own.execution_failed), [true, false, false])
   // A request that was written before the door failed waits, once, and is no failure.
   assert.equal((await r.adopt(limited({ do: 'approval', approver: ['role:owner'], wait: 'P1D', max_per_day: 50 }))).status, 200)
   assert.equal((await broken('INSERT ON agent_door_events', () => said('waits')))[0], 'waits')

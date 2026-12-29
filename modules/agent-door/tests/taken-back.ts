@@ -34,7 +34,7 @@ export async function checkTakenBack() {
   assert.deepEqual([(await view(first.id)).state, (await view(first.id)).code], ['refused', 'taken_back'])
   assert.equal(await r.db.prepare('SELECT count(*) AS n FROM test_records').first('n'), 0)
   const page = await (await r.fetch('/agents/approvals/' + first.id, { headers: { cookie: r.c.person.cookie } })).text()
-  assert.match(page, /took it back/)
+  assert.ok(page.includes('data-approval-code="taken_back"'))
   assert.ok(!page.includes('data-approval-action'))
 
   // Another agent's request and one that never was read the same, and stay as they are.

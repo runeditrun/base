@@ -169,7 +169,7 @@ export const approvedDid = (did: string) => `Approved. ${did}`
 const planned = 'Approved, for a later time'
 const tooLate = 'The yes came too late. Nothing was done'
 const running = 'Approved. The action is running'
-const look = 'It may have been sent or saved. Look at the record in this app and at the service it sends or pays through. Do not do it again, and do not ask the agent to, until you know that nothing went out.'
+const look = 'It may have been sent or saved. Do not repeat it or ask the agent to repeat it. Keep the original request, key and arguments. Check the app’s records, audit log and any service involved.'
 const uncertain = `Approved, but the app cannot say what came of it. ${look}`
 const failed = `The call stopped after it started. ${look}`
 const neverStarted = 'The app failed before this started. Nothing ran.'
