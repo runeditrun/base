@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.287-dev.g43d89153",
+  "cliVersion": "0.2.287-dev.g58f77b7c",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -6387,7 +6387,7 @@
     },
     "scripts/publish-check/content_identities.py": {
       "source": "scripts/publish-check/content_identities.py",
-      "sha256": "3e9c9efbcfff13f099884509bd37f908e7c9e245fd5b946e45c8df188c9d7948"
+      "sha256": "bbe6e7e3cb2709a4fb3b1270fb2afbe4e4a3b20ae012b57acb71b21ad1cee8b0"
     },
     "scripts/publish-check/controller_metadata.py": {
       "source": "scripts/publish-check/controller_metadata.py",
@@ -6395,7 +6395,7 @@
     },
     "scripts/publish-check/copy_adaptations.py": {
       "source": "scripts/publish-check/copy_adaptations.py",
-      "sha256": "5ebf060ab312cad7261728fe507c616b41aafaa95324a1783c70c98cd63e8e46"
+      "sha256": "c8326dc611f52ace71cde5e58c3470abc5fa6f8ec4334d1be5da4699324d0b1b"
     },
     "scripts/publish-check/copy_identities.py": {
       "source": "scripts/publish-check/copy_identities.py",
@@ -6403,7 +6403,7 @@
     },
     "scripts/publish-check/copy_origins.py": {
       "source": "scripts/publish-check/copy_origins.py",
-      "sha256": "7397b47aae7d70031ff460bce11679b6160cb618a93c79782724237a2a6f069b"
+      "sha256": "a2c7943c35717411ac8d8dd0d7d6e4a0a376d133d4704aad49af011ceed65de5"
     },
     "scripts/publish-check/credential_assignments.mjs": {
       "source": "scripts/publish-check/credential_assignments.mjs",
@@ -6463,7 +6463,7 @@
     },
     "scripts/publish-check/history_scan.py": {
       "source": "scripts/publish-check/history_scan.py",
-      "sha256": "1fb6a9fb7ba2a89b4217029783d9e7fcfae32ff3e5cf2139a8313e84fb869192"
+      "sha256": "b74f3f80e1e24fcd37ed8e0c738737a3ac5b8b64825d31db384d1b1c0197e0d2"
     },
     "scripts/publish-check/hit_location.py": {
       "source": "scripts/publish-check/hit_location.py",
