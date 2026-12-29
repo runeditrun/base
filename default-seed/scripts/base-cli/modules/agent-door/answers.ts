@@ -1,6 +1,7 @@
 import { ToolRefusal } from './errors.ts'
 import type { Returned } from './standing.ts'
 import type { SchemaProblem } from './types.ts'
+import { unclearNext } from './unclear.ts'
 
 /** What a refused or held call tells the agent: what happened, and the call, field or time that moves it on. */
 export interface DoorAnswer { message: string; next: string }
@@ -32,6 +33,8 @@ const returnedYes = ({ at, message, again_from }: Returned) => `The yes given at
 // disclose whether a previous call exists from the current refusal.
 const reconcile = 'For an unresolved earlier call, keep its key and arguments and check the effect with an authorized read or the operator. Do not repeat the action, switch keys or widen policy to get a result.'
 
+const decided = (f: Record<string, unknown>) => given(f.decision_id, id => ` (decision ${id})`)
+
 /** What moved while a request waited for a person, in words, where that is known. */
 const since = (f: Record<string, unknown>) => Array.isArray(f.changed) ? ` Changed after this was asked: ${list(f.changed)}.` : ''
 /** A request that waited for a person while what it rests on changed. It ended before anything ran, so asking again is safe. */
@@ -55,7 +58,7 @@ export const doorAnswers = {
   // Approval and review
   approval_required: f => f.url ? {
     message: `${f.approvers} must approve ${f.action} at ${f.url} before ${f.expires_at}. This request is pending.${f.returned ? ` ${returnedYes(f.returned as Returned)}` : ''}${f.first ? ' The door asks because the owner has not given a lasting yes to this way of writing to customers. Their answer covers either this one only, or this one and later ones of its kind; the receipt says which.' : ''}`,
-    next: `${f.business_tool ? `${toldByBusiness(f.business_tool)} Without that tool, give the owner the link in this answer. ` : 'Give them the link. '}${f.returned ? 'Tell the person you work for why, and when a yes can work. ' : ''}Wait for the decision. Approval can start the action immediately. To check this request afterward, keep the same arguments. Use the original idempotency_key for a change${f.requestState ? `, or requestState "${f.requestState}" for a read` : ''}. Current policy still applies. Do not start another action.`,
+    next: `${f.business_tool ? `${toldByBusiness(f.business_tool)} Without that tool, give the owner the link in this answer. ` : 'Give them the link. '}${f.returned ? 'Tell the person you work for why, and when a yes can work. ' : ''}Wait for the decision. Approval can start the action immediately. To check this request afterward, keep the same arguments. Use the original idempotency_key for a change${f.requestState ? `, or requestState "${f.requestState}" for a read` : ''}. Current policy still applies.${f.withdraw ? ` If this request is wrong or no longer wanted, take it back with ${f.withdraw}.` : ''} Do not start another action.`,
   } : f.method ? {
     message: `Company policy asks a person to approve everyday work, and ${f.method} cannot open an approval request.`,
     next: 'Use a tool call for this work instead: a tool call opens an approval request and answers with its link.',
@@ -77,15 +80,22 @@ export const doorAnswers = {
   approval_executing: { message: 'The decision is in and the action is running.',
     next: 'Wait for the decision record to update. Do not start another action.' },
   approval_uncertain: f => ({ message: `${f.saved ? 'This app saved the approved change once, but lost the rest of its answer.'
-    : `The app cannot confirm the outcome of this approved action${given(f.since, since => `: a person said yes at ${since} and nothing has been reported since`)}. It may have taken effect.`}`,
-    next: `${f.checks ? 'Do not repeat this action. The app looks in its own record each time this request is checked. To check it later, keep the same arguments and the original idempotency_key: that only looks, and runs nothing.'
-      : 'This request cannot find out by itself. Check the native record and audit with the owner. Do not repeat this action.'}` }),
+    : `The app cannot confirm the outcome of this approved action${given(f.since, since => `: a person said yes at ${since} and nothing has been reported since`)}. ${f.read_only ? 'It only reads, so nothing was sent or changed.' : 'It may have been sent or saved.'}`}`,
+    next: f.read_only ? 'If it is still wanted, ask for it again with the same arguments and without requestState: a person is asked again.'
+      : `${unclearNext} ${f.checks ? 'This app looks in its own record each time this request is checked. To check it later, send the same arguments with the original idempotency_key: that only looks, and runs nothing.' : 'This request cannot find out by itself.'}` }),
   approval_interrupted: f => ({ message: `A person said yes, and the app was interrupted${f.started === false ? ' before the action started' : ''}. Nothing was done, and this request is closed.`,
     next: 'If the work is still wanted, make the same call again with a new idempotency_key: a person is asked again.' }),
   approval_rejected: f => f.reason ? { message: `A person declined this approval request. Their reason: ${f.reason}`,
     next: 'Respect the decision. Leave this request closed. Let the reason guide later work, and do not ask for the same thing in other words.' }
     : { message: 'A person declined this approval request.',
       next: 'Respect the decision. Leave this request closed and carry on with other work.' },
+  taken_back: { message: 'You took this request back while it was waiting. Nothing ran.',
+    next: 'Leave this request closed. Check the current instructions before starting any new work.' },
+  request_unknown: { message: 'No request of yours has that id.',
+    next: 'Pass the approval id, or the link, from the answer that said the request waits. Only the agent that asked, for the same person, can take a request back.' },
+  request_not_waiting: f => ({ message: `${({ executing: 'A person said yes, and the action is running', executed: 'A person said yes, and the app carried it out', uncertain: 'A person said yes, and the app cannot say what came of it',
+    rejected: 'A person declined this request', expired: 'The time to answer this request is over' } as Record<string, string>)[String(f.state)] ?? 'This request is closed'}. There is nothing left to take back.`,
+    next: 'Read the original request in the app to check the outcome. Do not repeat the action.' }),
   approval_effect_changed: { message: 'A yes to this request no longer does what its page said. Nothing ran and the request still waits.',
     next: 'Wait for the owner to read the request again. Do not start another action.' },
   // Only the door's own check, before the tool starts, knows that nothing was sent. After that the tool may have refused a send, or lost
@@ -93,7 +103,7 @@ export const doorAnswers = {
   standing_approval_withdrawn: f => f.started === false ? { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, before the tool started. This call sent nothing.',
     next: 'If it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner. If an earlier call with this key left its result unclear, do first what that answer says.' }
     : { message: 'The owner took back the lasting yes this call ran on, or agents were stopped, while the call was under way. The tool confirmed no result, so something may have been sent.',
-      next: 'Check the record in this app and the service it sends through. If it was sent, or you cannot tell, do not repeat this action, with this key or another one, and tell the owner. Only if nothing was sent and it is still wanted, make the same call again with the same key. Company policy or a newer lasting yes can decide it. Otherwise it waits for the owner.' },
+      next: unclearNext },
   no_approver: { message: 'Only an editor could answer this request, and nobody here is one. It is closed and nothing ran.',
     next: 'If it is still wanted, tell the person you work for that the owner has to add an editor or change who approves this. After that, make the same call again with a new idempotency_key, or without requestState for a read.' },
   too_late_to_ask: f => ({ message: `A person must approve this call, and the time it was for has passed${given(f.ended_at, ended => `: ${ended}`)}. Nothing ran and nobody was asked.`,
@@ -174,8 +184,8 @@ export const doorAnswers = {
     next: `For a new action, choose a unique key of up to 200 characters. ${reconcile}` }),
   idempotency_conflict: { message: 'This idempotency_key already identifies a different request.',
     next: `Use a unique key only for a separate, authorized action. ${reconcile}` },
-  call_in_progress: { message: 'The door has no final outcome yet for this idempotency_key.',
-    next: reconcile },
+  call_in_progress: { message: 'An earlier call with this idempotency_key has not said how it ended. It may still be running, and it may have been sent or saved. This call did not run.',
+    next: unclearNext },
   revision_conflict: f => Array.isArray(f.changed) || f.asked_revision !== undefined ? lapsed(f) : ({ message: `This call failed its revision check.${given(f.current_revision, revision => ` The current revision is ${revision}.`)}`,
     next: `Read the record again. For a new change, set expected_revision to the revision you checked. ${reconcile}` }),
   decision_busy: { message: 'The app was busy with another policy decision and did not admit this call.',
@@ -184,11 +194,15 @@ export const doorAnswers = {
     next: 'Report target_invalid with the tool name to the person you work for and carry on with other tools.' },
   summary_invalid: { message: 'The app could not describe this action for a person to read, so the call did not run. Nothing was changed.',
     next: 'Report summary_invalid with the tool name to the person you work for and carry on with other tools.' },
-  output_invalid: f => ({ message: 'The tool ran but its result failed validation. The effect is unconfirmed.',
-    next: `Report output_invalid${f.decision_id ? ` with decision ${f.decision_id}` : ''}. Check the native record with an authorized read. Do not repeat the action.` }),
-  execution_failed: f => f.started === false ? { message: `The app failed before this approved action started${f.decision_id ? ` (decision ${f.decision_id})` : ''}. Nothing ran, and the request is closed.`,
-    next: 'Report execution_failed with the tool name. If the work is still wanted, call again with a new idempotency_key: a person is asked again.' } : ({ message: `The tool stopped after it started. Its effect is unknown${f.decision_id ? ` (decision ${f.decision_id})` : ''}.`,
-    next: 'Check the native record with an authorized read or ask the operator to verify it. Do not repeat the action.' }),
+  output_invalid: f => ({ message: `The tool ran but its result failed validation${decided(f)}. ${f.read_only ? 'It only reads, so nothing was sent or changed.' : 'It may have been sent or saved.'}`,
+    next: f.read_only ? 'Report output_invalid with the tool name to the person you work for, and carry on with other tools.' : unclearNext }),
+  execution_failed: f => f.started !== false && !f.read_only ? { message: `The tool stopped after it started${decided(f)}. It may have been sent or saved.`, next: unclearNext }
+    : f.approved ? { message: `The app failed before this approved action started${decided(f)}. Nothing ran, and the request is closed.`,
+      next: 'Report execution_failed with the tool name. If the work is still wanted, call again with a new idempotency_key: a person is asked again.' }
+    : f.read_only ? { message: `The app failed while it read this${decided(f)}. Nothing was sent or changed.`,
+      next: 'Make the same call again later. If it fails again, report execution_failed with the tool name to the person you work for.' }
+    : { message: 'The app failed before this call started. Nothing ran: this attempt sent and saved nothing.',
+      next: 'Make the same call again later, with the same arguments and idempotency_key. If an earlier attempt with this key left its result unclear, do first what that answer says. If it fails again, report execution_failed with the tool name to the person you work for.' },
   subject_erasure_in_progress: { message: 'A person this call concerns has been erased from this app, or their erasure is still running, so the call did not run.',
     next: 'Leave that person\'s records alone and carry on with other work.' },
   subject_erased: { message: 'The person this call concerns was erased from this app; only a tombstone of the call remains.',
@@ -220,9 +234,11 @@ export const doorAnswers = {
 
 export type DoorCode = keyof typeof doorAnswers
 
-/** The answer for a code: a seed entry first, then the door's, then the `invalid_*` family. */
+/** The answer for a code: a seed entry first, then the door's, then the `invalid_*` family. A seed's own `execution_failed` tells of a change
+ * that may have landed, so it is not used where nothing ran or the tool only reads. */
 export function answerFor(code: string, fields: Record<string, unknown> = {}, seed: Record<string, AnswerEntry> = {}): DoorAnswer | null {
-  const entry: AnswerEntry | undefined = Object.hasOwn(seed, code) ? seed[code] : Object.hasOwn(doorAnswers, code) ? doorAnswers[code as DoorCode]
+  const harmless = code === 'execution_failed' && (fields.started === false || fields.read_only === true)
+  const entry: AnswerEntry | undefined = Object.hasOwn(seed, code) && !harmless ? seed[code] : Object.hasOwn(doorAnswers, code) ? doorAnswers[code as DoorCode]
     : code.startsWith('invalid_') ? doorAnswers['invalid_*'] : undefined
   if (!entry) return null
   return typeof entry === 'function' ? entry({ ...fields, code }) : entry

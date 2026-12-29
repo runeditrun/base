@@ -22,6 +22,8 @@ export interface AuditRow {
   resources?: string[]; resource_count?: number
   classification_refusal?: string
   standing_approval?: string
+  /** False when the door failed before the tool began. */ started?: false
+  /** The effect may have landed, although the call did not say so. */ uncertain?: true
 }
 export interface Evidence {
   company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown
@@ -67,6 +69,8 @@ export function outcomeRow(row: AuditRow, result: import('./types.ts').CallResul
     row.resource_count = row.resources.length
   }
   row.code = result.code ?? null
+  if (result.fields?.started === false) row.started = false
+  if (result.fields?.uncertain === true) row.uncertain = true
   row.approval = result.approval ? { id: result.approval.id, by: (result.receipt?.approved_by as string[]) ?? [] } : null
   row.review = result.review ? { id: result.review.id, by: null } : null
 }
