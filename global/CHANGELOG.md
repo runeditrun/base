@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.287
+
+**When a report comes back.** Before writing or returning after an interruption, run `rer business call read_handover --json`. Check the current request, instructions and limits, including Stop, Pause and Look only. Only correct a report once the Business explicitly says it saved nothing and you have the complete list of fields to fix. Correct it once, keeping the owner's choices. Hold a partial list, a withdrawal, changed instructions or lost access. If the receipt is missing, check the report, decision and delivery separately. An empty read proves nothing. Never submit an uncertain report again.
+
+**When the owner wants no mail.** The updated desktop helper keeps that choice through a refused report and a held reply. In a report put `"no_mail": true` inside `need` every time. In a batch of tool calls put it beside `name`. Leave out `runs_out_at` and put the hour in the words. If the tool gives a deadline of its own, the quiet reply can stay held in the tool and be absent from Today. Record the hour in the report and next brief and cover the deadline separately. A refused quiet alert belongs in those notes too. Never remove the quiet choice to get an ask through. An ordinary ask can still mail the owner. Direct Business calls skip the helper’s checks.
+
+**In tools that adopt this Base.** A call that may already have sent, paid or saved something warns the agent and the owner. Check the original record and the service involved. Keep the key and arguments and do not repeat the action with any key. A request may warn about an earlier uncertain one from the same agent. A new key can still start new work.
+
+- An agent can take back its own waiting request with `<seed>.approvals.withdraw`. It cannot undo an answer or stop a running action.
+- The policy editor identifies a mistaken rule or field and leaves the saved policy alone. The events list skips erased requests and reviews.
+- The Claude Code setup command asks for the key separately at a hidden prompt. Keep the response and client files private. A client backup can survive removal. Stop the key in the tool to end access.
+
+**For maintainers.** Refresh the agent door together with its conformance files and review the adoption guide. No migration is needed. A `ToolRefusal` with `uncertain: true` in its details keeps the same call from running again during the replay window. Reserve the separate option of that name for a tool that checks the earlier result before it can act. Review custom refusal messages and tool listings.
+
+**Desktop and return.** Updating only the CLI leaves the helper in place. After an approved desktop update between visits, verify the helper, folder, agent and next booking. Cover any slipped appointment. A booking does not prove the visit happened. To return just the CLI, use `npx -y @runeditrun/rer@0.2.286 cli install`. Check `rer --version` and `rer cli status --json`. Earlier Connect can refuse newer settings. A separate helper return needs approval, an idle desk, reconciled work and the original matching package, settings and Pack. The earlier helper can lose a quiet choice. Prefer a forward correction. Deployed tools and earlier effects are unchanged by a CLI return.
+
 ## 0.2.286
 
 **Short visits can bring the desk rules on their own.** A rule or workflow can now reach your manager even when there is no general direction. If the short visit runs out of room, it keeps whole entries and lists omissions under `left_out`. Before writing, read the missing instructions with `rer business call read_handover --json`. Read again after an interruption or delay. Missing instructions, silence and a saved report give no permission to send. Respect Stop, Pause, Look only and any held replies.
