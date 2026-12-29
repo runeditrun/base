@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, rename, rm, cp, symlink, readdir, realpath, chmod, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
@@ -873,6 +873,24 @@ test('portable CLI source inventory is deterministic and independent execution w
  const { cliVersion: _committed, ...committed } = JSON.parse(await readFile(join(base, 'default-seed/scripts/base-cli/inventory.json'), 'utf8')), { cliVersion: _exported, ...exported } = receipt;
  assert.deepEqual(committed, exported, "default-seed's CLI copy is current: regenerate it with node scripts/export-cli.mjs default-seed");
  await checkExportedReviewPages(p.root);
+ // A command copied from the portable server's ready note runs in the original
+ // shell. Parse its words there, without downloading a second launcher.
+ const caller = await realpath(p.root), checkout = join(caller, '--Team work'), cache = join(caller, "team's cache");
+ await mkdir(checkout);
+ const env = { ...p.env, RER_RESTART_FROM: caller, npm_config_cache: cache, npm_command: 'exec', npm_lifecycle_event: 'npx' };
+ for (const verb of ['dev', 'preview']) {
+  const note = execFileSync(process.execPath, ['--input-type=module', '-e', `
+   import { lifetimeNote } from '../scripts/base-cli/cli/local-run.mjs';
+   console.log(lifetimeNote({ quietSeconds: null }, process.argv[1]));
+  `, verb], { cwd: checkout, encoding: 'utf8', env });
+  const command = note.match(/npx .+? --cwd (?:'[^']*'|[^\s'])+/)?.[0];
+  assert.ok(command);
+  const words = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${command}`], { cwd: caller, encoding: 'utf8', env }).trimEnd().split('\n');
+  assert.equal(resolve(caller, words[words.indexOf('--cache') + 1]), cache);
+  assert.equal(words.at(-3), verb);
+  assert.ok(!words.at(-1).startsWith('--'));
+  assert.equal(resolve(caller, words.at(-1)), checkout);
+ }
  for (const mode of ['preview', 'demo']) {
   await checkNativeOpen(t, join(p.root, 'scripts/base-cli'), join(p.root, mode), mode === 'demo');
  }
