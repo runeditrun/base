@@ -28,7 +28,8 @@ export async function proveHeldPayload() {
       assert.equal(now.state, state)
       assert.ok(!JSON.stringify(saved).includes(ada) && saved.args === undefined, state)
       assert.ok(saved.tool && saved.digest && saved.summary_sha256 && saved.principal.agent.id && saved.approvers.length)
-      assert.ok(saved.summary.items.length && saved.summary.withheld.length)
+      assert.equal(saved.summary.target.id, saved.key)
+      assert.ok(!('items' in saved.summary) && saved.summary.withheld.includes('items') && saved.summary.withheld.includes('target.email'))
     }
     assert.equal((await r.adopt(policy)).status, 200)
 
@@ -38,8 +39,8 @@ export async function proveHeldPayload() {
     await closed(ran, 'executed')
     assert.equal(JSON.parse((await row(ran)).approvals).length, 1)
     const page = await (await r.fetch('/agents/approvals/' + ran, { headers: { cookie: r.c.person.cookie } })).text()
-    assert.match(page, /not kept once a request is closed: [^<]*each detail that was long or held an email address/)
-    assert.match(page, /does not know where the result can be read/)
+    assert.ok(page.includes('data-approval-withheld') && !page.includes(ada))
+    assert.ok(page.includes('data-approval-result="unknown"'))
     const first = (await send('ran')).result
     assert.equal(answer(first).lines, 3)
     assert.deepEqual((await send('ran')).result.structuredContent, first.structuredContent)
@@ -93,18 +94,39 @@ export async function proveHeldPayload() {
     assert.equal((await r.adopt(policy)).status, 200)
 
     // A call that expires undecided lets go of its file too.
-    const late = await hold('late'), link = '/agents/approvals/' + late
+    const desk = async () => ({ token: await r.token({ act: { sub: 'desk', name: 'Imports' } }) })
+    const late = await hold('late', file, await desk()), link = '/agents/approvals/' + late
+    await r.setNow(r.c.now + 1000)
+    const idle = await hold('idle', file, await desk())
     // Signed out, the link says what it is for and leads back to the request.
     const signedOut = await (await r.fetch(link)).text()
     assert.match(signedOut, /sent for approval/)
     assert.ok(signedOut.includes(`/signin?returnTo=${encodeURIComponent(link)}"`))
     await r.setNow(Date.parse((await row(late)).saved.expires_at))
     assert.equal((await r.adopt(policy)).status, 200)
-    const lapsed = answer((await send('late')).result)
+    const poll = async () => answer((await send('late', file, await desk())).result)
+    const lapsed = await poll()
     assert.equal(lapsed.code, 'approval_expired')
     assert.match(lapsed.message, /lapsed.*Nothing ran/)
     assert.ok(lapsed.url.endsWith(link) && lapsed.next.includes('new idempotency_key'))
-    await closed(late, 'pending')
+    await closed(late, 'expired')
+    assert.deepEqual(await poll(), lapsed)
+    // Stop meets a polled expiry, a second deadline exactly, and one request still waiting.
+    const live = await hold('live', file, await desk())
+    await r.setNow(Date.parse((await row(idle)).saved.expires_at))
+    const stop = () => r.person('/agents/api/agents/desk/revoke', {})
+    assert.deepEqual((await stop()).body, { revoked: true, closed: 1 })
+    assert.deepEqual((await stop()).body, { revoked: true })
+    for (const id of [late, idle]) {
+      await closed(id, 'expired')
+      const { revision, summary_sha256, decision_id } = (await row(id)).saved
+      const claim = await r.db.prepare("SELECT state,json_extract(outcome,'$.code') AS code FROM agent_door_calls WHERE decision_id=?").bind(decision_id).first()
+      assert.deepEqual(claim, { state: 'refused', code: 'approval_expired' })
+      const reply = await r.person('/agents/api/approvals/' + id + '/approve', { revision, summary_sha256 })
+      assert.deepEqual([reply.status, reply.body.code], [409, 'approval_expired'])
+    }
+    await closed(live, 'refused')
+    assert.equal(JSON.parse((await row(live)).result).code, 'agent_revoked')
     const anew = await hold('late-again')
     assert.equal((await row(anew)).state, 'pending', 'a new key asks anew')
     await decide(anew, 'reject')

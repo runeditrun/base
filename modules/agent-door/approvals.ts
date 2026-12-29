@@ -14,9 +14,9 @@ import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import type { Confirmation } from './approval-offer.ts'
 import { decidedEvent, executeApproval } from './approval-execution.ts'
-import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
+import { dropFinishedPayloads, keptSummary, payloadDropped } from './held-payload.ts'
 import { quietSince, settled, settleListed } from './interrupted.ts'
-import { agentStopped, closeDead, closeLapsed, closeReplaced, endStopped } from './lapsed-requests.ts'
+import { agentStopped, closeDead, closeLapsed, closeReplaced, closeStopped } from './lapsed-requests.ts'
 import { canonical } from './policy/document.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { addressees } from './page-words.ts'
@@ -88,13 +88,24 @@ export function unconfirmed(rt: Runtime, row: ApprovalRecord, saved: SavedApprov
   return { ...(saved.nativeCommitted ? { saved: true } : {}), ...(since ? { since } : {}),
     ...(last?.run && saved.withdrawn !== 'subject_erased' && rt.tools.find(tool => tool.name === saved.tool)?.reconcile ? { checks: true } : {}) }
 }
+/** Expiry and a concurrent answer compete for the same pending row. Report the winner. */
+async function expireRequest(rt: Runtime, id: string) {
+  await dropFinishedPayloads(rt, id)
+  return (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!
+}
 export async function approvalReplay(rt: Runtime, result: CallResult): Promise<CallResult> {
   if (!result.approval) return result
   const found = await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(result.approval.id).first<ApprovalRecord>()
   if (!found) return { ...result, outcome: 'refused', code: 'approval_expired' }
-  const row = await settled(rt, found), saved: SavedApproval = JSON.parse(row.saved)
+  let row = await settled(rt, found), saved: SavedApproval = JSON.parse(row.saved)
+  const elapsed = rt.now() >= Date.parse(saved.expires_at)
+  if (row.state === 'pending' && !row.result && elapsed && !unbound(saved) || row.state === 'expired' && saved.args) {
+    row = await expireRequest(rt, row.id)
+    saved = JSON.parse(row.saved)
+  }
   if (row.result) {
     const completed: CallResult = JSON.parse(row.result)
+    if (row.state === 'expired' && completed.code === 'approval_expired') return { ...completed, ...outOfTime(rt, saved, result.approval.url) }
     if (completed.execution_id) await recoverAudit(rt, completed.execution_id, completed)
     return completed.code === 'approval_uncertain' ? { ...completed, fields: { ...completed.fields, ...unconfirmed(rt, row, saved) } } : completed
   }
@@ -105,8 +116,7 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
   if (row.state === 'pending' && unbound(saved)) return { ...result, outcome: 'refused', code: 'approval_unbound' }
   if (row.state === 'rejected') return { ...result, outcome: 'refused', code: 'approval_rejected',
     ...(saved.declined?.reason ? { fields: { reason: saved.declined.reason } } : {}) }
-  if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
-    await dropFinishedPayloads(rt)
+  if (row.state === 'expired' || elapsed) {
     return { ...result, outcome: 'refused', code: 'approval_expired', ...outOfTime(rt, saved, result.approval.url) }
   }
   const lapsed = await closeLapsed(rt, row)
@@ -147,8 +157,10 @@ export function approvalView(rt: Runtime, row: ApprovalRecord) {
   // A tool said that it may have been sent, and an older door closed the request as refused.
   const unclear = row.state === 'refused' && result?.fields?.uncertain === true
   const state = unclear ? 'uncertain' : approvalState(row.state, saved.expires_at, rt.now(), lastYes(row)), late = row.state === 'refused' && row.approvals !== '[]' && (tooLateSince(result?.fields) ?? (result?.code === 'approval_expired' ? saved.expires_at : undefined))
+  // Older records and expired requests awaiting cleanup can still contain the full preview.
+  const summary = !legacy && state === 'pending' ? saved.summary : keptSummary(saved.summary)
   return { id: row.id, decision_id: saved.decision_id, revision: saved.revision, state: legacy ? 'refused' : state,
-    code: legacy ? 'approval_unbound' : result?.code ?? null, summary: saved.summary, summary_sha256: saved.summary_sha256,
+    code: legacy ? 'approval_unbound' : result?.code ?? null, summary, summary_sha256: saved.summary_sha256,
     tool: saved.tool, classes: saved.classes, approvers: saved.approvers, approvals: JSON.parse(row.approvals), expires_at: saved.expires_at,
     ...(row.state === 'executed' && result?.did ? { did: result.did } : {}),
     ...(row.state === 'executed' && result?.planned ? { planned: { at: result.planned.at, ...(result.planned.stop && opens(rt, result.planned.stop) ? { stop: result.planned.stop } : {}) } } : {}),
@@ -220,8 +232,8 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   // This answer was given to a page from before the interruption. The person reads first that nothing ran.
   if (known !== 'pending' && row.state === 'pending' && request.method !== 'GET') return waitsAgain(rt, row)
   // An older door stopped agents and left their requests waiting. Nobody is asked for a yes that can carry nothing out.
-  if (row.state === 'pending' && saved.principal && await agentStopped(rt, saved.principal.agent.id) && (await endStopped(rt, saved.principal.agent.id).run()).meta.changes) {
-    await dropFinishedPayloads(rt)
+  if (row.state === 'pending' && saved.principal && await agentStopped(rt, saved.principal.agent.id)) {
+    if (await closeStopped(rt, saved.principal.agent.id)) await dropFinishedPayloads(rt)
     row = (await load())!
     saved = JSON.parse(row.saved)
   }
@@ -252,9 +264,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if (body.summary_sha256 !== saved.summary_sha256) return error('approval_summary_mismatch', 409)
   if (body.revision !== saved.revision) return error('revision_conflict', 409, { current_revision: saved.revision })
   if (row.state === 'expired' || row.state === 'pending' && (rt.now() >= Date.parse(saved.expires_at) || !saved.args)) {
-    await rt.options.db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(id).run()
-    await dropFinishedPayloads(rt)
-    return error('approval_expired', 409)
+    // A Stop records expiry in its own transaction. Its bounded cleanup may not have reached this payload.
+    if (row.state === 'pending' || saved.args) row = await expireRequest(rt, id)
+    return row.state === 'expired' ? error('approval_expired', 409) : json({ approval: approvalView(rt, row) })
   }
   const approvals: ApprovalMark[] = JSON.parse(row.approvals)
   const refs = await matchingRefs(rt, person, saved.principal.person.id, saved.approvers)
@@ -287,7 +299,7 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if (final.state === 'pending' && final.code && !final.returned) return error(final.code, 409, { approval: approvalView(rt, current) })
   if (final.overtaken && current.state === 'pending') return waitsAgain(rt, current)
   if (final.returned) return error(final.code!, 409, { message: final.returned.message, again_from: final.returned.again_from, approval: approvalView(rt, current) })
-  // The closed record keeps nobody's address, so only this answer can tell the person whom it was for.
+  // The closing answer can name the recipients from the waiting preview.
   const to = current.state === 'executed' && saved.classes.some(item => item.class === 'external') ? addressees(saved.summary) : []
   return json({ approval: { ...approvalView(rt, current), ...(to.length ? { to } : {}) } })
 }
@@ -305,8 +317,8 @@ export async function answerApproval(rt: Runtime, row: ApprovalRecord, saved: Sa
   const stored = await retire(rt.options.db, approvals), closed = nextState === 'rejected' ? await declined(rt, saved, person, reason) : { sql: 'saved', values: [] }
   const guard = confirmed?.guard
   const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${closed.sql},version=version+1
-    WHERE id=? AND version=? AND state='pending' AND saved=? AND (${guard?.sql ?? '1'})`)
-    .bind(nextState, stored.value, ...closed.values, id, row.version, row.saved, ...guard?.bindings ?? []).run()
+    WHERE id=? AND version=? AND state='pending' AND saved=? AND json_extract(saved,'$.expires_at')>? AND (${guard?.sql ?? '1'})`)
+    .bind(nextState, stored.value, ...closed.values, id, row.version, row.saved, new Date(rt.now()).toISOString(), ...guard?.bindings ?? []).run()
   if (!changed.meta.changes) return null
   const final: Awaited<ReturnType<typeof executeApproval>> = complete ? await executeApproval(rt, id, row.version + 1, saved, approvals, before, said!, closing, confirmed) : { state: nextState }
   const current = (await rt.options.db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(id).first<ApprovalRecord>())!

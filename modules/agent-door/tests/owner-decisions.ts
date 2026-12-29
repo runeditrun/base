@@ -38,7 +38,20 @@ export async function checkOwnerDecisions() {
   const named = (await r.tool('replies.legacy', { chat: chat(6), customer: 'Ada\nExample Ltd', body: 'Short reply', idempotency_key: 'named' })).result._meta['com.runeditrun/approval'].id
   const twoLines = await card(named)
   assert.ok(twoLines.startsWith('<p class="target">Ada\nExample Ltd</p>') && twoLines.includes('<li>Short reply</li>') && twoLines.includes(`ID ${chat(6)}`) && !twoLines.includes('data-approval-words'), twoLines)
-  assert.equal((await decide(named, 'reject')).body.approval.state, 'rejected')
+  const declined = (await decide(named, 'reject')).body.approval
+  assert.equal(declined.state, 'rejected')
+  const stored = () => r.db.prepare('SELECT saved FROM agent_door_approvals WHERE id=?').bind(named).first<string>('saved')
+  const closed = JSON.parse((await stored())!)
+  assert.deepEqual(closed.summary, declined.summary)
+  assert.ok(!('items' in closed.summary) && closed.summary.withheld.includes('items'))
+
+  // Earlier doors kept short names and messages among the items, even after dropping target.name.
+  const prior = { target: { id: chat(6) }, items: ['Widget chat: Ada Example Ltd', 'Short reply'], withheld: ['target.name', 'items'] }
+  await r.db.prepare("UPDATE agent_door_approvals SET saved=json_set(saved,'$.summary',json(?)) WHERE id=?").bind(JSON.stringify(prior), named).run()
+  const earlierRow = await stored()
+  assert.deepEqual((await view(named)).summary, declined.summary)
+  assert.doesNotMatch(await page('/agents/approvals/' + named), /Ada Example Ltd|Short reply/)
+  assert.equal(await stored(), earlierRow, 'reading an old request leaves its record intact')
 
   // What a tool lists is shown as it is written, also where a number in brackets looks like the start of an id.
   const numbered = await ask(5, 'Your order (20261224-07) is ready.', 'numbered', {}, 'replies.legacy')
@@ -166,7 +179,8 @@ export async function checkOwnerDecisions() {
   assert.equal((await decide(old, 'reject')).body.approval.declined.reason, undefined, 'today\'s form still declines')
   await r.db.batch(heldCallErasure(r.db, ['ada.private@example.com'], r.c.now))
   for (const table of ['approvals', 'calls', 'audit', 'events']) assert.ok(!JSON.stringify((await r.db.prepare(`SELECT * FROM agent_door_${table}`).all()).results).includes('ada.private'), table)
-  // A label of an answered request can name somebody whom its record no longer identifies. A request that still waits stays readable.
+  // Erasure still clears old labels on disk. A request that still waits stays readable.
+  assert.ok(!('items' in JSON.parse((await stored())!).summary))
   const { summary, state } = await view(first)
   assert.deepEqual([state, summary.target.id, 'items' in summary, summary.withheld.filter((part: string) => part === 'items').length], ['executed', chat(1), false, 1])
   assert.match(JSON.stringify((await view(later)).summary), /Ada Example/)

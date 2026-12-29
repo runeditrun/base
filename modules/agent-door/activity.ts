@@ -7,7 +7,7 @@ import type { Runtime } from './types.ts'
 /** The newest calls the page looks through, so that one page view never scans the whole audit. */
 const recent = 'SELECT * FROM agent_door_audit ORDER BY sequence DESC LIMIT 2000'
 // A read nobody was asked about. One that waited for a person is work.
-const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(a.row,'$.tool') IN (SELECT value FROM json_each(?1)))
+const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(a.row,'$.tool') IN (SELECT value FROM json_each(?)))
   AND json_extract(a.row,'$.approval') IS NULL`
 
 export interface Work {
@@ -33,11 +33,12 @@ export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
   return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row)
 }
 
-// What the page tells about a call. The audit keeps no names. They come from the records that erasure clears, and go with them.
+// Only a waiting request supplies its target name, even before cleanup or on a store from an earlier door.
 const told = `a.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.approvals,'$[#-1].at') AS yes,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,
         json_type(p.result,'$.fields.uncertain')='true' AS uncertain,json_type(p.result,'$.fields.started')<>'false' AS started,
         json_extract(p.result,'$.execution_id') IS NULL AS unran,coalesce(json_extract(p.saved,'$.declined.at'),json_extract(p.approvals,'$[#-1].at')) AS answered,
-        coalesce(json_extract(v.saved,'$.summary.target.name'),json_extract(p.saved,'$.summary.target.name'),
+        coalesce(json_extract(v.saved,'$.summary.target.name'),
+          CASE WHEN p.state='pending' AND json_extract(p.saved,'$.expires_at')>? THEN json_extract(p.saved,'$.summary.target.name') END,
           json_extract(p.result,'$.resources[0].name'),json_extract(c.outcome,'$.resources[0].name')) AS item,${lastingKind('a')}`
 const records = `LEFT JOIN agent_door_approvals p ON p.id=json_extract(a.row,'$.approval.id')
         LEFT JOIN agent_door_reviews v ON v.id=json_extract(a.row,'$.review.id')
@@ -50,7 +51,7 @@ export async function recentActivity(rt: Runtime): Promise<{ work: Array<Work & 
   const [work, read] = await Promise.all([
     db.prepare(`SELECT ${told}
       FROM (${recent}) a ${records}
-      WHERE NOT (${reading}) AND NOT ${ranApart} ORDER BY a.sequence DESC LIMIT 20`).bind(reads).all<Work & Asked>(),
+      WHERE NOT (${reading}) AND NOT ${ranApart} ORDER BY a.sequence DESC LIMIT 20`).bind(new Date(rt.now()).toISOString(), reads).all<Work & Asked>(),
     // SQLite takes the other columns from the row that holds max(sequence).
     db.prepare(`SELECT a.row,count(*) AS count,max(a.sequence) AS latest FROM (${recent}) a WHERE ${reading}
       GROUP BY a.agent,json_extract(a.row,'$.tool'),json_extract(a.row,'$.code'),json_extract(a.row,'$.outcome') ORDER BY latest DESC LIMIT 20`).bind(reads).all<Reading>(),
@@ -62,5 +63,5 @@ export async function recentActivity(rt: Runtime): Promise<{ work: Array<Work & 
 export async function everyCall(rt: Runtime, before: number, limit: number): Promise<Array<Work & Asked & { sequence: number }>> {
   return (await rt.options.db.prepare(`SELECT a.sequence,${told}
     FROM (SELECT * FROM agent_door_audit WHERE sequence<? ORDER BY sequence DESC LIMIT ?) a ${records} ORDER BY a.sequence DESC`)
-    .bind(before, limit).all<Work & Asked & { sequence: number }>()).results
+    .bind(new Date(rt.now()).toISOString(), before, limit).all<Work & Asked & { sequence: number }>()).results
 }

@@ -6,6 +6,41 @@ Keep the edition's existing interface and authorization decisions authoritative.
 
 A review-disposition call that completes must retain its linked review; a native refusal must audit `refused` with the returned code, open no review, and preserve any bracketing native witness.
 
+## Before changing how requests close
+
+Look for decisions that read approval previews, including SQL over `saved.summary`,
+and for code that reads review labels. On older copies, also check for uses of
+`saved.args` after a request closes. For example, a worker might still need a
+message ID to stop delivery, or a resource ID to check access to a decision.
+Store the required reference separately and recheck authority before use.
+
+**Preserve refusals first.** If a person's
+No prevents a later action, store that decision in the owning tool, scoped to
+what the person declined. Cover existing and new refusals before switching the
+door or running cleanup. If a prior decision is uncertain, keep the automatic
+action off. For a message, test the same draft and revision, the same words on another draft
+and an unrelated control across restart, erasure and restore.
+
+From the 0.2.287 door, take `activity.ts`, `approvals.ts`, `held-payload.ts`,
+`lapsed-requests.ts`, `page-words.ts` and `person-doors.ts` together. Preserve
+local adaptations, update copy records and source locks, then check the native
+decision and scheduled cleanup paths. No Base schema migration is needed.
+For [key replacement](#let-the-owners-own-agent-in), take the five companion
+files from the same revision. A package update alone leaves copied code unchanged.
+
+Use the recorded destination for `refresh-base --copy`. A directory record
+moves as a unit. Compare each affected adaptation with its upstream changes,
+merge them into the local version and acknowledge the reviewed bytes with
+`adapt-base`. Preserve the other adaptations and check `verify-base` before
+shipping. An older or partial door may need additional dependencies.
+
+The waiting preview still shows the person what they are deciding. Once the
+request stops waiting, its view omits free text, including short `summary.items`.
+The original `summary_sha256` still identifies the decision preview. New read
+reviews also omit free-text items. Use non-personal record IDs and opaque,
+stable replay keys. A result, decline reason, link, earlier record or backup can
+still identify a person. Reading an old summary leaves its stored labels intact.
+
 ## Approval and review queues
 
 Refresh `queue.ts`, `approvals.ts`, `reviews.ts`, `pages.ts` and `page-words.ts` together in a
@@ -1582,7 +1617,8 @@ rows and remove completed read bindings after their deadline. Retain executing
 rows until reconciled. The door drops a held call's arguments and personal
 summary fields itself once the call can no longer run. Call `expireReplayCalls`
 from scheduled maintenance so an undecided call on an idle installation lets go
-of them too; it also clears rows an older door left. No migration is needed.
+of them too. Each pass drops at most 100 eligible request payloads. Size the
+schedule for the backlog and try an idle expiry through restart.
 Preserve replay claims and the existing 30-day window for completed calls. Keep denials through token expiry, including across
 restore. Include the subject ID and saved JSON in the native erasure map.
 The existing approval tombstone replaces that JSON, marks and result together.
@@ -1597,9 +1633,8 @@ carries other people is closed for all of them. A call running at that moment
 does not go back to waiting and commits nothing more through `approvalBatch`,
 but its answer can still name the person: run the erase again if one was.
 A review that names the person loses its summary and its undo and can still be
-marked. A closed record holds no address, while a short label it keeps
-(`summary.items`) can name somebody, so an erasure removes the labels of every
-closed record. A waiting call that names the person by their name alone is not
+marked. Older doors could keep short labels after dropping the address.
+Erasure still removes those labels across closed records. A waiting call that names the person by their name alone is not
 found by an address: add the name to `values`, or run the erase again once it is closed.
 
 Apply the native erasure fence inside the primary write as well.
@@ -3800,15 +3835,26 @@ error. The reference app has it on. Without the option the door writes no checkp
 
 ## Let the owner's own agent in
 
-If you have the 0.2.287 own-key files, refresh only `own-key-connection.ts` to turn off terminal echo
-before the Claude Code prompt appears. For an older setup that puts the key in the command, take
-`own-key-connection.ts`, `own-keys.ts` and `own-keys-page.ts` together. Update the copy record and any
-source lock. The prompt change needs no migration and keeps the same response fields.
+For key replacement on the 0.2.287 door, including copies with the updated hidden prompt,
+take `own-key-connection.ts`, `own-keys.ts`, `own-key-script.ts`, `own-keys-page.ts` and
+`owner-record.ts` together. For the full update also follow
+[the request history steps](#before-changing-how-requests-close).
+No migration is needed. Reconcile local changes, record the exact Base revision, update
+the source lock and ship the updated copy before advertising replacement. On earlier doors, another
+key makes a separate agent, leaves the old key working and carries over no agent-specific rule.
 
-On a custom page, show `connect.claude_code` unchanged. Have the owner run the whole block in an
-interactive Bash or zsh terminal with `stty`, then copy `key.token` separately at the hidden prompt.
-Keep the entire creation response private. The Codex settings in it still contain the key.
-[Setup and removal](README.md#agent-door).
+On a custom page, keep the entire creation response private. Show `connect.claude_code` unchanged.
+Its interactive Bash or zsh block uses `stty` to disable echo before the prompt. Offer `key.token`
+separately for that prompt. The Codex block contains the key. Keep both out of logs and history.
+See [setup, replacement and recovery](README.md#replace-a-key-for-the-same-agent).
+
+Label `connect.name` and any name derived from a key ID as **suggestions**. The door has no record of
+what Claude Code or Codex saved. Some entries use the bare seed, a custom name or an older suggestion.
+Show the non-secret key ID at handoff and on return. Help the owner privately match the app, maker,
+issue time, access and last action to their records of the client, profile, scope and actual name.
+Never request credentials, command history or a configuration dump. Never infer a link, prefill a
+removal target or change an entry. If a name is taken or a match is uncertain, leave that entry alone.
+Keep **Stop** available on the confirmed agent even when the local entry is unknown.
 
 An owner without a Business account makes a key on `/agents/keys`, gives it to an agent they run and stops it
 there. A seed takes it with one option on `createAgentDoor`:
@@ -3858,21 +3904,57 @@ Link to the page where the owner looks for it, for example in the settings, for 
 A seed that already issues its own keys can run both. A bearer that starts with `rerk_` is only ever looked up here;
 every other one still goes to the seed's `localCredentials`. Its old keys do not move.
 
-Each key is an agent of its own, `own:<id>`, acting for the owner who made it, with `source:'local'` and
-`clientId:'own-key:<id>'`. Its scopes are narrowed at every call to what `ownKeys` still offers and to the seed's
-`currentScopes`. It is admitted while it is not stopped, its end date is ahead and its maker is an active owner with
-the access they had when they made it. An owner who loses access and gets it back makes a new key. `GET /agents/api/keys`
-reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`. `POST /agents/api/agents/:id/revoke` stops one.
-That also closes every request the agent left waiting, for any agent: it ends `refused` with the code `agent_revoked`,
-its page says that the key or access was stopped, and it offers no answer. A request that an earlier door left waiting
-for a stopped agent closes the same way when it is next opened. Making a key writes an
+Use two distinct owner actions on `POST /agents/api/keys`. Both require the same session, origin and proof.
+Only the 201 response contains the new key. Keep that whole response out of logs.
+
+- `{name, access, days}` makes a new agent, even for a repeated name. Its id is `own:<first-key-id>`.
+  Access is `look`, `work` or `ask` as offered by the tool.
+- `{replace: keyId, days}` takes the exact active key id from the list. Only the original maker can do this.
+  It keeps the agent, sponsor, name and access choice. The server intersects the stored scopes with the
+  current offer and the old client's `currentScopes`. A new scope in the tool never widens a replacement.
+  The new key has its own id, `clientId` of `own-key:<key-id>`, and `connect.name`. Always use the returned
+  `key.agent` for rules and Stop. The policy document and pending decisions stay in place. A client-bound
+  continuation can still require its original client.
+
+Before enabling replacement, review how the tool checks scopes, schedules work and issues grants
+on the agent’s behalf. An agent can have several key rows. The first key ID in
+`own:<first-key-id>` stays fixed. For credential-specific checks, match the authenticated
+client's key ID to its grant, agent and sponsor. Never infer the current expiry or
+revocation from the first row for that agent. Test a shorter replacement term and
+make sure queued work still respects Stop and any narrower access.
+
+Choose 1–90 days from issuance for either action. A stale or ineligible replacement returns 409.
+The new grant, retirement of the predecessor and `agent-door.agent-key.replaced` history row commit together.
+The old key fails on the next call. After a lost reply or stale submission, hide stale controls and
+read `GET /agents/api/keys` again. If the original ID remains active, replacement can start there.
+Otherwise follow `replaces` (the exact previous key ID) to the active key of that agent. Replace that
+one if its secret was lost. A superseded key reports `stopped` with `replaced: true`. This history
+cannot prove that any setup ran. Last use is agent-wide to the minute. Last action is per key.
+
+Try an upgrade with two same-name agents in a fictional installation. In each client give the second
+agent the name suggested for the first. Replace the first, interrupt the reply and return. Check that
+its old key fails, its rule still applies, the other agent works and both clients retain their entries.
+
+Every call still narrows the local grant to the current offer and `currentScopes`. Stopped, expired,
+access-ended and no-longer-offered keys cannot be replaced. Loss and restoration of the maker’s access
+requires a new agent. The list reports `active`, `stopped`, `expired`, `access_ended` or `not_offered`.
+`POST /agents/api/agents/:id/revoke` stops the agent, including its current key.
+Stop counts only requests it closes while still waiting. Those end `refused` with `agent_revoked`.
+An unanswered request at or beyond its deadline ends `expired` with `approval_expired`, even
+without a poll. Repeat Stop, reopen the store and check both outcomes. A late answer to the
+expired request returns 409. A stopped key cannot poll. Check any work already in progress
+before acting again.
+
+Making a key writes an
 `agent-door.agent-key.made` audit row, and stopping it `agent-door.agent-key.stopped`. Stopping any other agent writes
 `agent-door.agent.stopped`, and the owner's Pause and Resume write `agent-door.agents.paused` and
 `agent-door.agents.resumed`, with an empty agent. Each names the owner who did it, carries no key, and is written once:
 a press that changes nothing leaves no row.
 
-Signing out does not end a key. Last use is kept to the minute. To take the feature back, remove the option: every key is refused at
-once, and an earlier door refuses them too. The rows can stay.
+Signing out does not end a key. Returning to a door with own keys but without replacement keeps
+current grants and revocations on the same store. Its list may show the same agent history for several
+keys. Stop any unwanted access before rollback. Removing `ownKeys` turns off admission while the option
+is absent. Keep the current store and never restore old grant rows to undo a replacement.
 
 ## Native subject erasure custody
 

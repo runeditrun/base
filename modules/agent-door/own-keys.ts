@@ -2,8 +2,10 @@ import { auditInsert, newAudit } from './audit.ts'
 import { lastingKind, type Work } from './activity.ts'
 import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
-import { OWN_KEY_TOKEN, ownKeyConnection } from './own-key-connection.ts'
+import { connectionSuffix, OWN_KEY_TOKEN, ownKeyConnection } from './own-key-connection.ts'
 import { businessRole } from './people.ts'
+import { narrowPrincipal } from './principal.ts'
+import { policyState } from './policy-store.ts'
 import { unproven } from './person-proof.ts'
 import type { AgentDoorOptions, Person, Principal, Runtime } from './types.ts'
 
@@ -33,16 +35,18 @@ export const OWN_KEYS_PAGE = '/agents/keys'
 export const OWN_KEYS_API = '/agents/api/keys'
 export const KEY_DAYS = [7, 30, 90] as const
 export const KEY_NAME_LENGTH = 60
-const OWN_WORDS_LENGTH = 300, MAX_DAYS = 90, DAY = 86400000, MADE = 'agent-door.agent-key.made'
+const OWN_WORDS_LENGTH = 300, MAX_DAYS = 90, DAY = 86400000
+const MADE = 'agent-door.agent-key.made', REPLACED = 'agent-door.agent-key.replaced'
 /** The owner's own rows about a key. They are no action of the agent that has it. */
 export const KEY_STOPPED = 'agent-door.agent-key.stopped'
-// Own keys share agent_door_installer_grants. Each is an agent of its own, `own:<id>`, where an installer's is `installer:<id>`;
-// `job` holds the choice and `kid` the maker's access version. A door that predates own keys finds no such kid and admits none.
+// An agent keeps the id of its first key. Each subsequent grant has its own id and names the exact
+// predecessor in request_jti. As before, job holds the choice and kid the maker's access version.
+const REPLACES = 'own:replace:'
 const OWN = "g.agent GLOB 'own:*'"
 export type KeyAccess = 'look' | 'work' | 'ask'
 export const accessWords: Record<KeyAccess, string> = { look: 'Look only', work: 'Look and work', ask: 'Look, work and ask' }
 export type KeyState = 'active' | 'stopped' | 'expired' | 'access_ended' | 'not_offered'
-interface KeyRow { id: string; kid: string; agent: string; agent_name: string; job: KeyAccess; scopes: string; sponsor: string; issued_at: number; expires_at: number; revoked_at: number | null; agent_revoked: number }
+interface KeyRow { id: string; request_jti: string; revoked_by: string | null; kid: string; agent: string; agent_name: string; job: KeyAccess; scopes: string; sponsor: string; issued_at: number; expires_at: number; revoked_at: number | null; agent_revoked: number }
 
 const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 const digest = async (token: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))
@@ -99,20 +103,22 @@ export function withOwnKeys(options: AgentDoorOptions): AgentDoorOptions {
   } }
 }
 
-/** Every key an owner made, live ones first, with when it was last used and what it did last. Never the key itself. */
+/** Capacity and last use belong to the agent. The last action belongs to the particular credential. */
 export async function ownKeys(rt: Runtime) {
   const now = rt.now()
   const { results } = await rt.options.db.prepare(`SELECT g.*,COALESCE(a.revoked,0) AS agent_revoked,CASE WHEN a.requests>0 THEN a.window*60000 END AS used,
       l.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.approvals,'$[#-1].at') AS yes,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,NULL AS item,${lastingKind('l')}
     FROM agent_door_installer_grants g LEFT JOIN agent_door_agents a ON a.id=g.agent
-      LEFT JOIN agent_door_audit l ON l.sequence=(SELECT sequence FROM agent_door_audit WHERE agent=g.agent AND json_extract(row,'$.tool') NOT IN (?,?) ORDER BY sequence DESC LIMIT 1)
+      LEFT JOIN agent_door_audit l ON l.sequence=(SELECT sequence FROM agent_door_audit WHERE agent=g.agent
+        AND json_extract(row,'$.client_id')='own-key:'||g.id AND json_extract(row,'$.tool') NOT IN (?,?) ORDER BY sequence DESC LIMIT 1)
       LEFT JOIN agent_door_approvals p ON p.id=json_extract(l.row,'$.approval.id')
     WHERE ${OWN} ORDER BY g.revoked_at IS NULL AND g.expires_at>? DESC,g.issued_at DESC,g.rowid DESC LIMIT 200`)
-    .bind(MADE, KEY_STOPPED, now).all<KeyRow & Omit<Work, 'row'> & { used: number | null; row: string | null }>()
+    .bind(MADE, REPLACED, now).all<KeyRow & Omit<Work, 'row'> & { used: number | null; row: string | null }>()
   const makers = new Map(await Promise.all([...new Set(results.map(row => row.sponsor))].map(async id => [id, await ownerAccess(rt.options, id)] as const)))
   const iso = (value: number | null) => value === null ? null : new Date(value).toISOString()
   return results.map(row => ({
     id: row.id, agent: row.agent, name: row.agent_name, access: row.job, scopes: JSON.parse(row.scopes) as string[],
+    replaces: row.request_jti.startsWith(REPLACES) ? row.request_jti.slice(REPLACES.length) : null, replaced: row.revoked_by === 'superseded',
     state: keyState(rt.options, row, makers.get(row.sponsor)!.version), made_by: { id: row.sponsor, name: makers.get(row.sponsor)!.person?.name ?? null },
     made_at: iso(row.issued_at)!, ends_at: iso(row.expires_at)!, stopped_at: iso(row.revoked_at), last_used_at: iso(row.used),
     last: row.row === null ? null : { row: row.row, state: row.state, expires: row.expires, yes: row.yes, code: row.code, did: row.did, item: row.item, surface: row.surface } satisfies Work,
@@ -122,34 +128,72 @@ export async function ownKeys(rt: Runtime) {
 /** Whether a key can be made in this session now. An app whose people adapter has no `provenNow` asks for no fresh proof. */
 export const confirmed = async (rt: Runtime, request: Request) => !rt.options.people.provenNow || await rt.options.people.provenNow(request) === true
 
+interface KeyChoice { name: string; access: KeyAccess; scopes: string[]; prior?: { id: string; agent: string } }
+const unavailable = () => error('key_unavailable', 409)
+
+/** The caller can name a key, never an agent or a rule. Resolve the grant under its original maker's current authority. */
+async function replacement(rt: Runtime, person: Person, version: string, id: string): Promise<KeyChoice | Response> {
+  const row = await rt.options.db.prepare(`SELECT g.*,COALESCE(a.revoked,0) AS agent_revoked FROM agent_door_installer_grants g
+    LEFT JOIN agent_door_agents a ON a.id=g.agent WHERE g.id=? AND g.sponsor=? AND ${OWN}`).bind(id, person.id).first<KeyRow>()
+  if (!row || keyState(rt.options, row, version) !== 'active' || (await policyState(rt)).revoked.agents.includes(row.agent)) return unavailable()
+  const { scopes } = await narrowPrincipal(rt, { person, source: 'local', agent: { id: row.agent, name: row.agent_name },
+    clientId: `own-key:${id}`, scopes: liveScopes(rt.options, row) })
+  return scopes.length ? { name: row.agent_name, access: row.job, scopes, prior: { id, agent: row.agent } } : unavailable()
+}
+
 async function makeOwnKey(rt: Runtime, request: Request, maker: Person): Promise<Response> {
-  let body: { name?: unknown; access?: unknown; days?: unknown }
+  let body: { name?: unknown; access?: unknown; days?: unknown; replace?: unknown }
   try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) }
   catch (cause) { return cause instanceof BodyTooLarge ? cause.response : error('invalid_arguments') }
-  if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['name', 'access', 'days'].includes(key))) return error('invalid_arguments')
-  const name = typeof body.name === 'string' ? body.name.trim() : '', { access, days } = body
-  if (!name || name.length > KEY_NAME_LENGTH || /\p{C}/u.test(name)) return error('invalid_arguments', 400, { field: 'name' })
-  if (access !== 'look' && access !== 'work' && access !== 'ask' || !offeredScopes(rt.options.ownKeys!, access).length) return error('invalid_arguments', 400, { field: 'access' })
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return error('invalid_arguments')
+  const fields = 'replace' in body ? ['replace', 'days'] : ['name', 'access', 'days']
+  if (Object.keys(body).some(key => !fields.includes(key))) return error('invalid_arguments')
+  const { days } = body
   if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > MAX_DAYS) return error('invalid_arguments', 400, { field: 'days' })
   const { person, version } = await ownerAccess(rt.options, maker.id)
   if (!person || version === null) return error('forbidden', 403)
-  const id = crypto.randomUUID(), agent = `own:${id}`, token = `rerk_${hex(crypto.getRandomValues(new Uint8Array(32)))}`
-  const scopes = offeredScopes(rt.options.ownKeys!, access), madeAt = Math.floor(rt.now()), endsAt = madeAt + days * DAY
+  if ('replace' in body) {
+    if (typeof body.replace !== 'string' || !body.replace) return error('invalid_arguments', 400, { field: 'replace' })
+    const choice = await replacement(rt, person, version, body.replace)
+    return choice instanceof Response ? choice : issue(rt, person, version, days, choice)
+  }
+  const name = typeof body.name === 'string' ? body.name.trim() : '', { access } = body
+  if (!name || name.length > KEY_NAME_LENGTH || /\p{C}/u.test(name)) return error('invalid_arguments', 400, { field: 'name' })
+  if (access !== 'look' && access !== 'work' && access !== 'ask' || !offeredScopes(rt.options.ownKeys!, access).length) return error('invalid_arguments', 400, { field: 'access' })
+  return issue(rt, person, version, days, { name, access, scopes: offeredScopes(rt.options.ownKeys!, access) })
+}
+
+async function issue(rt: Runtime, person: Person, version: string, days: number, { name, access, scopes, prior }: KeyChoice) {
+  const { db } = rt.options, id = crypto.randomUUID(), agent = prior?.agent ?? `own:${id}`
+  const token = `rerk_${hex(crypto.getRandomValues(new Uint8Array(32)))}`, hash = await digest(token)
   const principal: Principal = { person, source: 'local', agent: { id: agent, name }, scopes, clientId: `own-key:${id}` }
-  const row = newAudit(rt, principal, MADE, 'mcp', null)
+  const row = newAudit(rt, principal, prior ? REPLACED : MADE, 'mcp', null)
   row.resource = { kind: 'agent-key', id }
   row.classes = [{ class: 'access', facts: { measure: 1, direction: 'widens' } }]
   row.decision = 'owner'; row.outcome = 'done'
-  await rt.options.db.batch([
-    rt.options.db.prepare(`INSERT INTO agent_door_installer_grants(id,token_hash,request_jti,kid,agent,agent_name,job,scopes,sponsor,issued_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(id, await digest(token), agent, version, agent, name, access, JSON.stringify(scopes), person.id, madeAt, endsAt),
-    await auditInsert(rt, row),
+  // A simultaneous Stop, second replacement or stale page must never mint another key. Condition the whole
+  // batch on this exact predecessor still being live. Only the winning insert can retire it or leave history.
+  const inserted = { sql: 'EXISTS(SELECT 1 FROM agent_door_installer_grants WHERE id=? AND token_hash=?)', bindings: [id, hash] }
+  const record = await auditInsert(rt, row, undefined, inserted)
+  const madeAt = Math.floor(rt.now()), endsAt = madeAt + days * DAY
+  // Keep suggestions distinct from earlier keys in this installation. Client names are outside the door.
+  const source = prior ? ` AND EXISTS(SELECT 1 FROM agent_door_installer_grants g WHERE g.id=? AND g.agent=? AND g.sponsor=? AND g.kid=?
+    AND g.revoked_at IS NULL AND g.expires_at>? AND NOT EXISTS(SELECT 1 FROM agent_door_agents WHERE id=g.agent AND (revoked=1 OR sponsor<>g.sponsor)))` : ''
+  const [made] = await db.batch([
+    db.prepare(`INSERT INTO agent_door_installer_grants(id,token_hash,request_jti,kid,agent,agent_name,job,scopes,sponsor,issued_at,expires_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM agent_door_installer_grants g WHERE g.id GLOB ? AND ${OWN})${source}`)
+      .bind(id, hash, prior ? REPLACES + prior.id : agent, version, agent, name, access, JSON.stringify(scopes), person.id, madeAt, endsAt, connectionSuffix(id) + '*',
+        ...prior ? [prior.id, agent, person.id, version, madeAt] : []),
+    ...prior ? [db.prepare(`UPDATE agent_door_installer_grants SET revoked_at=?,revoked_by='superseded',revoked_person=? WHERE id=? AND ${inserted.sql}`)
+      .bind(madeAt, person.id, prior.id, ...inserted.bindings)] : [],
+    record,
   ])
+  if (!made!.meta.changes) return unavailable()
   return json({ key: { id, agent, name, access, scopes, ends_at: new Date(endsAt).toISOString(), token }, connect: ownKeyConnection(rt.options, { id, token }) }, 201)
 }
 
-/** GET lists the keys, POST {name, access, days} makes one. The caller already holds a person's session on this origin.
- * `POST /agents/api/agents/<agent>/revoke` stops one, as it does any agent. */
+/** POST {name, access, days} starts a new agent. POST {replace: keyId, days} renews the same agent.
+ * `POST /agents/api/agents/<agent>/revoke` stops the agent, including its current key. */
 export async function ownKeyDoor(rt: Runtime, request: Request, person: Person): Promise<Response> {
   if (rt.options.ownKeys === undefined) return error('not_found', 404)
   if (businessRole(rt.options.people, person) !== 'owner') return error('forbidden', 403)

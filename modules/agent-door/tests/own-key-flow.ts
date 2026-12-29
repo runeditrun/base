@@ -217,6 +217,12 @@ export async function ownKeyFlow(r: Door) {
   // A key ends with its maker's access, and access given back does not bring it back. Only an owner makes one.
   await r.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES('own-key-owner',?,'Second Owner','owner','active',1,1)").bind(OWNER_2).run()
   const cookie = await r.signIn(OWNER_2), second = await key('Theirs', 'look', 30, cookie)
+  const replace = (id: string, by?: string) => make({ replace: id, days: 7 }, by)
+  assert.equal((await replace(second.id)).status, 409)
+  assert.equal((await replace(unused.id)).status, 409)
+  const self = await r.post(keys, { replace: look.id, days: 7 }, { authorization: `Bearer ${look.token}`, cookie: r.c.person.cookie })
+  assert.equal(self.status, 403); await self.body?.cancel()
+  assert.equal((await make({ replace: second.id, access: 'work', days: 7 }, cookie)).status, 400)
   assert.equal((await list(second.token)).status, 200)
   await r.db.prepare("UPDATE oa_operators SET role='member' WHERE id='own-key-owner'").run()
   assert.equal((await list(second.token)).status, 401)
@@ -227,9 +233,51 @@ export async function ownKeyFlow(r: Door) {
   assert.equal((await list(second.token)).status, 401)
   assert.equal((await stateOf(second.id)).state, 'access_ended')
 
+  assert.equal((await replace(second.id, await r.signIn(OWNER_2))).status, 409)
+
+  // An ordinary rule follows the agent through one winning replacement, never a name.
+  const first = await key('Notes', 'work'), other = await key('Notes', 'work')
+  const policyPath = '/agents/api/policy', { document } = (await r.person(policyPath)).body
+  document.rules.push({ id: 'notes', class: 'standard', do: 'autonomous', agent: first.agent })
+  const savedPolicy = await r.fetch(policyPath, { method: 'PUT', headers: { cookie: r.c.person.cookie, origin: r.c.origin, 'content-type': 'application/json' }, body: JSON.stringify({ document }) })
+  assert.equal(savedPolicy.status, 200); await savedPolicy.body?.cancel()
+  const note = async (token: string, id: string) => (await r.tool('records.write', { id, value: 'note', idempotency_key: id }, { token }) as any).result
+  assert.equal((await note(first.token, 'before')).structuredContent.value, 'note')
+  const attempts = await Promise.all([replace(first.id), replace(first.id)])
+  assert.deepEqual(attempts.map(reply => reply.status).sort(), [201, 409])
+  const winning = attempts.find(reply => reply.status === 201)!.body, current = winning.key
+  assert.ok(current.agent === first.agent && current.agent !== other.agent && current.id !== first.id)
+  assert.ok(!winning.connect.claude_code.includes(current.token) && !JSON.stringify((await r.person(keys)).body).includes(current.token))
+  assert.equal((await stateOf(current.id)).replaces, first.id)
+  assert.equal((await stateOf(current.id)).last_action, null)
+  // On return the owner can distinguish two agents with the same name, even if neither client kept the suggested name.
+  const returnedPage = await read('/agents/keys')
+  const rowFor = (id: string) => returnedPage.split(`data-own-key="${id}"`)[1]!.split('</li>')[0]!
+  const successor = rowFor(current.id), independent = rowFor(other.id)
+  assert.ok(successor.includes(`>${current.id}<`) && successor.includes(`>${first.id}<`) && successor.includes(`>${winning.connect.name}<`))
+  assert.ok(independent.includes(`>${other.id}<`) && !independent.includes(first.id))
+  assert.ok(successor.includes(`/agents/api/agents/${encodeURIComponent(first.agent)}/revoke`) && !successor.includes(other.id))
+  assert.ok(!returnedPage.includes(current.token) && !returnedPage.includes(first.token) && !returnedPage.includes(other.token))
+  assert.equal((await list(first.token)).status, 401)
+  assert.equal((await note(current.token, 'after')).structuredContent.value, 'note')
+  assert.equal((await note(other.token, 'independent')).resultType, 'input_required')
+  assert.deepEqual((await r.person(policyPath)).body.document, document)
+  assert.equal((await stop(first.agent)).status, 200)
+  assert.equal((await list(current.token)).status, 401)
+  assert.equal((await replace(current.id)).status, 409)
+  // A restriction that existed at replacement cannot be lost when the seed later offers more.
+  await r.db.prepare("INSERT INTO test_grants VALUES(?,?)").bind(other.agent, JSON.stringify(['records:read'])).run()
+  const renewed = (await replace(other.id)).body.key
+  await r.db.prepare('DELETE FROM test_grants WHERE agent=?').bind(other.agent).run()
+  assert.equal((await r.tool('records.write', { id: 'own-5', value: 'no', idempotency_key: 'not-granted' }, { token: renewed.token }) as any).status, 403)
+  assert.equal((await list(renewed.token)).status, 200)
+
   // Every key ends on its own date. The owner's session ended before it, so they sign in again to look.
   await r.setNow(r.c.now + 7 * DAY)
   assert.equal((await list(look.token)).status, 401)
-  const again = await (await r.fetch(keys, { headers: { cookie: await r.signIn(r.c.person.email) } })).json() as any
+  const returned = await r.signIn(r.c.person.email)
+  assert.equal((await list(renewed.token)).status, 401)
+  assert.equal((await replace(renewed.id, returned)).status, 409)
+  const again = await (await r.fetch(keys, { headers: { cookie: returned } })).json() as any
   assert.equal(again.keys.find((item: any) => item.id === look.id).state, 'expired')
 }

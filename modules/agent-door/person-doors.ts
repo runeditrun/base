@@ -78,7 +78,7 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
     // Revoking again ends nothing, so archives made since stay good.
     const ends = rt.options.checkpoint && await rt.options.db.prepare(`SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=0${granted ? ' UNION ALL SELECT 1 FROM agent_door_installer_grants WHERE agent=?1 AND revoked_at IS NULL' : ''}`).bind(id).first()
     // One batch: an agent that holds a grant or an own key but never called gets a revoked row, so no mint can slip between.
-    const results = await rt.options.db.batch([
+    const results = await rt.options.db.batch<{ state: string }>([
       await stopRecord(rt, person, id, granted),
       rt.options.db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(id),
       ...(granted ? [
@@ -86,11 +86,11 @@ export async function personDoor(rt: Runtime, request: Request): Promise<Respons
         revokeInstallerGrants(rt, id, person),
       ] : []),
       ...(ends ? await rt.options.checkpoint!() : []),
-      rt.options.db.prepare("SELECT count(*) AS waiting FROM agent_door_approvals WHERE state='pending' AND json_extract(saved,'$.principal.agent.id')=?").bind(id),
-      endStopped(rt, id),
+      ...endStopped(rt, id),
     ])
     await dropFinishedPayloads(rt)
-    const closed = (results.at(-2)!.results[0] as { waiting: number }).waiting
+    // RETURNING sees the rows actually withdrawn, before the trigger closes the pending ones.
+    const closed = results.at(-1)!.results.filter(row => row.state === 'pending').length
     return results.some(result => result.meta.changes) ? json({ revoked: true, ...(closed ? { closed } : {}) }) : error('not_found', 404)
   }
   const approval = /^\/agents\/api\/approvals(?:\/([^/]+)(?:\/(approve|reject))?)?$/.exec(path)

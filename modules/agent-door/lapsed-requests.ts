@@ -1,7 +1,7 @@
 import type { approvalView, SavedApproval } from './approvals.ts'
 import { appendEvents } from './events.ts'
 import { classify, context, livePrincipal, summary } from './execution.ts'
-import { dropFinishedPayloads } from './held-payload.ts'
+import { dropFinishedPayloads, expireWaiting } from './held-payload.ts'
 import { preparedBy } from './people.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { savedPrincipal } from './principal.ts'
@@ -17,11 +17,25 @@ type Waiting = { id: string; saved: string; version: number }
 /** Whether the owner stopped this agent. Stopping an own key stops the one agent that has it. */
 export const agentStopped = async (rt: Runtime, agent: string) => !!await rt.options.db.prepare('SELECT 1 FROM agent_door_agents WHERE id=? AND revoked=1').bind(agent).first()
 
-/** Ends what a stopped agent still asks for, so that nobody is asked for a yes that can carry nothing out. The trigger
- * agent_door_approval_withdrawn closes a waiting request. One that is being carried out keeps its own outcome, and does not wait again. */
-export const endStopped = (rt: Runtime, agent: string) => rt.options.db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','agent_revoked')
-  WHERE state IN ('pending','executing') AND json_extract(saved,'$.principal.agent.id')=?1 AND json_extract(saved,'$.withdrawn') IS NULL
-    AND json_extract(saved,'$.nativeCommitted') IS NULL AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=1)`).bind(agent)
+/** One batch. An unanswered request at its deadline has already expired. Of the rest, the withdrawal trigger
+ * closes only waiting requests. A run in progress keeps its own outcome and cannot go back to waiting. */
+export function endStopped(rt: Runtime, agent: string) {
+  const { db } = rt.options
+  return [
+    ...expireWaiting(db, new Date(rt.now()).toISOString(), { stopped: agent }),
+    db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.withdrawn','agent_revoked')
+      WHERE state IN ('pending','executing') AND result IS NULL AND json_extract(saved,'$.principal.agent.id')=?1
+        AND json_extract(saved,'$.withdrawn') IS NULL AND json_extract(saved,'$.nativeCommitted') IS NULL
+        AND json_extract(saved,'$.tombstone') IS NULL AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=?1 AND revoked=1)
+      RETURNING state`).bind(agent),
+  ]
+}
+
+/** Repair requests left by an older door using the same transaction as Stop. */
+export async function closeStopped(rt: Runtime, agent: string) {
+  const results = await rt.options.db.batch(endStopped(rt, agent))
+  return results.some(result => result.meta.changes)
+}
 
 /** Whether a request needs an editor's yes and the last editor left. One who is invited can still answer it. */
 const editorsGone = async (rt: Runtime, approvers: readonly string[]) => approvers.includes('role:editor') && await rt.options.people.holds?.('editor') === false
@@ -66,8 +80,9 @@ export async function closeWaiting(rt: Runtime, row: Waiting, saved: SavedApprov
   const { db, origin } = rt.options
   // The trigger agent_door_approval_withdrawn ends the request and the saved call with this code and these fields.
   const fields = await retire(db, why.fields), classes = why.classes && await retire(db, why.classes)
-  const closed = await db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.result.fields',json(${fields.sql}),${classes ? `'$.classes_now',json(${classes.sql}),` : ''}'$.withdrawn',?) WHERE id=? AND version=? AND state='pending'`)
-    .bind(fields.value, ...(classes ? [classes.value] : []), why.code, row.id, row.version).run()
+  const closed = await db.prepare(`UPDATE agent_door_approvals SET saved=json_set(saved,'$.result.fields',json(${fields.sql}),${classes ? `'$.classes_now',json(${classes.sql}),` : ''}'$.withdrawn',?)
+    WHERE id=? AND version=? AND state='pending' AND json_extract(saved,'$.expires_at')>?`)
+    .bind(fields.value, ...(classes ? [classes.value] : []), why.code, row.id, row.version, new Date(rt.now()).toISOString()).run()
   const ended = await db.prepare("SELECT result FROM agent_door_approvals WHERE id=? AND version=? AND state='refused' AND json_extract(saved,'$.withdrawn')=?")
     .bind(row.id, row.version + 1, why.code).first<string>('result')
   if (!ended) return null
@@ -83,11 +98,12 @@ export async function closeWaiting(rt: Runtime, row: Waiting, saved: SavedApprov
  * item a later request has changed since, and those that only an editor could answer where none is left. Each closes with its reason. True when the list has to be read again. */
 export async function closeDead(rt: Runtime, items: readonly ReturnType<typeof approvalView>[]): Promise<boolean> {
   const { db } = rt.options, pending = items.filter(item => item.state === 'pending')
-  if (!pending.length) return false
+  const waiting = items.filter(item => item.state === 'pending' || item.state === 'expired' && !item.code)
+  if (!waiting.length) return false
   const { results: stopped } = await db.prepare(`SELECT DISTINCT g.id FROM agent_door_agents g JOIN agent_door_approvals p ON p.id IN (SELECT value FROM json_each(?))
-    AND g.id=json_extract(p.saved,'$.principal.agent.id') WHERE g.revoked=1`).bind(JSON.stringify(pending.map(item => item.id))).all<{ id: string }>()
+    AND g.id=json_extract(p.saved,'$.principal.agent.id') WHERE g.revoked=1 AND p.state='pending'`).bind(JSON.stringify(waiting.map(item => item.id))).all<{ id: string }>()
   let closed = 0
-  for (const { id } of stopped) closed += (await endStopped(rt, id).run()).meta.changes
+  for (const { id } of stopped) if (await closeStopped(rt, id)) closed++
   if (closed) await dropFinishedPayloads(rt)
   const passed = [...overtaken(items)].filter(([, later]) => later.state === 'executed').map(([id]) => id).slice(0, 20)
   const editors = pending.filter(item => item.approvers.includes('role:editor'))

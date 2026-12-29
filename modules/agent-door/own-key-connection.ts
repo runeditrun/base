@@ -2,8 +2,9 @@ import type { AgentDoorOptions } from './types.ts'
 
 export const OWN_KEY_TOKEN = /^rerk_[0-9a-f]{64}$/
 
-/** The same name identifies a key on the owner's list and in either client's settings. */
-export const connectionName = (seed: string, id: string) => `${seed}-${id.slice(0, 6)}`
+/** Suggested for both setup blocks. An older or renamed client entry can have any name. */
+export const connectionSuffix = (id: string) => id.slice(0, 6)
+export const connectionName = (seed: string, id: string) => `${seed}-${connectionSuffix(id)}`
 
 /** Disable echo before inviting a paste. A separate prompt followed by read -s alone can echo fast input.
  * Restore the terminal even on cancellation. Only the shell's printf sends the key to the client, on stdin. */
@@ -27,11 +28,11 @@ function claudeSetup(name: string, address: string) {
 )`
 }
 
-/** Each key gets its own connection name. The registry checks the seed id and the key id is a UUID. */
+/** The registry checks the seed id and the key id is a UUID. We cannot see the client's settings. */
 export function ownKeyConnection({ seed, origin }: Pick<AgentDoorOptions, 'seed' | 'origin'>, { id, token: key }: { id: string; token: string }) {
   const address = `${origin}/mcp`, name = connectionName(seed, id)
   return {
-    address,
+    name, address,
     claude_code: claudeSetup(name, address),
     codex: `[mcp_servers.${name}]\nurl = "${address}"\nhttp_headers = { Authorization = "Bearer ${key}" }`,
   }

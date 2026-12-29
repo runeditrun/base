@@ -73,7 +73,7 @@ jobs:
       options: --init
       volumes:
         - /usr/local/lib/android:/runner-preinstalled/android
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.group == 'tests' && 45 || 30 }}
     env:
       TZ: UTC
       RER_VERIFY_WORKERS: '1'

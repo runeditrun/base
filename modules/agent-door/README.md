@@ -16,13 +16,59 @@ A fresh or reset installation has no policy row before one of these operations.
 
 An approved local agent can use its granted tool scopes immediately. The default local policy requires owner approval for payments and personal provider steps. A company can configure approval, review or denial for its other tools through the local policy endpoint. A paired installation uses the Business’s signed policy and honors its revocation, pause and expiry.
 
-With `ownKeys`, the owner of a tool lets their own agent in without a Business. On `/agents/keys` they make a key with a name, "Look only" or "Look and work", and an end date at most 90 days ahead, and get the address, the key and the lines that add it to Claude Code and Codex. The key is shown once and kept as a digest. Its calls take the same path as any other agent's: policy, approvals, Pause and audit. It carries no owner's right, so it cannot approve a request or make another key. The owner sees when each key was last used and what it did last, and stops it at once. A key also ends when its maker's role or status changes. [How a seed takes it](ADOPTING.md#let-the-owners-own-agent-in).
+With `ownKeys`, the owner of a tool lets their own agent in without a Business. On `/agents/keys` they make a key with a name, "Look only" or "Look and work", and an end date at most 90 days ahead, and get the address, the key and the lines that add it to Claude Code and Codex. The key is shown once and kept as a digest. Its calls take the same path as any other agent's: policy, approvals, Pause and audit. It carries no owner's right, so it cannot approve a request or make another key. The owner sees when the agent was last active and what it did last with each key. A key also ends when its maker's role or status changes. [How a seed takes it](ADOPTING.md#let-the-owners-own-agent-in).
 
-For Claude Code, run the entire block in an interactive Bash or zsh terminal with `stty`. Wait for
-**Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Never paste it at
-the shell prompt. Press Ctrl+C to cancel. If you see the key as you paste, stop that key on the page.
+Run setup in private. Keep the one-time response, clipboard, settings, shell history and backups out of
+chats, screenshots and shared files. In a separate private note, record the **key ID**, app address,
+client, profile or project, scope and actual server name. Leave out the key and headers.
 
-The shell pipes the HTTP settings to `claude mcp add-json` on standard input. Update Claude Code if `claude mcp add-json --help` does not offer `-` for stdin. The connection is available across projects on later starts. Claude Code stores the bearer in plain text in its user configuration and may retain backups. Keep those and your clipboard private. To retire a key, stop it on the page, then remove the named connection with `claude mcp remove --scope user NAME`.
+- **Claude Code** — Use the whole block in interactive Bash or zsh with `stty`. Wait for the hidden
+  **Paste key (hidden)** prompt before copying **Key**. Paste it only there and press Enter.
+  Press Ctrl+C to cancel. If the key shows as you paste, stop it in the app.
+  Never run a command containing the key.
+  The block disables echo before the prompt and passes the settings to `claude mcp add-json` on
+  standard input. Update Claude Code if `claude mcp add-json --help` lacks `-` for stdin.
+  This user entry works across projects. Claude Code stores the key in plain text and can keep backups.
+- **Codex** — The block contains the key. Add it privately to `~/.codex/config.toml` and restart Codex.
+  Check the new entry in the profile you use.
+
+## Replace a key for the same agent
+
+Open **Agents → Your own agent → Keys** before expiry. Match two things separately.
+
+1. **The key in this app.** Check the ID against your notes. For older setups, check who made the
+   key, when, its access and the last action with that key. Several agents can have the same label.
+   If you cannot tell which agent it is, leave it alone until you can confirm it.
+2. **The saved entry in each client.** Check the profile, project or scope you used. Compare only
+   non-secret names and the app address with your setup record. An older entry might be just the
+   seed name, a custom name or a previous suggestion. Even the same address and suggested name can
+   belong to another key. Never print a key, headers, a settings file or history to compare them.
+
+Choose **Replace key** on the confirmed row, select the new term and press **Replace key now**.
+The old key stops immediately everywhere. The agent keeps its rules, limits and pending requests.
+Save the new key while it is visible. Check the suggested name is unused before adding the new setup
+in each client. Leave existing entries intact if a name is taken. Check the new connection before
+switching any jobs that use the old name.
+
+**To end access**, choose **Stop** on the confirmed agent in Keys, even if you cannot find the
+local entry. This also closes the agent’s waiting requests. Use it only to end that agent’s access,
+since it stops the current key too. Signing out or removing a client entry leaves a live key usable.
+A stopped or expired key cannot be replaced.
+
+**Local cleanup is optional.** Leave uncertain entries alone. Once the old key has ended, remove
+only a confirmed old entry by its actual name in its original scope. For a Claude Code user entry,
+substitute that name for `NAME` in `claude mcp remove --scope user NAME`. In Codex remove only
+the confirmed old `[mcp_servers.NAME]` section from the correct private file and restart. Check
+each client separately, including any older profiles. This app never edits them.
+
+**If interrupted**, reload Keys. If the original ID is still active, replace it there. If it ended,
+follow **Replaces key ID** to the active key, checking **Ended keys** for intervening replacements.
+If the new key was lost, replace that active key again. A replacement may never have been installed.
+The history shows what happened here and cannot tell you which names a client saved.
+
+**Make a key for a new agent** always creates a separate agent, even with the same name. On tools
+without **Replace key**, making another key leaves the old agent active and does not transfer its
+rules. Stop unwanted access in the app and check the new agent’s rules before letting it work.
 
 ## Routes
 
@@ -37,9 +83,9 @@ The shell pipes the HTTP settings to `claude mcp add-json` on standard input. Up
 | `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
 | `GET /agents/activity[?before=:sequence]` | Owner or editor: every call, the newest first, the agents' own reading included. |
-| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner, and `person_proof_required` to make one from a session that [only reads](ADOPTING.md#let-the-owner-answer-without-mail). |
+| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`, an owner lists keys, starts a new agent with `{name, access, days}` or replaces their own active key with `{replace: keyId, days}`. Choose 1–90 days. The 201 answer alone contains the key. 404 without `ownKeys`, 403 for a non-owner or missing proof, 409 for an unavailable replacement. [Adoption and access choices](ADOPTING.md#let-the-owners-own-agent-in). |
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
-| `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. What it left waiting closes with `agent_revoked`, and the history names who stopped it. |
+| `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. Stop counts only requests it closes with `agent_revoked`. Unanswered requests already at their deadline keep `approval_expired`. The history names who stopped the agent. |
 | `GET` / `PUT /agents/api/policy` | Standalone owner policy read and complete-document confirmation; PUT body `{"document":{...}}`. The Agents page keeps its form while the saved document holds one plain answer for each kind of action. It starts from the answers in force, so a save, the first one too, changes only what the owner changed. A kind of action that no rule names stays unnamed: the first of each kind of customer send still waits, and so does what the app's [own rule](ADOPTING.md#declare-a-native-company-policy-decision) holds. Any other document is edited as JSON. Paired policy is managed by Business. |
 | `GET /agents/api/policy/head` | Paired installation owner only. Compare the committed signed policy and exclusions using [head fingerprints](ADOPTING.md#confirming-a-business-withdrawal). |
 | `POST /agents/api/pause` | Owner local Pause; body `{"paused":true}` or `false`. Each change is a row in the history. |
@@ -376,16 +422,19 @@ SHA-256 identify exactly what the person decides. Missing or stale hashes get
 An approved call passes through `executing` to `executed`, `refused` (with its
 code) or `uncertain`. Completion has its own audit row linked by `decision_id`. Approved runs expose `ctx.approvers`.
 
-A waiting call keeps its arguments, because it runs from them. Once it has run,
-been refused, been rejected or expired, the record drops them. It keeps the
-tool, agent, sponsor, approvers and their marks, times, the argument digest, the
-summary hash, the outcome and a summary without personal details;
-`summary.withheld` names what was removed, and the page says it in words. `links`
-holds where the result can be read, when the tool returned `resources` that open
-for a person; without them the page says that it does not know. The digest still tells a repeated
-call from a changed one, and a repeat returns its saved answer. A call that
-expires undecided drops its arguments when the next call is held, decided or
-polled, or in the scheduled `expireReplayCalls`. `heldCallErasure` removes one
+A waiting call keeps its arguments and shows the full preview. After it stops
+waiting, the request page omits names, addresses, text and item details from
+the summary. `summary.withheld` names the omissions. The tool, agent, sponsor,
+approvers and their marks, times, argument digest, original summary hash and
+outcome remain. Earlier records and other copies can still contain private details.
+[Preserve decisions before updating a copied door](ADOPTING.md#before-changing-how-requests-close).
+
+When the tool returns `resources` that a person can open, `links` points to them.
+Otherwise the page says it does not know where to read the result. The digest still tells a repeated
+call from a changed one, and a repeat returns its saved answer. A poll or late
+answer clears the expired request's arguments. Scheduled `expireReplayCalls`
+also clears finished payloads in batches, so cleanup may lag behind the page.
+`heldCallErasure` removes one
 person from held calls, saved answers and reviews; see ADOPTING.md.
 The review of a read never keeps what was looked for: it says who read, when,
 with which tool and on which native record, and `summary.withheld` names the
