@@ -10,7 +10,11 @@ const recent = 'SELECT * FROM agent_door_audit ORDER BY sequence DESC LIMIT 2000
 const reading = `(json_extract(a.row,'$.tool')='resources/read' OR json_extract(a.row,'$.tool') IN (SELECT value FROM json_each(?1)))
   AND json_extract(a.row,'$.approval') IS NULL`
 
-export interface Work { row: string; state: string | null; expires: string; yes: string | null; code: string | null; did: string | null; item: string | null; /** The kind of send a lasting yes let go. */ surface: string | null }
+export interface Work {
+  row: string; state: string | null; expires: string; yes: string | null; code: string | null; did: string | null; item: string | null
+  uncertain?: number | null; started?: number | null
+  /** The kind of send a lasting yes let go. */ surface: string | null
+}
 // A request that ran is one entry, at the time it ran: its question and its repeats are left out.
 const ranApart = `EXISTS(SELECT 1 FROM agent_door_audit ran WHERE ran.id=json_extract(p.result,'$.execution_id') AND ran.id<>a.id)`
 /** `unran`: a request on which nothing ran, so this row is its question. `answered` is when a person closed it. */
@@ -22,13 +26,16 @@ export const lastingKind = (from: string) => `(SELECT s.surface FROM agent_door_
 
 /** What became of a call. The admission audit stays as history; a request that waited shows its current state. */
 export function workStatus(rt: Runtime, record: Work, row: AuditRow): string {
-  if (record.state && (row.outcome === 'pending' || row.outcome === 'running')) return approvalStatus(approvalState(record.state, record.expires, rt.now(), record.yes), record.code, false, false, { did: record.did })
+  // Older audit rows can predate the flag. The saved answer still knows whether the effect is in doubt.
+  if (record.state === 'refused' && record.uncertain) return approvalStatus('uncertain', record.code, false, false)
+  if (record.state && (row.outcome === 'pending' || row.outcome === 'running')) return approvalStatus(approvalState(record.state, record.expires, rt.now(), record.yes), record.code, false, false, { did: record.did, started: record.started !== 0 })
   if (row.outcome === 'done' && (row.standing_approval || row.decision === 'autonomous')) return ranUnasked(row, record.surface && kindWords(rt, record.surface))
   return row.outcome === 'done' && record.did ? approvedDid(record.did) : activityOutcome(row)
 }
 
 // What the page tells about a call. The audit keeps no names. They come from the records that erasure clears, and go with them.
 const told = `a.row,p.state,json_extract(p.saved,'$.expires_at') AS expires,json_extract(p.approvals,'$[#-1].at') AS yes,json_extract(p.result,'$.code') AS code,json_extract(p.result,'$.did') AS did,
+        json_type(p.result,'$.fields.uncertain')='true' AS uncertain,json_type(p.result,'$.fields.started')<>'false' AS started,
         json_extract(p.result,'$.execution_id') IS NULL AS unran,coalesce(json_extract(p.saved,'$.declined.at'),json_extract(p.approvals,'$[#-1].at')) AS answered,
         coalesce(json_extract(v.saved,'$.summary.target.name'),json_extract(p.saved,'$.summary.target.name'),
           json_extract(p.result,'$.resources[0].name'),json_extract(c.outcome,'$.resources[0].name')) AS item,${lastingKind('a')}`
