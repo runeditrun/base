@@ -10,22 +10,25 @@ const same = again => `Run the same deploy again, from the same commit with the 
 
 /** The owner kit's record holds an upload it has not confirmed (or may: a killed run). The next run
  * authenticates the live Worker before it writes, so repeating the same deploy is the way to finish. */
-export const finishUpload = again => [keepRecord, same(again),
+export const finishUpload = again => [keepRecord, compare,
+ 'If rebuilding can change the uploaded files, stop here. Repeating an unconfirmed upload with a different build can lose the previous version for --put-back.',
+ 'Only if the build will be identical and the live version is accounted for, finish the interrupted deploy with the original settings and commit. A lost upload answer can still prevent rer from proving that the settings carried over.',
+ again,
  'It reads the live Worker before it changes anything:',
- '- If this upload is live, rer uploads nothing, finishes the routes, schedules and checks, and completes the record.',
+ '- If this exact build is live, rer uploads nothing, finishes the routes, schedules and checks, and completes the record.',
  '- If the version from before this upload is still live, rer uploads this build. An app that sends through Cloudflare Email needs its complete mail settings again for this, and rer says so before it uploads.',
  '- If another version is live, or rer cannot tell, it leaves the Worker as it is and says why.',
  'Finish this commit before you deploy a newer one. Otherwise the record keeps the version from before this upload as its previous version, not this one, and an app that sends through Cloudflare Email refuses the newer commit.'].join('\n');
 
 /** The activation is recorded; a schedule, a check or a later step did not finish. */
 export const finishChecks = again => [keepRecord, same(again),
- 'While the recorded version is live, rer puts missing schedules back and repeats the remaining steps and checks. It uploads only if the build comes out different, and --put-back still goes to the version before this release. If another version is live, it stops and says why.',
+ 'While the recorded version is live, rer puts missing schedules back and repeats the remaining steps and checks. A different build uploads again. With the same release and verified settings inheritance, rer keeps the previous release for --put-back. If another version is live, it stops and says why.',
  'If the same check fails again, fix its cause in the app or its settings, then deploy that.'].join('\n');
 
 /** A check after the recorded activation got no answer in any of its tries: nothing was found wrong, and nothing passed. */
 export const unansweredCheck = origin => `This version is live${origin ? ` at ${origin}` : ''}. Cloudflare did not answer one of rer's checks, so that check neither passed nor failed, and any after it did not run.`;
 export const finishUnanswered = again => [keepRecord, `To settle it, run the same deploy again, from the same commit with the same settings: ${again}`,
- 'It repeats the remaining steps and checks and says whether they pass. It uploads only if the build comes out different, and --put-back still goes to the version before this release. If Cloudflare still does not answer, wait a few minutes and run it again.'].join('\n');
+ 'It repeats the remaining steps and checks and says whether they pass. A different build uploads again. With the same release and verified settings inheritance, rer keeps the previous release for --put-back. If Cloudflare still does not answer, wait a few minutes and run it again.'].join('\n');
 
 /** A companion public Worker is unconfirmed: both Workers are checked, and only what is not live goes up. */
 export const finishPublicWorker = again => [keepRecord, same(again),
@@ -56,7 +59,7 @@ export const unreadableRecord = again => [keepRecord,
 
 /** A secret change or owner claim is live and recorded; only the hosted check failed. */
 export const finishRecordedChange = again => [keepRecord,
- `The change is recorded, so do not make it again. To repeat the checks, run ${again} from the commit that is deployed: while the recorded version is live it uploads nothing. A newer commit would be published.`].join('\n');
+ `The change is recorded, so do not make it again. To repeat the checks, run ${again} only if you can reproduce the deployed build from the same commit and settings. A different build can upload again.`].join('\n');
 
 /** A custom deploy hook owns its upload: rer has no knowledge of what a second run sends. */
 export const ownHook = [keepRecord,

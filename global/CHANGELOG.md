@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.289
+
+A deploy went live but reported failure when a check answered late, and following the advice to repeat it could lose the way back.
+
+**Checking a deploy.** Cloudflare reads get a third try and leave the application its full readiness window. If a check still gets no answer after activation, rer exits without confirming the deploy. Keep the deployment record and check what is live. A missing queue, a different live version or a failed health check still needs attention.
+
+**Keeping the previous version.** Rebuilding the same commit can change the upload. After a recorded activation, rer keeps the previous release for `--put-back` across those repeats when the plan and settings match and it can verify that the settings carried over. If the upload is pending or its answer was lost, stop and reconcile it before deploying again. A read alone cannot prove that private settings carried over.
+
+**Mac startup.** rer now accepts a process listing with user ID `-2` and keeps that identity separate from the user starting rer.
+
+**Return the CLI alone** with `npx -y @runeditrun/rer@0.2.288 cli install`. Check `rer --version` and `rer cli status --json`. That version can report a late check as a failed deploy. A CLI return leaves deployed versions, the desktop helper, Business connection and bookings in place. Returning a helper separately needs approval, an idle desk, reconciled work, appointment cover and its matching package, settings and Pack.
+
 ## 0.2.288
 
 **Return to the same local copy.** After Ctrl+C, paste the restart command from the ready message into the same terminal, in the folder where you started. For example, after `rer dev just-every/run-uptime` the command names the checkout with `--cwd 'run-uptime'`. With npx it also names the original launcher version and locates the npm cache from that folder. Inside the checkout the command stays short. This works for `dev` and `preview`, including earlier package and vendored versions that print this message. The tool keeps its own pin and data.
