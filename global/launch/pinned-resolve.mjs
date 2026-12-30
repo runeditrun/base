@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { groupingFiles, installerKeyFiles, mailSettingsFiles, nativeVersionFiles, ownerKit, patchedDeployKitFiles } from './pinned-deploy-kit.mjs';
+import { groupingFiles, installerKeyFiles, mailSettingsFiles, nativeVersionFiles, ownerKit, patchedDeployKitFiles, providerReadFiles } from './pinned-deploy-kit.mjs';
 
 // `package` is the pinned package's physical directory; `fixes` names what this
 // launcher supplies to it (see pinnedEnvironment in ../checkout.mjs).
@@ -19,7 +19,7 @@ const pinnedScope = pinned('development-file-scope.mjs'), pinnedRuntime = pinned
 const scope = new URL('./pinned-file-scope.mjs', import.meta.url);
 scope.searchParams.set('pinned', pinnedScope);
 const deployKit = new Map([...fixes.has('d1-migrations') ? patchedDeployKitFiles : [], ...fixes.has('d1-grouping') ? groupingFiles : [],
- ...fixes.has('native-version') ? nativeVersionFiles : [], ...fixes.has('installer-key') ? installerKeyFiles : []]
+ ...fixes.has('native-version') ? nativeVersionFiles : [], ...fixes.has('installer-key') ? installerKeyFiles : [], ...fixes.has('provider-reads') ? providerReadFiles : []]
  .map(path => [pathToFileURL(join(directory, path)).href, new URL(`../../${path}`, import.meta.url).href]));
 if (fixes.has('owner-inheritance')) {
  // Keep the pin's deploy command and any wrapper on one kit, including its

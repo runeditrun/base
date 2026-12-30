@@ -1,5 +1,5 @@
 import { uncertainMail } from './pending-domain-mail.mjs';
-import { readinessWindow, readinessAPI } from './readiness-window.mjs';
+import { readinessWindow, checkingAPI } from './readiness-window.mjs';
 import { uploadedWorker } from './uploaded-worker.mjs';
 import { recordDeployFailure } from './diagnostics.mjs';
 import { verifyServiceGrants } from './service-grants.mjs';
@@ -130,10 +130,10 @@ export async function deploy({api,plan,artifact,artifactSha256,previousReceipt,p
   verifyDeploymentBindings(active);
   verifyScheduledHandler(active,plan);
   // The 90 s readiness window times only the wait for the activated Worker: it starts once its route is on and its
-  // schedules are applied and read back, however long Cloudflare took to apply them, and bounds every step after.
+  // schedules are applied and read back, however long Cloudflare took to apply them. The provider reads after it keep their own limits (checkingAPI).
   if (!unchanged) {
     Object.assign(window.conditions,{route:origin ? 'on' : 'none',schedules:[...plan.crons]});
-    window.start(); api = readinessAPI(api, window);
+    window.start(); api = checkingAPI(api, window);
   }
   const receipt = {version:1,accountId:api.accountId,worker:plan.worker,origin,source:artifact.source,run:artifact.run,artifactSha256,configSha256:hash(config),fingerprint,config,resources,
     durableObjects:await durableNamespaces(api,plan,{requireAll:true}),secrets:plan.secrets.map(x => x.binding),migrations,

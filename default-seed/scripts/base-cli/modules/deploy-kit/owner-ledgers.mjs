@@ -58,7 +58,7 @@ function appliedAt(table, earlier) {
  * naming a file this build lacks, or a ledger in another shape, is refused before any write. */
 export async function migrateOwnerLedger(api, id, {ledger:table, migrations}, {apply = true, earlier = [], query, onApplying} = {}) {
   assert(ownerLedgerName(table), 'invalid-owner-migration-ledger');
-  const read = async sql => (await query(api, id, sql))[0].results;
+  const read = async sql => (await query(api, id, sql, {readOnly:true}))[0].results;
   const tables = new Set((await read(`SELECT name FROM sqlite_master WHERE type='table' AND name IN (${[table, ...earlier].map(literal).join(',')})`)).map(row => row.name));
   const exists = tables.has(table);
   const names = new Set(migrations.map(migration => migration.name));

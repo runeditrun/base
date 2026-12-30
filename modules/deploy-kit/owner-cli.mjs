@@ -1,5 +1,5 @@
 import { confirmedPendingMail } from './pending-domain-mail.mjs';
-import { readinessWindow, rememberReadiness, readinessTimeout } from './readiness-window.mjs';
+import { checkingAPI, readinessWindow, rememberReadiness, readinessTimeout } from './readiness-window.mjs';
 import { deploymentDiagnostics, deployDiagnostic } from './diagnostics.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -185,13 +185,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
   const guardedRequest = (input, init = {}) => {
     signal?.throwIfAborted();
     init.signal?.throwIfAborted();
-    // The window clock can expire before its shared abort timer fires.
-    if (requestWindow?.active && !(requestWindow.remaining() > 0)) throw readinessTimeout(requestWindow);
     return request(input, init);
   };
-  const requestSignal = () => {
+  // The window bounds the wait for the Worker itself; a read of Cloudflare's API keeps its own limit.
+  const requestSignal = read => {
     signal?.throwIfAborted();
-    if (!requestWindow?.active) return signal;
+    if (read || !requestWindow?.active) return signal;
     const remaining = requestWindow.remaining();
     if (!(remaining > 0)) throw readinessTimeout(requestWindow);
     return combinedSignal(signal, requestWindow.timeout(Math.max(1, Math.ceil(remaining))));
@@ -202,7 +201,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, {fet
     return request(input, {...init,signal:requestAbort});
   };
   // Transport must see the same outer signal when deciding whether to retry.
-  const api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
+  let api = deploymentDiagnostics(cloudflare({accountId:env.CLOUDFLARE_ACCOUNT_ID,token:env.CLOUDFLARE_API_TOKEN,fetch:guardedRequest,requestSignal,minUploadKBps:uploadMinKBps(env),...(command === 'remove' ? {maxRequests:Infinity,removal:true} : {})}),{onCreated});
+  if (requestWindow) api = checkingAPI(api,requestWindow);
   if (command === 'address') {
     // Before any write: where this deploy will answer (its recorded origin, else the account's workers.dev name for the
     // Worker), whether the Worker exists yet, and the secret names it holds (none before the first upload). Reads only.

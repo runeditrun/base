@@ -22,6 +22,11 @@ export const finishChecks = again => [keepRecord, same(again),
  'While the recorded version is live, rer uploads nothing: it puts missing schedules back and repeats the remaining steps and checks. If another version is live, it stops and says why.',
  'If the same check fails again, fix its cause in the app or its settings, then deploy that.'].join('\n');
 
+/** A check after the recorded activation got no answer in any of its tries: nothing was found wrong, and nothing passed. */
+export const unansweredCheck = origin => `This version is live${origin ? ` at ${origin}` : ''}. Cloudflare did not answer one of rer's checks, so that check neither passed nor failed, and any after it did not run.`;
+export const finishUnanswered = again => [keepRecord, `To settle it, run the same deploy again, from the same commit with the same settings: ${again}`,
+ 'While this version is live, rer uploads nothing: it repeats the remaining steps and checks and says whether they pass. If Cloudflare still does not answer, wait a few minutes and run it again.'].join('\n');
+
 /** A companion public Worker is unconfirmed: both Workers are checked, and only what is not live goes up. */
 export const finishPublicWorker = again => [keepRecord, same(again),
  'It checks both Workers against the record before it changes them, uploads what it cannot confirm as finished and completes the record. If a live Worker is neither its upload nor the version before it, rer leaves it as it is and says why.'].join('\n');

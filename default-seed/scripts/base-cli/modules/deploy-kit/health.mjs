@@ -1,7 +1,7 @@
 import { receiptDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { pause, combinedSignal } from './cancellation.mjs';
 import { servedAsset } from './asset-health.mjs';
-import { readinessAPI, readinessTimeout } from './readiness-window.mjs';
+import { checkingAPI, readinessTimeout } from './readiness-window.mjs';
 import { verifyServiceGrants } from './service-grants.mjs';
 import { assert, stable } from './validation.mjs';
 import { boundedJSON } from './provider.mjs';
@@ -69,7 +69,7 @@ export async function waitForDeploymentHealth(url, {
  * `asset`, a built file's path, must answer 200 after at most one transient replay. */
 export async function verifyHealth({api,plan,receipt,fetch:request=globalThis.fetch,timeoutMs=30000,intervalMs=2000,now,sleep,newName,onWaiting,readiness,asset,signal,checkResources,defaults=[]}) {
   const window = readiness?.window;
-  if (window) api = readinessAPI(api, window);
+  if (window) api = checkingAPI(api, window);
   assert(receipt?.version === 1 && receipt.accountId === api.accountId && receipt.worker === plan.worker,'receipt-target-mismatch');
   await verifyServiceGrants(api, plan);
   const current = await activeWorker(api,plan.worker);

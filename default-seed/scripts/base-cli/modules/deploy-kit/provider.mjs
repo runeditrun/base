@@ -49,8 +49,8 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
   assert(Number.isFinite(minUploadKBps) && minUploadKBps > 0, 'invalid-upload-min-kbps');
   assert(typeof token === 'string' && token.trim() && !/[\r\n]/.test(token), 'invalid-cloudflare-api-token');
   // Capture an outer deadline once per operation, before transport retries.
-  const deadlineSignal = caller => {
-    const deadline = requestSignal();
+  const deadlineSignal = (caller, read = false) => {
+    const deadline = requestSignal(read);
     return caller && deadline ? AbortSignal.any([caller,deadline]) : caller ?? deadline;
   };
   let requests = 0;
@@ -82,7 +82,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     maxRequests = limit;
   }
   // `zone` scope: the zone-level API (/zones/...), for a run site's zone lookup and redirect rule.
-  async function rawEnvelope(path, { method = 'GET', body, assetToken, zone = false, signal: callerSignal, step, deadlineMs, onResponse, beforeRetry } = {}) {
+  async function rawEnvelope(path, { method = 'GET', body, assetToken, zone = false, signal: callerSignal, step, deadlineMs, onResponse, beforeRetry, readOnly = false } = {}) {
     assert(typeof path === 'string' && (isR2ObjectDelete(path, method) || /^\/[a-z0-9/_?=&.,%-]+$/i.test(path) && !path.includes('..') && !path.split('?')[0].includes('%')), 'invalid-provider-path');
     assert(!zone || /^\/zones(?:[/?]|$)/.test(path), 'invalid-provider-path');
     assert(++requests <= maxRequests, 'provider-request-budget');
@@ -96,7 +96,9 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     const endpoint = redactCredentials(`https://api.cloudflare.com/client/v4${zone ? '' : '/accounts/[REDACTED]'}${operation.slice(method.length + 1)}`);
     // A send gets the base limit plus the time its bytes need at the slowest uplink tolerated.
     const sent = bodyBytes(body), sendMs = sendLimitMs(timeoutMs,sent,minUploadKBps);
-    const started = performance.now(), limitMs = Math.max(1,Math.ceil(Math.min(sendMs,deadlineMs ?? sendMs)));
+    // A read waits as long again for its last try (provider-transport.mjs); a caller's deadline bounds all of them.
+    const read = readOnly || method === 'GET';
+    const started = performance.now(), limitMs = Math.max(1,Math.ceil(Math.min(read ? 2 * sendMs : sendMs,deadlineMs ?? Infinity)));
     const detail = (status, cause) => ({method,endpoint:endpoint.replace('https://api.cloudflare.com',''),status,elapsedMs:Math.round(performance.now()-started),timeoutMs:limitMs,cause,...(sent ? {bytes:sent,minUploadKBps} : {})});
     const failureStep = step ?? `${method} ${operation.slice(method.length + 1)}`;
     // Historical version content contains base64 for every Worker module.
@@ -110,7 +112,7 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
       return recordDeployFailure(error,{step:failureStep,providerRequest:detail(status,transportClass(cause)),output:providerText(transportOutput(cause),redactAuth,Infinity)});
     };
     const r2Purge = method === 'POST' && /^\/r2\/buckets\/[^/]+\/jobs$/.test(path) && body?.jobType === 'prefixDelete' && body.prefix === '';
-    const exchange = bearer => providerResponse({method,timeoutMs:limitMs,callerSignal:deadlineSignal(callerSignal),removal,beforeRetry,
+    const exchange = bearer => providerResponse({method,timeoutMs:Math.min(Math.ceil(sendMs),limitMs),totalMs:limitMs,callerSignal:deadlineSignal(callerSignal,read),removal,beforeRetry,readOnly,
       replayableAsset:method === 'POST' && (/^\/workers\/scripts\/[^/]+\/assets-upload-session$/.test(path) || path === '/workers/assets/upload?base64=true'),
       reserveRetry:() => requests < maxRequests && (++requests, true),failure:transportFailure,
       consume:(response,attempts,signal) => {
@@ -206,13 +208,13 @@ export function cloudflare({ accountId, token, fetch: request = globalThis.fetch
     const operation = 'GET /workers/scripts/[worker]/content/v2';
     const endpoint = '/client/v4/accounts/[REDACTED]/workers/scripts/[worker]/content/v2', started = performance.now();
     const retain = (error,status,cause,output) => recordDeployFailure(error,{step:'reading Worker content',
-      providerRequest:{method:'GET',endpoint,status,elapsedMs:Math.round(performance.now()-started),timeoutMs,cause},
+      providerRequest:{method:'GET',endpoint,status,elapsedMs:Math.round(performance.now()-started),timeoutMs:2 * timeoutMs,cause},
       output:providerText(output,text => redactValues(text,secrets()),Infinity)});
     const failure = (cause,attempts,status = null) => {
       const reason = transportReason(cause);
       return retain(Object.assign(new Error('provider-transport-failed'),{providerTransport:{operation,endpoint,attempts,status,reason}}),status,transportClass(cause),transportOutput(cause));
     };
-    const {response,output} = await authorized(bearer => providerResponse({method:'GET',timeoutMs,callerSignal:deadlineSignal(),reserveRetry:() => requests < maxRequests && (++requests, true),
+    const {response,output} = await authorized(bearer => providerResponse({method:'GET',timeoutMs,callerSignal:deadlineSignal(undefined,true),reserveRetry:() => requests < maxRequests && (++requests, true),
       send:signal => request(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${worker}/content/v2?version=${versionId}`, {method:'GET',redirect:'error',signal,headers:{Authorization:`Bearer ${bearer}`}}),
       consume:(response,attempts,signal) => response.body ? boundedBytes(response,response.ok ? 64 * 1024 * 1024 : 64 * 1024,cause => failure(signal.aborted ? signal.reason : cause,attempts,response.status),!response.ok,signal) : Buffer.alloc(0),failure}));
     if (!response.ok) throw retain(Object.assign(new Error(`provider-http-${response.status}`), {status:response.status}),response.status,'HTTP refusal',output.toString('utf8'));

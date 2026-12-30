@@ -77,7 +77,7 @@ function unmatched(rows, migrations) {
  * so no other deploy of it is running; a claim on bytes a reviewed rewrite replaced
  * is then this build's to retry. */
 export async function readLedger(api, id, migrations, query, { rewritten = false } = {}) {
-  const read = async sql => (await query(api, id, sql))[0].results;
+  const read = async sql => (await query(api, id, sql, {readOnly:true}))[0].results;
   const tables = (await read(`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('${legacy}','${ledger}')`)).map(row => row.name);
   let old = [], applied = [], transition = '', claimed = false, claimedFrom;
   if (tables.includes(legacy)) {

@@ -1,5 +1,5 @@
 import { providerFailure } from '../modules/deploy-kit/diagnostics.mjs';
-import { finishChecks, ownHook } from './deploy-outcome.mjs';
+import { finishChecks, finishUnanswered, ownHook, unansweredCheck } from './deploy-outcome.mjs';
 import { workersScopeMessage } from './deploy-secret-error.mjs';
 import { nameWait } from '../modules/deploy-kit/deploy.mjs';
 import { readinessWindow } from '../modules/deploy-kit/readiness-window.mjs';
@@ -52,7 +52,8 @@ function hookFailure(message) {
 // only classified causes and provider facts, without generic retry advice.
 export function hookVerificationFailure(error, step, redact, again) {
  const cause = /^[a-zA-Z0-9_-]{1,120}$/.test(error.message) ? error.message : 'verification incomplete';
- const reason = error.hookFailure ? error.message : `Deploy failed at ${step}: ${cause}.`;
- const detail = [reason, workersScopeMessage(error), providerFailure(error, redact, {readOnly:true})].filter(Boolean);
- return redact([...detail, again ? finishChecks(again) : ownHook].join('\n'));
+ const unanswered = cause === 'provider-transport-failed';
+ const reason = error.hookFailure ? error.message : `Deploy ${unanswered ? 'not confirmed' : 'failed'} at ${step}: ${cause}.`;
+ const detail = [reason, unanswered && unansweredCheck(), workersScopeMessage(error), providerFailure(error, redact, {readOnly:true})].filter(Boolean);
+ return redact([...detail, again ? (unanswered ? finishUnanswered : finishChecks)(again) : ownHook].join('\n'));
 }

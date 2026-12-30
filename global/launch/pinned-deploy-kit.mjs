@@ -35,6 +35,19 @@ const mailSettings = {
 };
 export const mailSettingsFiles = Object.keys(mailSettings);
 
+// rer 0.2.194 through 0.2.288 shipped provider-transport.mjs in two forms. Both gave up on a Cloudflare read after two
+// tries of 15 s. This launcher's (same call, a third try for reads only) also serves an app whose own deploy command
+// runs its pin's kit for the last inspection.
+export const providerReadFiles = ['modules/deploy-kit/provider-transport.mjs'];
+const providerReads = new Set([
+ 'd257321f5376ff454a8ad5a80afe642a99112e45a7e230968c9062ad9ae2afcc', // 0.2.194 through 0.2.282
+ 'bf3a302ecb7bac87cddae71b4d61c24ae880505ce0e26ea94277ccf4688a7d6b', // through 0.2.288
+]);
+export function providerReadKit(directory) {
+ try { return providerReads.has(createHash('sha256').update(regular(directory, providerReadFiles[0])).digest('hex')); }
+ catch { return false; }
+}
+
 // From 0.2.194 through 0.2.233 the mail input matches, but ownerDeploy has
 // no kit marker and its uploader cannot record inheritance. Match both files
 // of each released pair (factory then kit), including for wrapped calls.

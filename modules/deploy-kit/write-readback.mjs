@@ -1,8 +1,10 @@
 import { recordDeployFailure } from './diagnostics.mjs';
 import { readinessAPI, readinessWindow } from './readiness-window.mjs';
 
-const READBACK_MS = 10_000;
-const READ_MS = 2_000;
+// A lost write answer often comes with slow reads: each may take 10 s, and they are repeated for 30 s.
+const READBACK_MS = 30_000;
+const READ_MS = 10_000;
+const PAUSE_MS = 2_000;
 
 /** On an ambiguous write, only the provider's current state can confirm it. */
 export async function writeWithReadback(api, path, options, { target, read, window }) {
@@ -34,7 +36,7 @@ export async function writeWithReadback(api, path, options, { target, read, wind
         lastError = error;
         if (!(uncertain(error) || error.status === 404 || error.status === 429 || error.status >= 500)) break;
       }
-      const pause = Math.min(READ_MS,remaining());
+      const pause = Math.min(PAUSE_MS,remaining());
       if (pause > 0) await readback.sleep(pause);
     }
     const failure = Object.assign(new Error('provider-write-unconfirmed',{cause}), {writeReadback:{

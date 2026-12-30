@@ -73,8 +73,9 @@ export function withRewrites(migrations, rewrites, { partial = false } = {}) {
     return declared.length ? { ...migration, rewrites: declared.map(({ from, reason }) => ({ from, reason })) } : migration;
   });
 }
-export async function query(api, id, sql) {
-  const rows = await api.request(`/d1/database/${id}/query`,{method:'POST',body:{sql}});
+/** `readOnly`: the SQL only selects, so one without an answer is asked again. */
+export async function query(api, id, sql, {readOnly = false} = {}) {
+  const rows = await api.request(`/d1/database/${id}/query`,{method:'POST',body:{sql},...(readOnly ? {readOnly} : {})});
   assert(Array.isArray(rows) && rows.length > 0 && rows.every(x => x.success === true && Array.isArray(x.results)), 'd1-query-failed');
   return rows;
 }
@@ -97,7 +98,7 @@ export async function migrate(api, id, migrations, { apply = true, upgrade = app
     });
     onReadback?.();
     // By name and bytes: rows applied after ones that sort above them keep their ids.
-    const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger}`))[0].results, final = new Map(rows.map(x => [x.name, x]));
+    const rows = (await query(api,id,`SELECT name, sha256, state FROM ${ledger}`,{readOnly:true}))[0].results, final = new Map(rows.map(x => [x.name, x]));
     assert(rows.length === migrations.length && final.size === rows.length && migrations.every(x => final.get(x.name)?.state === 'applied' && recorded(final.get(x.name), x)), 'migration-readback-mismatch');
   }
   return { applied:pending.map(x => x.name), retried:claimed ? [pending[0].name] : [], history:migrations.map(({name,sha256}) => ({name,sha256})) };

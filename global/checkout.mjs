@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
 import { compareVersions } from './update/registry.mjs';
 import { ownManifest, ownRoot, packageName } from './package-info.mjs';
-import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit, nativeVersionKit, unmarkedOwnerKit } from './launch/pinned-deploy-kit.mjs';
+import { compatibleDeployKit, executorBoundInstallerKit, groupingKit, mailSettingsKit, nativeVersionKit, providerReadKit, unmarkedOwnerKit } from './launch/pinned-deploy-kit.mjs';
 import { defaultSlots } from '../modules/job-queue/config.mjs';
 
 // The value of --cwd among the wrapper flags (never after a -- separator).
@@ -122,8 +122,8 @@ export function unmarkedOwnerFactory(root, entry) {
 // listener started in the checkout, such as an agent's browser; through
 // 0.2.210, socket placement inside the company seal. The trusted deploy entry
 // also supplies D1 batching for a compatible released deploy kit, from 0.2.211
-// through 0.2.223 its first-install grouping, through
-// 0.2.217 the Business-bound installer key and, from 0.2.194 through 0.2.221,
+// through 0.2.223 its first-install grouping, through 0.2.288 the third try of
+// a provider read, through 0.2.217 the Business-bound installer key and, from 0.2.194 through 0.2.221,
 // mail.mailbox's settings and a line naming each setting a deploy leaves out.
 // Pass the exact physical package location through Node re-execs and the
 // detached worker.
@@ -148,6 +148,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  if (deployKit && version === pin.declared && !version.includes('-') && groupingKit(directory)) fixes.push('d1-grouping');
  if (deployKit && version === pin.declared && !version.includes('-') && executorBoundInstallerKit(directory)) fixes.push('installer-key');
  if (deployKit && version === pin.declared && !version.includes('-') && mailSettingsKit(directory)) fixes.push('mail-settings');
+ if (deployKit && version === pin.declared && !version.includes('-') && providerReadKit(directory)) fixes.push('provider-reads');
  if (deployKit && needsOwnerInheritance(pin, directory)) fixes.push('owner-inheritance');
  return preloadFixes(directory, fixes, slots, env);
 }

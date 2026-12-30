@@ -1,4 +1,4 @@
-import { confirmMail, finishChecks, finishPublicWorker, finishUpload, foreignVersion, keepRecord, ownHook, unidentifiedFirstUpload } from './deploy-outcome.mjs';
+import { confirmMail, finishChecks, finishPublicWorker, finishUnanswered, finishUpload, foreignVersion, keepRecord, ownHook, unansweredCheck, unidentifiedFirstUpload } from './deploy-outcome.mjs';
 import { localSettingKeys } from './settings.mjs';
 import { rerInvocation, shared } from './shared.mjs';
 import { requireProductionAuth, mailOffNotice } from './production-auth.mjs';
@@ -484,7 +484,10 @@ function failureText({ error, step, environment, created, again, retry, secretCh
   if (code === 'owner-claim-failed') return `The application is deployed at ${deployed?.origin}, but claiming its owner failed: ${redact(String(error.cause))}. Owner claim and setup token retirement are not confirmed; run ${again} again using the same environment credentials to finish.`;
   if (code === 'resource-not-listed') return `Deploy stopped at ${at}: ${resource} was created, but Cloudflare's account listing still does not show it after two minutes. Nothing was uploaded.\nResources created this attempt: ${created.join(', ') || 'none'}.\nRun ${again} again once the listing catches up: it reuses ${resource}. To delete what this environment created instead: ${again} --remove.`;
  }
- const lines = [`Deploy failed at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
+ // The activation is recorded and only a read stayed without an answer: that is no failed deploy, and no passed check.
+ const unanswered = code === 'provider-transport-failed' && ['health', 'inspect Worker'].includes(at) && !error.unverifiedUpload && !error.unverifiedPublicWorker && Boolean(error.receipt?.changed || deployed);
+ const lines = [`Deploy ${unanswered ? 'not confirmed' : 'failed'} at ${at}: ${code}${resource ? ` (${resource})` : ''}${diagnostic?.providerCodes?.length ? ` (provider ${diagnostic.providerCodes.join(', ')})` : ''}.`];
+ if (unanswered) lines.push(redact(unansweredCheck(deployed?.origin ?? error.receipt?.origin)));
  // A refused plan entry: the rule it broke and where the declaration declares it (names only).
  if (typeof error.detail === 'string') lines.push(redact(error.detail));
  const need = accountNeed(error);
@@ -516,7 +519,7 @@ function failureText({ error, step, environment, created, again, retry, secretCh
   if (error instanceof RerError) lines.push(redact(error.message));
   const foreign = ['owned-resource-replaced', 'uncertain-resource-create'].includes(code) && resource?.startsWith('worker:');
   const next = !again ? () => ownHook : error.unidentifiedFirstUpload ? unidentifiedFirstUpload : error.uncertainMail ? confirmMail : foreign ? foreignVersion
-   : error.unverifiedPublicWorker ? finishPublicWorker : error.unverifiedUpload ? finishUpload : finishChecks;
+   : error.unverifiedPublicWorker ? finishPublicWorker : error.unverifiedUpload ? finishUpload : unanswered ? finishUnanswered : finishChecks;
   if (next === finishUpload && error instanceof RerError) lines.push('Resolve that first.');
   lines.push(next(again));
   return lines.join('\n');

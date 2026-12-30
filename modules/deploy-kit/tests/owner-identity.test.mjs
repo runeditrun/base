@@ -504,6 +504,30 @@ test('an interrupted deploy reads back its route and preserves the pending uploa
     await assert.rejects(api.request('/storage/kv/namespaces',{method:'POST',body:{title:'busy'}}),error => error.status === status);
     assert.equal(asked.length,1);
   }
+
+  // Once the upload is live, a check Cloudflare answers late does not fail it, though the readiness window is over. One
+  // it never answers does, without passing; the same deploy then finishes the checks and uploads nothing.
+  const slow = await setup(t); await ownerDeploy(slow.args);
+  let now = 0, silent = 2;
+  const waiting = cloudflare({...slow,timeoutMs:2000,fetch:async (input, init = {}) => {
+    if (slow.state.version.id !== live && new URL(input).pathname.endsWith('/secrets') && silent > 0) {
+      silent -= 1; now += 50_000;
+      await delay(10_000,undefined,{signal:init.signal}).catch(() => { throw init.signal.reason; });
+    }
+    return slow.fetch(input,init);
+  }});
+  let live = slow.state.version.id;
+  const update = text => ({...change(slow.args,text),api:waiting,healthOptions:{now:() => now,sleep:async ms => { now += ms; }}});
+  assert.equal((await ownerDeploy(update('late'))).receipt.health.ok,true);
+  assert.equal(silent,0);
+  live = slow.state.version.id; silent = Infinity;
+  const silenced = update('silent');
+  await assert.rejects(ownerDeploy(silenced),error => error.message === 'provider-transport-failed' && error.receipt.changed && !error.receipt.health.ok);
+  silent = 0;
+  const uploaded = slow.state.version.id;
+  assert.notEqual(uploaded,live);
+  assert.equal((await ownerDeploy(silenced)).receipt.changed,false);
+  assert.equal(slow.state.version.id,uploaded);
 });
 
 test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {

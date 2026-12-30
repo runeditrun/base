@@ -20,25 +20,27 @@ function retryAfterMs(response) {
   return Number.isNaN(ms) ? 0 : Math.max(0,ms);
 }
 
-/** Scoped safe replays share the original deadline and request budget. */
-export async function providerResponse({send, method, timeoutMs, callerSignal, reserveRetry, failure, removal = false, replayableAsset = false, consume, beforeRetry}) {
-  const timeout = AbortSignal.timeout(timeoutMs);
+/** Scoped safe replays share the original deadline and request budget. A read (`readOnly`: one sent as a POST)
+ * waits half of `timeoutMs` for an answer, twice, and then the rest of `totalMs`, by default as long again. */
+export async function providerResponse({send, method, timeoutMs, totalMs, callerSignal, reserveRetry, failure, removal = false, replayableAsset = false, readOnly = false, consume, beforeRetry}) {
+  const read = readOnly || method === 'GET' || method === 'HEAD';
+  totalMs ??= read ? 2 * timeoutMs : timeoutMs;
+  const timeout = AbortSignal.timeout(totalMs);
   const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
-  const read = method === 'GET' || method === 'HEAD';
   const removalReplay = removal && ['GET','DELETE'].includes(method);
   const maxAttempts = removalReplay ? 3 : 2;
-  const deadline = performance.now() + timeoutMs;
+  const deadline = performance.now() + totalMs;
   let refused;
   for (let attempt = 1; ; attempt++) {
     // Revalidate a resource addressed by name before replaying a write. A refusal
     // from the check must escape as-is, without being treated as a transport error.
     if (attempt > 1) await beforeRetry?.(signal);
-    // Leave time for a second read when the first one times out. Caller deadlines
+    // Leave time for the next read when this one times out. Caller deadlines
     // remain authoritative and are never reset by a retry.
-    const firstRead = read && attempt === 1 ? new AbortController() : undefined;
-    const timer = firstRead ? setTimeout(() => firstRead.abort(new DOMException('Provider read timed out','TimeoutError')), Math.max(1, Math.ceil(timeoutMs / 2))) : undefined;
+    const early = read && attempt < 3 ? new AbortController() : undefined;
+    const timer = early ? setTimeout(() => early.abort(new DOMException('Provider read timed out','TimeoutError')), Math.max(1, Math.ceil(timeoutMs / 2))) : undefined;
     timer?.unref();
-    const attemptSignal = firstRead ? AbortSignal.any([signal, firstRead.signal]) : signal;
+    const attemptSignal = early ? AbortSignal.any([signal, early.signal]) : signal;
     let readingBody = false, response;
     try {
       attemptSignal.throwIfAborted();
@@ -53,7 +55,8 @@ export async function providerResponse({send, method, timeoutMs, callerSignal, r
       // Only a read is asked again because Cloudflare was busy: a refused write may have
       // been applied. A Retry-After beyond this call's own deadline ends it at once.
       const serverError = response.status >= 500 && response.status <= 599;
-      if ((read ? serverError || response.status === 429 : (removalReplay || replayableAsset) && serverError) && attempt < maxAttempts && !signal.aborted) {
+      const busy = read ? serverError || response.status === 429 : (removalReplay || replayableAsset) && serverError;
+      if (busy && (read && !removalReplay ? !refused && attempt < 3 : attempt < maxAttempts) && !signal.aborted) {
         const wait = Math.max(250 * 2 ** (attempt - 1),read ? retryAfterMs(response) : 0);
         if ((!read || wait < deadline - performance.now()) && reserveRetry()) {
           void response.body?.cancel().catch(() => {});
@@ -72,7 +75,7 @@ export async function providerResponse({send, method, timeoutMs, callerSignal, r
       const refusal = response ?? (read ? refused : undefined);
       if (refusal && !refusal.ok && signal.aborted) return {response:refusal,attempts:attempt,output:'[response retry deadline expired]'};
       const bodyReset = readingBody && replayableAsset && cause.message === 'provider-transport-failed';
-      if (attempt === 1 && !signal.aborted && (bodyReset || !readingBody && (read || replayableAsset || unsent(cause))) && reserveRetry()) continue;
+      if (attempt < (read ? 3 : 2) && !signal.aborted && (bodyReset || !readingBody && (read || replayableAsset || unsent(cause))) && reserveRetry()) continue;
       if (readingBody) throw cause;
       throw failure(timeout.aborted ? timeout.reason : cause, attempt);
     }
