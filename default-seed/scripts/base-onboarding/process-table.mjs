@@ -108,9 +108,10 @@ async function processGroup(pgid, signal) {
       '-ax', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'uid=', '-o', 'stat=', '-o', 'lstart=',
     ], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, signal, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 }))
   } catch (error) { if (signal.aborted) throw error; throw refusal(error) ?? transient('Could not read process identities.') }
+  // macOS ps can print UID -2. Keep it distinct from the caller in both listings.
   const group = []
   for (const line of stdout.split('\n').filter((line) => line.trim())) {
-    const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.{24})\s*$/)
+    const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+|-2)\s+(\S+)\s+(.{24})\s*$/)
     if (!match) throw transient('Could not read process identities.')
     const [, id, parent, groupId, uid, state, birth] = match
     const pid = Number(id)
@@ -143,7 +144,7 @@ async function psIdentity(pid, timeout) {
     ({ stdout } = await execute('/bin/ps', ['-p', String(pid), '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'uid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'ucomm='],
       { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC' }, timeout, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 }))
   } catch (error) { if (error.code === 1 && !error.stdout?.trim()) return; throw refusal(error) ?? transient('Could not inspect process identity.') }
-  const match = stdout.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.{24})\s+(.+?)\s*$/)
+  const match = stdout.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+|-2)\s+(\S+)\s+(.{24})\s+(.+?)\s*$/)
   if (!match) throw transient('Invalid process identity.')
   const [, id, parent, groupId, uid, state, birth, command] = match
   if (Number(id) !== pid || !validPid(Number(groupId)) || !Number.isFinite(Date.parse(birth + ' UTC'))) throw transient('Invalid process identity.')

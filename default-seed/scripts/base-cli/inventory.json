@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.288-dev.g39fe5b69",
+  "cliVersion": "0.2.289-dev.g24c10246",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -285,7 +285,7 @@
     },
     "process-table.mjs": {
       "source": "onboarding/process-table.mjs",
-      "sha256": "e4c4395532124a622565c29299ac3bd630d6e7590772ee37a480aa83f1e83937"
+      "sha256": "7ce4eadf57eadd603489af92bc8e42e4827253eb9927dd7cbc6c9eaef529b0ea"
     },
     "process-tree.mjs": {
       "source": "onboarding/process-tree.mjs",
@@ -1091,7 +1091,7 @@
     },
     "cli/deploy-outcome.mjs": {
       "source": "cli/deploy-outcome.mjs",
-      "sha256": "ff7b0c3a4320de8d30b116ed1e68d61ff84dd4d8bbdf3775e9cc60ced01789bc"
+      "sha256": "dc09cd3ba2dd30503a68a713b6d8d663d443e168447f079bfef948d218c04b75"
     },
     "cli/deploy-owner-answers.mjs": {
       "source": "cli/deploy-owner-answers.mjs",
