@@ -149,7 +149,9 @@ readiness window starts after route and trigger activation. It bounds the wait
 for the Worker itself (`/health` and the built asset). Reads of Cloudflare's API
 keep their own limit and take nothing from it. If one of them is never answered,
 the version is live but not confirmed: `rer deploy` says so, exits nonzero and
-names the same deploy command, which uploads nothing and repeats the checks. Upload and initial version readback have separate bounds.
+names the same deploy command, which repeats the checks. An unchanged build is
+not uploaded again. A build that differs each time is, and the record then keeps
+the version before this release as the one `--put-back` returns to. Upload and initial version readback have separate bounds.
 Asset upload buckets each get a separate call and name their batch position.
 
 ### rer deploy: inputs, the hosted owner, secret changes and removal

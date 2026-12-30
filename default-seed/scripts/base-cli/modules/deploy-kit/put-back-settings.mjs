@@ -41,6 +41,16 @@ export const grantUploadLink = (current, prior, fingerprint) => addsGrant(curren
 /** The link for an upload from a version that was put back: it inherits from the newest upload, the version taken back. */
 export const inheritedLink = (from, to, kept) => ({from, to, ...(kept?.from === from ? {through:[kept.to, ...(kept.through ?? [])]} : {})});
 
+/** A repeated deploy uploads again when the app's build differs each time, for example by a time it writes into a page.
+ * It is still the same release: the way back stays the version before it, over an unbroken chain of inherited settings. */
+export function keepWayBack(candidate, replaced) {
+  const declared = ({source, config: {vars: {RER_DEPLOY_FINGERPRINT: _, ...vars}, ...config}}) => stable({source, config, vars});
+  const {previous, settingsInheritance: earlier} = replaced, link = candidate.settingsInheritance;
+  if (!previous || !link || earlier?.from !== previous.provider.versionId || earlier.to !== replaced.provider.versionId || declared(candidate) !== declared(replaced)) return;
+  candidate.previous = previous;
+  candidate.settingsInheritance = {...earlier, to:link.to, through:[earlier.to, ...(earlier.through ?? [])]};
+}
+
 /** Whether the recorded version serves because it was put back, with a newer upload above it. */
 export const servesPutBack = ({provider, settingsInheritance:link}) => Boolean(link) && link.from === provider.versionId;
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cliVersion": "0.2.288-dev.g26b0677a",
+  "cliVersion": "0.2.288-dev.g39fe5b69",
   "onboarding": "../base-onboarding",
   "onboardingFiles": {
     "README.md": {
@@ -1091,7 +1091,7 @@
     },
     "cli/deploy-outcome.mjs": {
       "source": "cli/deploy-outcome.mjs",
-      "sha256": "2863f01e0b3a8e43207cf5a9ee4eda91a580f8728407561166438805dbbfcde9"
+      "sha256": "ff7b0c3a4320de8d30b116ed1e68d61ff84dd4d8bbdf3775e9cc60ced01789bc"
     },
     "cli/deploy-owner-answers.mjs": {
       "source": "cli/deploy-owner-answers.mjs",
@@ -3431,7 +3431,7 @@
     },
     "modules/deploy-kit/README.md": {
       "source": "modules/deploy-kit/README.md",
-      "sha256": "ed887f372ded0f7dcae09e0219c40ca5e0cc4c3514331ccf4e353b799013df49"
+      "sha256": "86831cdd835667e608cea792c975340c4ca8c888bda7c153cdd3d67ae915c60b"
     },
     "modules/deploy-kit/account-name.mjs": {
       "source": "modules/deploy-kit/account-name.mjs",
@@ -3651,7 +3651,7 @@
     },
     "modules/deploy-kit/owner.mjs": {
       "source": "modules/deploy-kit/owner.mjs",
-      "sha256": "d25618f08a5c698ab08fd2c77aa56f0bda84ec279f811f19ed02c1027d7d5def"
+      "sha256": "0daf57ffb7955172dba5ba0fc2ed0de8ca05050bc2c2b75e03b8dc8e4d9b4237"
     },
     "modules/deploy-kit/pagination.mjs": {
       "source": "modules/deploy-kit/pagination.mjs",
@@ -3715,7 +3715,7 @@
     },
     "modules/deploy-kit/put-back-settings.mjs": {
       "source": "modules/deploy-kit/put-back-settings.mjs",
-      "sha256": "6715bc7931c522672d35961310a5b26641da874341a81ef164acf9a4f4f6ab26"
+      "sha256": "55ef92820351743d356d23493e226cf97227c2136e1d73b9667aaaf9fd83e731"
     },
     "modules/deploy-kit/queue-consumer.mjs": {
       "source": "modules/deploy-kit/queue-consumer.mjs",

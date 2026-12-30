@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflare } from '../provider.mjs';
 import { providerFailure } from '../diagnostics.mjs';
 import { ownerTarget, ownerPlan, ownerDeploy, ownerHealth } from '../index.mjs';
+import { ownerPutBack } from '../owner-put-back.mjs';
 import { ownerSecret } from '../owner-secret.mjs';
 import { main as ownerCli } from '../owner-cli.mjs';
 import { hash } from '../validation.mjs';
@@ -528,6 +529,12 @@ test('an interrupted deploy reads back its route and preserves the pending uploa
   assert.notEqual(uploaded,live);
   assert.equal((await ownerDeploy(silenced)).receipt.changed,false);
   assert.equal(slow.state.version.id,uploaded);
+  // An app that writes the time into its build is uploaded again. It can still go back to the version before this release.
+  const {modules} = change(slow.args,'silent, built later').artifact, rebuilt = {...silenced.artifact,modules};
+  assert.equal((await ownerDeploy({...silenced,artifact:rebuilt,plan:ownerPlan(slow.args.target,declaration,rebuilt)})).receipt.changed,true);
+  assert.notEqual(slow.state.version.id,uploaded);
+  await ownerPutBack({api:waiting,target:slow.args.target,statePath:slow.args.statePath,versionId:live});
+  assert.equal(slow.state.deployments[0].versions[0].version_id,live);
 });
 
 test('state locks preserve the active owner, and a checkout build can wait for its install', async t => {

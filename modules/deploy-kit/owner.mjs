@@ -1,5 +1,5 @@
 import { publicBindings } from './render.mjs';
-import { inheritedLink, inheritsSecrets, servingHistory } from './put-back-settings.mjs';
+import { inheritedLink, inheritsSecrets, keepWayBack, servingHistory } from './put-back-settings.mjs';
 import { provisionInstallerKey } from './installer-key.mjs';
 import { recordChangedDoor, readImportDoor, verifyImportDoor } from './import-door-receipt.mjs';
 import { recordSwitchedSettings } from './switchable-setting.mjs';
@@ -814,6 +814,7 @@ async function deployLocked({api, target, plan, artifact, statePath, env, automa
           const inherited = state.pendingUpload?.settingsInheritance;
           if (inherited?.from === prior.provider.versionId && inherited.to === candidate.provider.versionId) candidate.settingsInheritance = inherited;
           candidate.previous = prior;
+          keepWayBack(candidate, state.receipt);
         }
         // Keep the pending identity and previous receipt until the rename succeeds.
         const next = {...state, receipt:candidate};
