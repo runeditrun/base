@@ -8,6 +8,9 @@ const options = new URL(import.meta.url).searchParams;
 const directory = options.get('package'), fixes = new Set((options.get('fixes') ?? '').split(','));
 const pinned = file => pathToFileURL(join(directory, 'onboarding', file)).href;
 const pinnedGroup = pinned('owned-group.mjs'), pinnedDiagnostics = pinned('process-diagnostics.mjs');
+const pinnedTable = pinned('process-table.mjs');
+const table = new URL('../../onboarding/process-table.mjs', import.meta.url);
+table.searchParams.set('package', directory);
 const pinnedServer = pathToFileURL(join(directory, 'cli', 'managed-server.mjs')).href;
 const pinnedPolicy = pathToFileURL(join(directory, 'modules', 'job-queue', 'policy.mjs')).href;
 const pinnedSocket = new URL('socket-path.mjs', pinnedPolicy).href;
@@ -44,6 +47,11 @@ export function resolve(specifier, context, nextResolve) {
   const url = new URL('./pinned-local-run.mjs', import.meta.url);
   url.searchParams.set('pinned', new URL(specifier, pinnedServer).href);
   return { url: url.href, shortCircuit: true };
+ }
+ if (fixes.has('process-table')) {
+  if (specifier.endsWith('process-table.mjs') && target(specifier, context.parentURL) === pinnedTable) return { url: table.href, shortCircuit: true };
+  // Keep the pin's own failure registry so it recognises busy errors from this table.
+  if (context.parentURL === table.href && specifier === './failures.mjs') return { url: pinned('failures.mjs'), shortCircuit: true };
  }
  if (fixes.has('group') && specifier === './owned-group.mjs' && target(specifier, context.parentURL) === pinnedGroup) {
   return { url: new URL('../../onboarding/owned-group.mjs', import.meta.url).href, shortCircuit: true };

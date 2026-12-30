@@ -8,7 +8,7 @@ A deploy went live but reported failure when a check answered late, and followin
 
 **Keeping the previous version.** Rebuilding the same commit can change the upload. After a recorded activation, rer keeps the previous release for `--put-back` across those repeats when the plan and settings match and it can verify that the settings carried over. If the upload is pending or its answer was lost, stop and reconcile it before deploying again. A read alone cannot prove that private settings carried over.
 
-**Mac startup.** rer now accepts a process listing with user ID `-2` and keeps that identity separate from the user starting rer.
+**Starting and stopping on a Mac.** rer now accepts a process listing with user ID `-2` and keeps that identity separate from the user starting rer. The launcher also supplies this fix to tools pinned to the same older parser, including during `rer dev --stop`.
 
 **Return the CLI alone** with `npx -y @runeditrun/rer@0.2.288 cli install`. Check `rer --version` and `rer cli status --json`. That version can report a late check as a failed deploy. A CLI return leaves deployed versions, the desktop helper, Business connection and bookings in place. Returning a helper separately needs approval, an idle desk, reconciled work, appointment cover and its matching package, settings and Pack.
 

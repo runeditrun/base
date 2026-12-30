@@ -1,6 +1,7 @@
 // Find the project an invocation acts on: the nearest OPERATIONS.json at or
 // above the working directory, or exactly --cwd DIR. Then pick whose code runs it.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exactVersion } from '../cli/package-mode.mjs';
@@ -116,6 +117,17 @@ export function unmarkedOwnerFactory(root, entry) {
  return entry === join(directory, 'cli/deploy.mjs') && needsOwnerInheritance(pinnedPackage(root), directory);
 }
 
+// Only replace the released parser that rejects UID -2, including on dev --stop.
+// A different implementation keeps its own process handling.
+function unsignedUidTable(directory) {
+ const path = join(directory, 'onboarding/process-table.mjs');
+ try {
+  const file = lstatSync(path);
+  return file.isFile() && file.size <= 64 * 1024 && realpathSync(path) === path &&
+   createHash('sha256').update(readFileSync(path)).digest('hex') === 'e4c4395532124a622565c29299ac3bd630d6e7590772ee37a480aa83f1e83937';
+ } catch { return false; }
+}
+
 // An old package still owns its launch and adapter. This launcher replaces only
 // what it has fixed since: on Linux before 0.2.178, group cleanup that can tell
 // zombies from live PIDs; before 0.2.205, the checkout check that refused any
@@ -138,6 +150,7 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  const pin = pinnedPackage(root), version = pin?.installed;
  if (!exactVersion.test(version)) return slots;
  if (deployKit && version === pin.declared && nativeVersionKit(directory)) fixes.push('native-version');
+ if (process.platform === 'darwin' && version === pin.declared && !version.includes('-') && unsignedUidTable(directory)) fixes.push('process-table');
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
  if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');
