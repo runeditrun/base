@@ -3,6 +3,7 @@ export const ownKeyScript = `
 {
   const form = document.querySelector('[data-own-key-form]');
   const made = document.querySelector('[data-own-key-made]');
+  const list = document.querySelector('[data-own-key-list]');
   const put = (id, text) => { document.getElementById(id).textContent = text; };
   const refusals = {
     forbidden: 'Only an owner can make a key. Your role may have changed.',
@@ -42,12 +43,21 @@ export const ownKeyScript = `
       if (old) {
         put('replaced-id', old);
         made.querySelector('[data-replaced]').hidden = false;
+        list.hidden = true;
+      } else {
+        // Keep the list read-only until Return to Keys reloads the policy and controls.
+        for (const control of list.querySelectorAll('[data-own-key-stop], [data-own-key] details')) control.hidden = true;
+        const row = document.createElement('li');
+        row.dataset.ownKey = answer.key.id;
+        row.className = 'id';
+        row.textContent = answer.key.name + ' · Key ID ' + answer.key.id;
+        list.querySelector('[data-own-keys-empty]')?.remove();
+        list.querySelector('[data-own-keys-active]').prepend(row);
       }
       const ends = new Date(answer.key.ends_at);
       made.querySelector('[data-key-ends]').textContent = 'The key of ' + answer.key.name + ' ends on ' + new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit'}).format(ends) + '.';
       status.textContent = '';
       document.querySelector('[data-own-key-make]').hidden = true;
-      document.querySelector('[data-own-key-list]').hidden = true;
       made.hidden = false;
       document.getElementById('made-title').focus();
     } catch {
@@ -56,7 +66,7 @@ export const ownKeyScript = `
   });
   function checkKeys(message, old) {
     // Stop on a stale list would stop the successor too.
-    document.querySelector('[data-own-key-list]').hidden = true;
+    list.hidden = true;
     document.querySelector('[data-own-key-make]').hidden = true;
     status.textContent = message + (old
       ? ' Note key ID ' + old + ' and reload. If it is still active, replace it there. If you lost the new key, find the active key that replaced this ID and replace it again. Never guess from a name. '

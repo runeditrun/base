@@ -137,15 +137,16 @@ ${replace ? replaceForm(key) : ''}</li>`
 }
 
 function keyList(rt: Runtime, state: PolicyState, keys: OwnKey[], person: Person, proven: boolean): string {
-  const items = (list: OwnKey[]) => `<ul class="stack">${list.map(key => keyItem(rt, state, key, person, proven)).join('')}</ul>`
+  const items = (list: OwnKey[]) => list.map(key => keyItem(rt, state, key, person, proven)).join('')
   const active = keys.filter(key => key.state === 'active'), ended = keys.filter(key => key.state !== 'active')
   return `<section aria-labelledby="keys-title" data-own-key-list><h2 id="keys-title">Keys</h2>
 ${keys.length ? `<p>Confirm the agent before you act. A suggested name may differ from the entry saved in Claude Code or Codex.</p>
 <p class="meta"><strong>Stop</strong> ends that agent’s access and closes its pending requests, even if you can’t find its entry. To keep the agent, replace its active key before it expires.</p>
 ${active.some(key => key.replaces) ? '<p class="meta">Lost a replacement? Follow <strong>Replaces key ID</strong> from the old ID to the active key and replace it again. A client may still store an earlier key.</p>' : ''}
 ${clientHelp(rt)}` : ''}
-${active.length ? items(active) : '<p class="muted">No key works now.</p>'}
-${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary>${items(ended)}</details>` : ''}</section>`
+${active.length ? '' : '<p class="muted" data-own-keys-empty>No key works now.</p>'}
+<ul class="stack" data-own-keys-active>${items(active)}</ul>
+${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary><ul class="stack">${items(ended)}</ul></details>` : ''}</section>`
 }
 
 /** A key outlives the session that makes it, so its owner confirms first. The mailed link brings them back here. */
