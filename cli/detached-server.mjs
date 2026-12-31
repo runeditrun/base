@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkoutArgs } from './parse.mjs';
 import { shared } from './shared.mjs';
+import { devNotes } from './ready-summary.mjs';
 import { portMoved, ready } from './managed-server.mjs';
 import { RerError } from './errors.mjs';
 import { waitingLine } from '../modules/job-queue/waiting.mjs';
@@ -37,7 +38,8 @@ export async function detachedServer(project, options, argv, out) {
     if (event.event==='ready') {
      keep=true;child.unref();
      const dev = event.openUrl ? {openUrl:event.openUrl,identity:options.verb === 'dev',signedInAs:event.signedInAs,ownerLeft:options.verb === 'dev' && event.signedInAs === null} : undefined;
-     ready(out,event.url,dev,options.json,event.siteUrl,event.demo,undefined,undefined,event.notes);
+     const notes = options.verb === 'dev' && !options.json ? devNotes(event) : event.notes;
+     ready(out,event.url,dev,options.json,event.siteUrl,event.demo,undefined,undefined,notes);
      return 0;
     }
     if (event.event==='port') portMoved(out,options.json,event);

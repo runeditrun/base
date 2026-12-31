@@ -1183,7 +1183,7 @@
     },
     "cli/detached-server.mjs": {
       "source": "cli/detached-server.mjs",
-      "sha256": "ce51b3a65422796e3ccc946fb8bf19818a7b39d97b2383a5d5b7d524acf17b82"
+      "sha256": "e08c3dc9226564457588cdabfd4159f8d63567430655c17925df7e665af66377"
     },
     "cli/dev-identity.mjs": {
       "source": "cli/dev-identity.mjs",
@@ -1551,7 +1551,7 @@
     },
     "cli/ready-summary.mjs": {
       "source": "cli/ready-summary.mjs",
-      "sha256": "cb99df86f8c308384555601ef462c224f5983469e33748166169188d1ddbff72"
+      "sha256": "a7e6c8582ef70fddaebf3bd7829820e5179f06fb71dcc3150ebbbd80cedb3e50"
     },
     "cli/redact-home.mjs": {
       "source": "cli/redact-home.mjs",
