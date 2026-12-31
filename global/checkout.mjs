@@ -117,14 +117,12 @@ export function unmarkedOwnerFactory(root, entry) {
  return entry === join(directory, 'cli/deploy.mjs') && needsOwnerInheritance(pinnedPackage(root), directory);
 }
 
-// Only replace the released parser that rejects UID -2, including on dev --stop.
-// A different implementation keeps its own process handling.
-function unsignedUidTable(directory) {
- const path = join(directory, 'onboarding/process-table.mjs');
+function matchesOnboarding(directory, name, digest) {
+ const path = join(directory, 'onboarding', name);
  try {
   const file = lstatSync(path);
   return file.isFile() && file.size <= 64 * 1024 && realpathSync(path) === path &&
-   createHash('sha256').update(readFileSync(path)).digest('hex') === 'e4c4395532124a622565c29299ac3bd630d6e7590772ee37a480aa83f1e83937';
+   createHash('sha256').update(readFileSync(path)).digest('hex') === digest;
  } catch { return false; }
 }
 
@@ -139,9 +137,9 @@ function unsignedUidTable(directory) {
 // mail.mailbox's settings and a line naming each setting a deploy leaves out.
 // Pass the exact physical package location through Node re-execs and the
 // detached worker.
-export function pinnedEnvironment(root, selected, env, { deployKit = false } = {}) {
+export function pinnedEnvironment(root, selected, env, { deployKit = false, dev = false } = {}) {
  const slots = queueSlots(selected, env);
- if (selected.mode === 'bundled') return slots;
+ if (selected.mode === 'bundled') return dev ? preloadFixes(ownRoot, ['subscriptions'], slots, env) : slots;
  const directory = selected.mode === 'package' ? dirname(dirname(selected.entry)) : join(dirname(selected.entry), 'base-cli');
  const fixes = [];
  // Older package and vendored pins describe a restart from inside the checkout.
@@ -150,7 +148,12 @@ export function pinnedEnvironment(root, selected, env, { deployKit = false } = {
  const pin = pinnedPackage(root), version = pin?.installed;
  if (!exactVersion.test(version)) return slots;
  if (deployKit && version === pin.declared && nativeVersionKit(directory)) fixes.push('native-version');
- if (process.platform === 'darwin' && version === pin.declared && !version.includes('-') && unsignedUidTable(directory)) fixes.push('process-table');
+ // Supply the dev-only subscription close to the released Worker reload plugin.
+ if (dev && version === pin.declared && !version.includes('-') &&
+     matchesOnboarding(directory, 'development-worker-reload.mjs', '4beadf6738b082cf0605eb83e9eb97b7666e279bcd7890d7ae782a4dc240939e') &&
+     matchesOnboarding(directory, 'workerd-drain.mjs', '51bf313abc73529a32b33215bcbc3dc415d1dc02464611de6c20f2ab1a722b98')) fixes.push('subscriptions');
+ // Only replace the released parser that rejects UID -2, including on dev --stop.
+ if (process.platform === 'darwin' && version === pin.declared && !version.includes('-') && matchesOnboarding(directory, 'process-table.mjs', 'e4c4395532124a622565c29299ac3bd630d6e7590772ee37a480aa83f1e83937')) fixes.push('process-table');
  if (process.platform === 'linux' && compareVersions(version, '0.2.178') < 0) fixes.push('group');
  if (compareVersions(version, '0.2.150') >= 0 && compareVersions(version, '0.2.205') < 0) fixes.push('holder');
  if (compareVersions(version, '0.2.156') >= 0 && compareVersions(version, '0.2.159') < 0) fixes.push('policy');
@@ -195,8 +198,8 @@ function queueSlots(selected, env) {
 
 // The same fixes for a verb this process runs with the pinned package itself,
 // and for every Node process it starts.
-export async function adoptPinnedFixes(root, { env = process.env, deployKit = false } = {}) {
- const added = pinnedEnvironment(root, dispatcher(root), env, { deployKit });
+export async function adoptPinnedFixes(root, { env = process.env, deployKit = false, dev = false } = {}) {
+ const added = pinnedEnvironment(root, dispatcher(root), env, { deployKit, dev });
  Object.assign(env, added);
  if (added.NODE_OPTIONS) await import(/--import=(\S+)$/.exec(added.NODE_OPTIONS)[1]);
 }

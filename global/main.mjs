@@ -236,7 +236,7 @@ export async function main(argv) {
  }
  if (mode === 'package' && installsFirst) await (await import('./launch/install-pinned.mjs')).settledPin(target.root);
  // Every verb on an older pinned package, run here or in its own launcher.
- if (first && !argv.includes('--help')) await adoptPinnedFixes(target.root, { deployKit: verb === 'deploy' });
+ if (first && !argv.includes('--help')) await adoptPinnedFixes(target.root, { deployKit: verb === 'deploy', dev: verb === 'dev' && !argv.includes('--stop') });
  // Prepare the checkout's pinned browser before handing preview to an older launcher.
  if (previewOptions && !previewOptions.help && previewOptions.platform !== 'container') {
   await (await import('../cli/preview-chromium.mjs')).reusePreviewChromium(target.root);

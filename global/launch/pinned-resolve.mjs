@@ -65,6 +65,14 @@ export function resolve(specifier, context, nextResolve) {
  if (fixes.has('socket') && specifier.endsWith('socket-path.mjs') && target(specifier, context.parentURL) === pinnedSocket) {
   return { url: new URL('../../modules/job-queue/socket-path.mjs', import.meta.url).href, shortCircuit: true };
  }
+ if (fixes.has('subscriptions') && (
+  (specifier === './development-worker-reload.mjs' && context.parentURL === pinnedRuntime) ||
+  (specifier === './workerd-websockets.mjs' && context.parentURL === pinned('workerd-drain.mjs'))
+ )) {
+  const url = new URL('./pinned-subscriptions.mjs', import.meta.url);
+  url.searchParams.set('pinned', pinned('development-worker-reload.mjs'));
+  return { url: url.href, shortCircuit: true };
+ }
  if (fixes.has('firstrun') && specifier === './development-file-scope.mjs' && context.parentURL === pinnedRuntime) {
   return { url: scope.href, shortCircuit: true };
  }
