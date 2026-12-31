@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.290
+
+On a Mac, an open agent subscription could keep the dev server busy until `rer dev --stop` timed out with exit 4.
+
+**Already running an older server?** Finish saving, quit Claude Code and close any other subscribers. Keep them closed for a little over two minutes, then run `rer dev --stop` in the same checkout. If cleanup is unconfirmed, preserve the installation, local state and recovery files. Get help before trying again, restarting or removing anything.
+
+**For the next start**, update the global launcher and check `rer --version` before running `rer dev`. Version 0.2.290 lets the dev Worker close subscriptions before storage shuts down. This worked with HappyToHelp 0.4.160 pinned to rer 0.2.282 on macOS. Updating only the command that sends the stop request cannot change a running server.
+
+**Return the CLI alone** after a confirmed stop with `npx -y @runeditrun/rer@0.2.289 cli install`. Check `rer --version` and `rer cli status --json`. The earlier subscription timeout can recur. This leaves the desktop helper, connection and bookings in place.
+
 ## 0.2.289
 
 A deploy went live but reported failure when a check answered late, and following the advice to repeat it could lose the way back.
