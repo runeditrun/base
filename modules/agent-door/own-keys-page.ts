@@ -10,6 +10,7 @@ import { personProven } from './person-proof.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { expected, stillAsks } from './standing.ts'
+import { toolsAwaitAnswers } from './tool-list.ts'
 import type { Person, PolicyState, Runtime, ToolDefinition } from './types.ts'
 
 type OwnKey = Awaited<ReturnType<typeof ownKeys>>[number]
@@ -29,12 +30,14 @@ const waitWords = {
  * can lift counts: a rule with a limit or for some customers may still let one through. */
 function activeWords(rt: Runtime, state: PolicyState, key: OwnKey): string {
   if (state.revoked.agents.includes(key.agent)) return 'The Business revoked this agent'
+  const scopes = offeredScopes(rt.options.ownKeys!, key.access).filter(scope => key.scopes.includes(scope))
+  if (toolsAwaitAnswers(rt, state, scopes)) return 'No tools until you save the answers under Agents'
   const refusal = policyRefusal(rt, state, []), agent = { id: key.agent, name: key.name }
+  if (refusal?.code === 'policy_unset') return 'Cannot call until the agent policy is set'
   if (refusal) return refusal.code === 'agents_paused' ? 'Cannot call while agents are paused' : 'Cannot call: the Business policy expired'
   const depends = (cls: ClassId) => state.document!.rules.some(rule => (rule.class === cls || rule.class === '*') && rule.do !== 'blocked' && rule.specialist === undefined
     && (rule.seed ?? rt.options.seed) === rt.options.seed && (rule.agent ?? key.agent) === key.agent && (['counterparty', 'direction', 'max', 'max_per_day'] as const).some(field => rule[field] !== undefined))
   const refused = (cls: ClassId) => { const { result } = expected(rt, state, [cls], agent); return result === 'unset' || result === 'blocked' && !depends(cls) }
-  const scopes = offeredScopes(rt.options.ownKeys!, key.access).filter(scope => key.scopes.includes(scope))
   const opened = [...rt.tools.filter(tool => tool.exposure !== 'invoke'), ...rt.options.resources ?? []].filter(({ scope }) => scope !== undefined && scopes.includes(scope))
   const open = opened.filter(({ classes }) => !classes.some(refused))
   return open.length === opened.length ? stateWords.active : open.length ? 'Can call, but the agent policy refuses some of what it opens' : 'Cannot call: the agent policy refuses all it opens'
@@ -158,7 +161,10 @@ export async function ownKeysPage(rt: Runtime, request: Request, person: Person)
   const [state, keys, shown, now] = await Promise.all([policyState(rt), ownKeys(rt), personProven(rt, request), confirmed(rt, request)])
   const proven = shown && now
   const refusal = policyRefusal(rt, state)
-  const waits = refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${waitWords[refusal.code]} <a href="/agents">Open Agents</a></p>`
+  const { look, work = [], ask = [] } = rt.options.ownKeys!
+  const wait = refusal && (toolsAwaitAnswers(rt, state, [...look, ...work, ...ask])
+    ? 'Your agent sees no tools until you save the answers under Agents.' : waitWords[refusal.code])
+  const waits = refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${wait} <a href="/agents">Open Agents</a></p>`
   const list = keyList(rt, state, keys, person, proven)
   const make = proven ? await makeForm(rt, state) : shown ? confirmFirst(await rt.options.people.provenWithoutMail?.(request, OWN_KEYS_PAGE) ?? null) : openFromBusiness(rt, 'make or replace a key')
   return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Give an agent you run, such as Claude Code or Codex, its own key. It works under your agent policy.</p>${waits ?? ''}${proven ? handOver(rt) : ''}${proven && keys.length ? list + make : make + list}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')

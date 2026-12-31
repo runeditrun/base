@@ -7,12 +7,12 @@ import { admit } from './admission.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { explain, refusedCredential, said } from './explain.ts'
 import { noticeOf } from './arguments.ts'
-import { toolList } from './tool-list.ts'
+import { toolList, toolsAwaitAnswers } from './tool-list.ts'
 import { decide } from './policy/decide.ts'
 import { callTool } from './pipeline.ts'
 import { readable, resourceTool } from './resource-tool.ts'
 import { subscriptions } from './subscriptions.ts'
-import { agentDecision, cache, doorCapabilities, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
+import { agentDecision, cache, challenge, discovery, metaOf, parseRequest, protocolVersion, rpcError, rpcResult, toolResult, type Rpc } from './wire.ts'
 
 const methods = ['server/discover', 'initialize', 'tools/list', 'tools/call', 'resources/templates/list', 'resources/read', 'prompts/list', 'prompts/get', 'subscriptions/listen']
 function readGuard(rt: Runtime, rpc: Rpc, state: Awaited<ReturnType<typeof policyState>>, principal: Principal): Response | null {
@@ -55,8 +55,14 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
   const call: Runtime = { ...rt, admission: { seq: state.seq, businessAuthority: admission.businessAuthority, consent: authenticated.consent } }
   if (revoked(state, principal) && rpc.method !== 'tools/call') return refuseCredential(rpc.id)
   if (!methods.includes(rpc.method) && !rpc.method.startsWith('notifications/')) return rpcError(rpc.id, -32601, said(rt, 'method_not_found', { method: rpc.method, supported: methods }), 404)
-  if (rpc.method === 'server/discover') return rpcResult(rpc, discovery(rt))
-  if (rpc.method === 'initialize') return rpcResult(rpc, { protocolVersion: protocolVersion(request, rpc), capabilities: doorCapabilities(rt), serverInfo: { name: rt.options.name, version: rt.options.version ?? '1' }, instructions: discovery(rt).instructions })
+  if (rpc.method === 'server/discover' || rpc.method === 'initialize') {
+    const info = discovery(rt)
+    if (toolsAwaitAnswers(rt, state, principal.scopes)) {
+      info.instructions = `You’re connected, but you won’t see any tools until the owner saves the answers under Agents. Ask the owner to open ${setupUrl(rt, state)} and save the answers. ${info.instructions}`
+    }
+    if (rpc.method === 'server/discover') return rpcResult(rpc, info)
+    return rpcResult(rpc, { protocolVersion: protocolVersion(request, rpc), capabilities: info.capabilities, serverInfo: info._meta['io.modelcontextprotocol/serverInfo'], instructions: info.instructions })
+  }
   const capacity = revoked(state, principal) ? 'revoked' : await admit(rt, principal)
   if (capacity === 'revoked' && rpc.method !== 'tools/call') return refuseCredential(rpc.id)
   if (typeof capacity === 'number') return rpcError(rpc.id, -32000, said(rt, 'rate_limited', { retry_after: capacity, limit: rt.options.limits!.requestsPerMinute }), 429, { 'retry-after': String(capacity) })

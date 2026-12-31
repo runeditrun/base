@@ -8,7 +8,7 @@ export async function narrowPrincipal(rt: Runtime, principal: Principal): Promis
 }
 
 /** Registered tools require one exact scope. A resource read can be unscoped. */
-export function hasToolScope(principal: Principal, tool: ToolDefinition): boolean {
+export function hasToolScope(principal: Pick<Principal, 'scopes'>, tool: ToolDefinition): boolean {
   return !tool.scope || principal.scopes.includes(tool.scope)
 }
 

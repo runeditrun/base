@@ -56,9 +56,19 @@ async function visibleTools(rt: Runtime, state: PolicyState, principal: Principa
   return [...tools, withdrawTool(rt)].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+const inScope = (tool: ToolDefinition, principal: Pick<Principal, 'scopes'>) => tool.exposure !== 'invoke' && hasToolScope(principal, tool)
+const hasAnswers = (tool: ToolDefinition, state: PolicyState) => tool.classes.every(cls => answered(state.document, cls))
+
+/** Explain an empty list only when local answers are missing for every tool this key could see. */
+export function toolsAwaitAnswers(rt: Runtime, state: PolicyState, scopes: string[]): boolean {
+  if (rt.options.trust || state.paused || state.localPaused) return false
+  const tools = rt.tools.filter(tool => inScope(tool, { scopes }))
+  return tools.length > 0 && !tools.some(tool => hasAnswers(tool, state))
+}
+
 /** Only the seed can narrow this principal's view further. Never use it for calls. */
 async function ownTools(rt: Runtime, state: PolicyState, principal: Principal): Promise<ToolDefinition[] | null> {
-  const candidates = rt.tools.filter(tool => tool.exposure !== 'invoke' && hasToolScope(principal, tool) && tool.classes.every(cls => answered(state.document, cls)))
+  const candidates = rt.tools.filter(tool => inScope(tool, principal) && hasAnswers(tool, state))
   if (rt.options.filterTools === undefined || !candidates.length) return candidates
 
   const { person, agent, scopes, consent, clientId, source } = principal
