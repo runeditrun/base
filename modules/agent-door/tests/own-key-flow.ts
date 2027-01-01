@@ -156,6 +156,13 @@ export async function ownKeyFlow(r: Door) {
   const held = await r.tool('records.write', ask, { token: work.token }) as any
   assert.equal(held.result.resultType, 'input_required', JSON.stringify(held))
   const approval = held.result._meta['com.runeditrun/approval'].id
+  // A client that opens links was asked, and repeats by itself. While nobody has answered it is not asked again: its agent reads where the owner answers.
+  assert.equal(held.result.inputRequests.approval.params.url, held.result._meta['com.runeditrun/approval'].url)
+  const repeated = (await r.mcp('tools/call', { name: 'synthetic.records.write', arguments: ask, requestState: held.result.requestState }, { token: work.token }) as any).result
+  const waits = JSON.parse(repeated.content[0].text)
+  assert.deepEqual([repeated.resultType, waits.code, waits.status, waits.approval.id, repeated._meta['com.runeditrun/approval'].id], ['complete', 'approval_required', 'pending', approval, approval])
+  assert.ok(waits.message.includes(`/agents/approvals/${approval}`), waits.message)
+  assert.equal((await r.mcp('tools/call', { name: 'synthetic.records.write', arguments: ask, requestState: 'not-this-request' }, { token: work.token }) as any).result.resultType, 'input_required')
   const own = await r.post(`/agents/api/approvals/${approval}/approve`, {}, { authorization: `Bearer ${work.token}`, cookie: r.c.person.cookie })
   assert.equal(own.status, 403); await own.body?.cancel()
   assert.equal(await r.db.prepare("SELECT 1 FROM test_records WHERE id='own-2'").first(), null)
