@@ -15,7 +15,7 @@ import { checkPython, checkSandbox, SandboxRefusal, signedInAgent } from './runt
 import { starterConfig } from './verified-starter.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
-const revision = '9f810176cfa3eab1e771ac18f15f4094050fb176';
+const revision = 'c8a0778b61743dcf8be7cbc3dc4e956e2d2d5e62';
 
 const helperName = config => basename(dirname(dirname(config.rer)));
 const versionOf = name => name.split('-').slice(0, -1).join('-');

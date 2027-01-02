@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.292
+
+On Ubuntu, Connect could report the helper as installed while Codex was unable to run a single command there, so setup failed and nothing said why.
+
+**Connect now tries Codex's sandbox first on Linux.** Before it installs or updates a helper for Codex, it has Codex run one harmless command in its own sandbox. If Linux blocks that, Connect pauses, names the fault, says what to check on Ubuntu 24.04 and 26.04 Server, and links the instructions. Nothing is installed, and a helper you already have stays as it was. Once the command works, run the same Connect command again. Your pairing is saved. Connect changes no system setting itself. If Codex is set to run without a sandbox, it goes on. If the check fails for a reason it does not recognize, it says so and goes on, so read that line.
+
+**Keep awake is no longer offered on Linux**, where rer cannot do it. An answer you already gave is kept.
+
+The manager that comes with the helper has also changed, for a company's first hour:
+
+- A customer who writes just after setup ends now gets a session. Until now, somebody who wrote before the helper's first look at the tool counted as old work and was left. Somebody who writes in the last moments of setup, or to a tool added later, can still be missed that way.
+- A setup that ends without reporting anything is closed as stopped instead of staying on "started". Where Codex is set to only read files and was refused for it, the closing words say so. The Business has to support this. Otherwise the old wording stays.
+- An answer that a session has dealt with no longer starts another session after the helper restarts.
+- The setup guide takes a tool's address from the deploy's own result, and stops if there is none. Before, it looked for a line that is not always printed.
+- The guides say how to write a price such as $5 in a command, where the shell could drop the figure.
+
+**Are you connected already?** Updating the command alone leaves the background helper as it was. Between sessions, run the Business Connect command again with this version in your own window, and check that it reports the helper on 0.2.292. Cover any appointment that falls due meanwhile.
+
+**What was tried.** New installs, both Ubuntu faults, the repeat after a repair, and updates from 0.2.291 ran from this package with stand-ins for the Business, the agent and the service manager. The sandbox check by itself was also run with Codex CLI 0.180.0 on Ubuntu 24.04, before and after the repair. None of this shows how well a model does the job.
+
+**Return the CLI alone** with `npx -y @runeditrun/rer@0.2.291 cli install`. Check `rer --version` and `rer cli status --json`. This leaves the desktop helper, Business connection and bookings in place. Returning a helper separately needs approval, an idle desk, reconciled work, appointment cover and its matching package, settings and Pack. 0.2.291 has the faults above again, so prefer a forward correction.
+
 ## 0.2.291
 
 On its ordinary settings, a Codex connected to run your company from your own computer could not save a file or reach the web, so setup did nothing and still ended without an error.
