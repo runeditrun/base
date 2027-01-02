@@ -32,7 +32,7 @@ const said = {
  awakeConsent: {
   true: process.platform === 'darwin'
    ? 'allowed; while the background helper runs a session of your agent, this Mac does not go to sleep by itself. It still sleeps when you close the lid or the battery runs out'
-   : 'allowed, but rer cannot do this on Linux yet. Turn off automatic suspend in this computer’s own power settings',
+   : 'allowed, but rer cannot keep this computer awake on Linux. Its usual sleep settings still apply',
   false: 'not allowed; it sleeps as usual',
  },
  installService: { true: 'allowed; the service is installed and works tasks after this chat ends', false: 'not allowed; no service installed' },
@@ -120,7 +120,9 @@ export async function applyChoices(api, state, { reconnecting = false, desktop =
  for (const { name, error } of refused) {
   once(`refused:${name}:${error.message}`, `Not applied yet: ${choices[name]}. ${describe(error)} The run and next commands try again at each check-in; to apply it now, run ${businessCommand('next')} outside the agent sandbox or in your own terminal.\n`);
  }
- const undecided = available.filter(name => decided[name] === null && !inapplicable[name]);
+ // Match Business on Linux without dropping a decision the owner already made.
+ const undecided = available.filter(name => decided[name] === null && !inapplicable[name]
+  && !(name === 'awakeConsent' && process.platform === 'linux'));
  if (undecided.length) {
   once('undecided', `Optional choices for this computer (nothing waits on them):\n${undecided.map(name => `  - ${choices[name]}\n`).join('')}The owner can make these choices whenever they like on this computer's row in ${state.origin}/business/${encodeURIComponent(state.businessId)}/settings. The run and next commands apply the choices at their next check-in, ${reconnecting ? 'without pairing again' : 'so connect does not need to run again'}.\n`);
  }
