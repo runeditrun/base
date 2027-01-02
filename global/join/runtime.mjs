@@ -95,3 +95,35 @@ export async function checkPython(env) {
  const { stdout } = await exec('python3', ['--version'], { env, timeout: 10_000, maxBuffer: 4_096 }).catch(() => ({}));
  if (!/^Python 3\./.test(stdout ?? '')) throw Error('Join needs Python 3 to run Business work. Install Python 3 and run join again.');
 }
+
+export class SandboxRefusal extends Error {}
+
+// A session can exit successfully even when every command inside it fails.
+// Test a command in the helper's folder. Never relay arbitrary agent output.
+export async function checkSandbox({ agent: { kind, bin }, folder, env }) {
+ if (kind !== 'codex' || process.platform !== 'linux') return;
+ const ask = args => exec(bin, args, { cwd: folder, env, timeout: statusSeconds * 1_000, maxBuffer: 1_048_576 });
+ const test = 'codex sandbox -- /bin/true';
+ const error = await ask(['sandbox', '--', '/bin/true']).then(() => null, error => error);
+ if (!error) return;
+ const refusal = error.stderr?.match(/^[ \t]*bwrap:.*$/m)?.[0].trim();
+ if (!refusal) {
+  // Older CLIs and nested sandboxes can fail the check itself.
+  const reason = error.killed ? `no answer in ${statusSeconds} seconds` : error.signal ?? (typeof error.code === 'number' ? `exit ${error.code}` : error.code);
+  process.stderr.write(`Connect could not verify that Codex can run the helper’s commands (${reason}). Installation will continue. An agent’s sandbox can block this check. In your own terminal, run ${test} in this folder to see why.\n`);
+  return;
+ }
+ // The sandbox subcommand forces a sandbox even when the owner's settings
+ // don't use one. Doctor can tell us that choice, but cannot prove it works.
+ let mode;
+ try {
+  const { stdout } = await ask(['doctor', '--json']);
+  mode = JSON.parse(stdout).checks['sandbox.helpers'].details['filesystem sandbox'];
+ } catch { /* A failed or unreadable report cannot override a refusal. */ }
+ if (mode === 'unrestricted') return;
+ const cause = refusal.match(/^bwrap: (?:setting up uid map: Permission denied|loopback: Failed RTM_NEWADDR: Operation not permitted)$/)?.[0] ?? 'bwrap refused the test command';
+ throw new SandboxRefusal(`Connect paused. Codex could not run a command in its Linux sandbox (${cause}).${mode ? '' : ' Codex doctor could not confirm the sandbox settings.'}
+Ask your administrator to check the bubblewrap package first. On Ubuntu 26.04 Server, installing it may be enough.
+On Ubuntu 24.04, also check that the bwrap-userns-restrict AppArmor profile from apparmor-profiles is installed and loaded. See https://learn.chatgpt.com/docs/sandboxing.
+In your own terminal, try ${test} in this folder. Once it works, run the same Connect command here again. Your pairing is saved.`);
+}

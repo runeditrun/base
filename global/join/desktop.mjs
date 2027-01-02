@@ -11,7 +11,7 @@ import { ownManifest, ownRoot } from '../package-info.mjs';
 import { compareVersions } from '../update/registry.mjs';
 import { published, savedDesktop } from './desktop-recovery.mjs';
 import { harnessPath, installedHarness, placeHarness, stageHarness, verifyPack } from './harness.mjs';
-import { checkPython, signedInAgent } from './runtime.mjs';
+import { checkPython, checkSandbox, SandboxRefusal, signedInAgent } from './runtime.mjs';
 import { starterConfig } from './verified-starter.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
@@ -43,6 +43,7 @@ async function prepare({ kind, folder, home, file, origin }) {
   inUse = helperName(await starterConfig(file));
   config = await savedDesktop(file, paths, config);
  } else if (await exists(join(stateDirectory(), 'service.json'))) throw Error('The desktop service is missing its saved starter settings.');
+ await checkSandbox(config);
  const harness = await installedHarness(folder, new Set([revision, ...[...published.values()].map(([, pin]) => pin)]));
  await verifyPack(folder, harnessPath(folder));
  const staging = harness === revision ? undefined : await stageHarness(folder, revision);
@@ -88,6 +89,7 @@ export async function installDesktop(state, self) {
   try { ready = await prepare({ kind, folder, home, file, origin: state.origin }); }
   catch (error) {
    if (!running) throw error;
+   if (error instanceof SandboxRefusal) throw Error(`The existing helper is still running unchanged. ${error.message}`);
    return `The background helper keeps running as it was${saved ? `, on rer ${versionOf(saved)}` : ''}; it was not updated. ${error.message}`;
   }
   // Every step from here can be the last one: the next Connect finishes the rest.
