@@ -15,7 +15,7 @@ import { checkPython, signedInAgent } from './runtime.mjs';
 import { starterConfig } from './verified-starter.mjs';
 
 // The release includes the exact harness reviewed for ordinary desktop permissions.
-const revision = 'e0b1443f07b03ee4190b737d05cb6d1bdc965672';
+const revision = '9f810176cfa3eab1e771ac18f15f4094050fb176';
 
 const helperName = config => basename(dirname(dirname(config.rer)));
 const versionOf = name => name.split('-').slice(0, -1).join('-');

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.291
+
+On its ordinary settings, a Codex connected to run your company from your own computer could not save a file or reach the web, so setup did nothing and still ended without an error.
+
+**Codex can now do the work.** In a desktop install made with this version, Codex works inside its own sandbox. It may write in the company folder and the temporary folders, and use the web. Its visits also run behind the manager's guard, which refuses things like reading your SSH keys or changing the manager's own files. Codex had been skipping that guard. Claude Code starts as before.
+
+**Your own limits stay.** A sandbox, network or approval setting that you, the folder or an administrator made in Codex is kept. If you keep Codex read-only or off the web, its sessions still get nothing done and still end without an error. If Codex does not say clearly which settings apply, it gets no extra access.
+
+**Did you connect Codex earlier?** Updating the command alone leaves the background helper as it was. Between sessions, run the Business Connect command again with this version in your own window, and check that it reports the helper on 0.2.291. Cover any appointment that falls due meanwhile.
+
+The manager that comes with the helper has also changed since 0.2.290:
+
+- It says what it expects each piece of work to improve, sets a day to check, and then looks at what customers did. It hands separate jobs to helpers, with one writer for each change.
+- When late refunds or a counting mistake change a scored forecast, it adds a dated correction and keeps the first score. A forecast, score or correction is saved whole or not at all. The company record needs a disk that allows hard links. On exFAT and some network drives the save is refused. A forecast from another decision's folder is refused too.
+- Its guide says that a new HappyToHelp key is a new agent. Rules made for the old key do not pass to it, so check them before the switch and stop the old key last. The guide also keeps keys out of command lines, where other programs can read them.
+
+**What was tried.** A whole setup, a visit, a new customer message and Stop ran on a Mac with Codex CLI 0.180.0, against stand-ins for Cloudflare, Freshdesk and the model. That shows the access works. It does not show how well a model does the job. Linux and administrator rules were not tried. A page in a browser probably cannot be opened inside Codex's sandbox.
+
+**Return the CLI alone** with `npx -y @runeditrun/rer@0.2.290 cli install`. Check `rer --version` and `rer cli status --json`. This leaves the desktop helper, Business connection and bookings in place. Returning a helper separately needs approval, an idle desk, reconciled work, appointment cover and its matching package, settings and Pack. On 0.2.290 Codex has the same fault again, so prefer a forward correction.
+
 ## 0.2.290
 
 On a Mac, an open agent subscription could keep the dev server busy until `rer dev --stop` timed out with exit 4.
