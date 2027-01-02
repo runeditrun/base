@@ -117,13 +117,17 @@ export async function checkSandbox({ agent: { kind, bin }, folder, env }) {
  // don't use one. Doctor can tell us that choice, but cannot prove it works.
  let mode;
  try {
-  const { stdout } = await ask(['doctor', '--json']);
+  // Doctor exits 1 when any of its checks fails, and still prints the whole report.
+  const { stdout } = await ask(['doctor', '--json']).catch(error => {
+   if (error.code === 1) return error;
+   throw error;
+  });
   mode = JSON.parse(stdout).checks['sandbox.helpers'].details['filesystem sandbox'];
  } catch { /* A failed or unreadable report cannot override a refusal. */ }
  if (mode === 'unrestricted') return;
  const cause = refusal.match(/^bwrap: (?:setting up uid map: Permission denied|loopback: Failed RTM_NEWADDR: Operation not permitted)$/)?.[0] ?? 'bwrap refused the test command';
  throw new SandboxRefusal(`Connect paused. Codex could not run a command in its Linux sandbox (${cause}).${mode ? '' : ' Codex doctor could not confirm the sandbox settings.'}
-Ask your administrator to check the bubblewrap package first. On Ubuntu 26.04 Server, installing it may be enough.
-On Ubuntu 24.04, also check that the bwrap-userns-restrict AppArmor profile from apparmor-profiles is installed and loaded. See https://learn.chatgpt.com/docs/sandboxing.
+Ask whoever looks after this computer to check the sandbox setup. On Ubuntu 26.04 Server, installing the bubblewrap package may be enough.
+On Ubuntu 24.04 the packages alone are not enough, even after a restart. The bwrap-userns-restrict AppArmor profile from apparmor-profiles must also be copied into /etc/apparmor.d and loaded. Read the Ubuntu instructions at https://learn.chatgpt.com/docs/sandboxing before recommending any steps.
 In your own terminal, try ${test} in this folder. Once it works, run the same Connect command here again. Your pairing is saved.`);
 }
